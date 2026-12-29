@@ -34,7 +34,8 @@ sees() {
   done
   echo "Never saw: $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
 }
-down() { for _ in 1 2 3; do adb shell input swipe 500 1800 500 500 200; done; sleep 1; }
+# The End key: on a slow phone a swipe can turn into a long press, which picks text.
+down() { for _ in 1 2; do adb shell input keyevent 123; sleep 1; done; }
 python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null" EXIT
 adb install -r "$1"
 adb shell am start -W -n $app/.Main
