@@ -28,6 +28,8 @@ const SORTS = [
   ['name', 'Part name', o => o.lines[0]?.name, '', 'Part name, A to Z', 'Part name, Z to A'],
   ['items', 'Number of items', units, 'down', 'Items, fewest first', 'Items, most first'],
 ];
+// Why an order came back. The same words as WHYS in orders.rs.
+const WHY = { wrong: 'Wrong part sent', broken: 'Broken or not working', fit: 'Doesn’t fit the model', unneeded: 'Not needed any more', late: 'Came too late', other: 'Something else' };
 const sortNow = () => { const [k, way] = pref('orderSort').split('-'); return { by: SORTS.find(s => s[0] === k) || SORTS[1], down: way === 'down' }; };
 const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 const sorted = list => {
@@ -151,6 +153,7 @@ function shipPanel(list) {
     ${one ? `<div class="sec"><h3>Ship to</h3><p class="text">${[a.name, a.company, a.street1, a.street2, [[a.city, a.state].filter(Boolean).join(', '), a.zip].filter(Boolean).join(' '), a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).map(esc).join('<br>')}</p>${a.street1 ? '' : S.far ? '<p class="dim sm">The street and the phone number stay on the PC.</p>' : one.status === 'shipped' ? `<p class="dim sm">No address any more. It is removed ${many(+pref('keepDays'), 'day')} after shipping.</p>` : ''}${toShip && !S.far && !(a.street1 && a.city && a.zip) ? `<p class="warn sm" style="margin-top:8px">The ${a.street1 ? a.city ? 'ZIP code' : 'city' : 'street'} is missing. Ask the buyer before you ship it.</p>` : ''}</div>` : ''}
     <div class="sec"><div class="acts" style="margin:0">${waiting ? `<button class="btn" data-packthese="${ids}">Pack ${one ? 'this' : 'these'}</button>` : ''}${labelled.length ? `<button class="btn" data-again="${labelled.map(o => o.id)}">Print again</button>` : ''}<button class="btn" data-slips="${ids}">Packing slip${one ? '' : 's'}</button>
       ${waiting ? `<button class="btn" data-hold="${ids}">Put on hold</button><button class="btn" data-sent="${ids}">Mark as shipped</button>` : list.every(o => o.status === 'hold') ? `<button class="btn" data-unhold="${ids}">Take off hold</button>` : ''}</div>
+      ${one && (one.refunded || ['shipped', 'cancelled'].includes(one.status)) ? `<div style="margin-top:14px"><label for="why" class="dim sm">${one.refunded ? 'Why it was refunded' : one.status === 'cancelled' ? 'Why it was cancelled' : 'If it came back, why'}</label><select id="why" data-why="${one.id}"><option value="">${one.refunded || one.status === 'cancelled' ? 'Not filled in' : 'It didn’t'}</option>${Object.entries(WHY).map(([k, t]) => `<option value="${k}"${k === one.why ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
       ${one ? `<div style="margin-top:14px"><label for="note" class="dim sm">Note to yourself</label><input id="note" data-note="${one.id}" value="${esc(one.note)}" autocomplete="off"></div>` : ''}</div>`;
 }
 

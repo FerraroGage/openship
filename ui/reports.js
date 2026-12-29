@@ -204,8 +204,12 @@ V.reports = () => {
   const pk = packing(p), speed = pk.timed >= 5 ? `<div class="tiles two3"><div><strong>${Math.round(36e5 / pk.each)}</strong><span>orders an hour</span></div><div><strong>${pk.each < 6e4 ? `${Math.max(1, Math.round(pk.each / 1000))} sec` : `${Math.floor(pk.each / 6e4)}:${String(Math.round(pk.each / 1000) % 60).padStart(2, '0')}`}</strong><span>${pk.each < 6e4 ? 'for each order' : 'minutes for each order'}</span></div></div><p class="dim sm" style="margin-top:12px">From ${many(pk.timed, 'order')} packed ${p.name}. Breaks of more than 20 minutes don’t count.</p>` : none(`${pk.n ? `${many(pk.n, 'order')} packed here ${p.name}, and that is too few to time.` : `No orders were packed here ${p.name}.`} Pack with Start packing and press Next after each group, and your speed shows up here.`);
 
   const sh = shipping(p), avg = v => v.length ? round(sum(v) / v.length) : null, dayText = v => avg(v) == null ? '<span class="dim">Not known</span>' : many(avg(v), 'day');
-  const ship = sh.rows.length ? `<p class="dim sm most">${[sh.all.paid && `${money(sh.all.post / sh.all.paid)} for a label on average.`, sh.all.days.length && `Parcels take ${many(avg(sh.all.days), 'day')} to arrive.`, sh.sent && (sh.late ? `${sh.late} of ${many(sh.sent, 'order')} went out after the ship-by date.` : 'Every order went out in time.')].filter(Boolean).join(' ')}</p>${grid(['Carrier', 'Parcels', 'Average label', 'To arrive', 'Late or a problem'], sh.rows.map(c => [`carrier|${c.k}`, `<button class="nmb" data-behind="carrier|${esc(c.k)}">${esc(c.k)}</button>`, c.n.toLocaleString(), c.paid ? money(c.post / c.paid) : '<span class="dim">Not known</span>', dayText(c.days), c.bad || 'None']), 'four')}` : none('Nothing was shipped with a label in these days.');
+  const ship = sh.rows.length ? `<p class="dim sm most">${[sh.all.paid && `${money(sh.all.post / sh.all.paid)} for a label on average.`, sh.all.days.length && `Parcels take ${many(avg(sh.all.days), 'day')} to arrive.`, sh.sent && (sh.late ? `${sh.late} of ${many(sh.sent, 'order')} went out after the ship-by date.` : 'Every order went out in time.')].filter(Boolean).join(' ')}</p>${grid(['Carrier', 'Parcels', 'Average label', 'To arrive', 'Problems'], sh.rows.map(c => [`carrier|${c.k}`, `<button class="nmb" data-behind="carrier|${esc(c.k)}">${esc(c.k)}</button>`, c.n.toLocaleString(), c.paid ? money(c.post / c.paid) : '<span class="dim">Not known</span>', dayText(c.days), c.bad || 'None']), 'four')}` : none('Nothing was shipped with a label in these days.');
   const bk = backs(list), returns = bk.length ? grid(['Part', 'Cancelled', 'Refunded', 'Of orders'], bk.slice(0, 6).map(x => [`back|${x.k}`, partBtn({ ...x, short: true }).replace('part|', 'back|'), x.gone || '0', x.back || '0', `${Math.round((x.gone + x.back) / x.orders * 100)}%`]), 'three') + (bk.length > 6 ? `<p class="dim sm" style="margin-top:10px">And ${many(bk.length - 6, 'other part')}.</p>` : '') : none('No order was cancelled or refunded in these days.');
+
+  // Why they came back: what was filled in on the orders themselves.
+  const gone = list.filter(f => f.o.refunded || f.o.status === 'cancelled' || f.o.why), told = Object.entries(WHY).map(([k, t]) => ({ t, n: gone.filter(f => f.o.why === k).length })).filter(x => x.n).sort((a, b) => b.n - a.n), quiet = gone.length - sum(told.map(x => x.n));
+  const whys = !gone.length ? '' : told.length ? `<p class="most" style="margin-top:14px">${told.map((x, n) => `${n ? x.t[0].toLowerCase() + x.t.slice(1) : x.t} <b>${x.n}</b>`).join(', ')}${quiet ? `<span class="dim">. No reason for ${many(quiet, 'order')}</span>` : ''}.</p>` : '<p class="dim sm" style="margin-top:10px">Open an order that came back to fill in why. The reasons are counted here.</p>';
 
   return `<div class="page" id="reports">${head}<div class="home">
     <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${F.real ? '' : '<p class="dim sm">These are made-up orders. Real ones take their place as soon as the first one comes in.</p>'}</section>
@@ -221,7 +225,7 @@ V.reports = () => {
     ${box('When orders come in', heat(list), 'span7')}
     ${box('Packing speed', speed, 'span5')}
     ${box('Shipping', ship, 'span6')}
-    ${box('Cancelled and refunded', returns, 'span6')}</div></div>`;
+    ${box('Cancelled and refunded', returns + whys, 'span6')}</div></div>`;
 };
 
 // The orders behind a number.

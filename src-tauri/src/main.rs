@@ -416,6 +416,11 @@ fn hold(app: AppHandle, s: St, ids: Vec<i64>, hold: bool) -> Out<()> {
 }
 
 #[tauri::command(async)]
+fn order_why(s: St, id: i64, why: String) -> Out<()> {
+    say(s.with(|d| d.why(id, &why)))
+}
+
+#[tauri::command(async)]
 fn order_note(s: St, id: i64, note: String) -> Out<()> {
     say(s.with(|d| d.note(id, &note)))
 }
@@ -1012,7 +1017,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
-            printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, parcel,
+            printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, samples, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, big_screen,
             photo, photo_find, photo_pick, photo_drop, icon,

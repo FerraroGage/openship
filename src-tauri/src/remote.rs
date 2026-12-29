@@ -26,7 +26,7 @@ pub const OPEN: &[&str] = &[
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find",
     // Orders
-    "hold", "order_note", "parcel", "reprint",
+    "hold", "order_note", "order_why", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
 ];
@@ -150,6 +150,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "photo_find" => crate::photo_find(app.clone(), want(a, "id")?).map(|v| json!(v)),
 
         "hold" => crate::hold(app.clone(), s, want(a, "ids")?, want(a, "hold")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "order_why" => crate::order_why(s, want(a, "id")?, want(a, "why")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "reprint" => crate::reprint(app.clone(), want(a, "ids")?).and(done),

@@ -66,7 +66,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 6: `packed_at` on orders, from which Reports work out packing speed, and `supplier` on parts.
+The list is at schema version 7: `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -146,9 +146,8 @@ APK with the key, then push it as `signed/OpenShip.apk` on top of the same commi
 ## Good next steps
 
 1. Try it with a real microphone, a label printer and a Shippo test key, and fix what shows up.
-2. Why an order came back (wrong part, broken, not needed), and a report on it.
-3. Etsy by its own connection. It needs an app that Etsy approves.
-4. Google and Instagram numbers next to the sales. Each needs its own account connection.
+2. Etsy by its own connection. It needs an app that Etsy approves.
+3. Google and Instagram numbers next to the sales. Each needs its own account connection.
 
 ## Still open
 

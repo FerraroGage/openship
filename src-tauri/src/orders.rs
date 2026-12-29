@@ -104,6 +104,8 @@ pub struct Order {
     pub packed_at: String,
     pub shipped_at: String,
     pub note: String,
+    /// Why it came back or was cancelled: one of `WHYS`, or nothing.
+    pub why: String,
     pub lines: Vec<Line>,
     pub label: Label,
     /// Orders with the same key hold exactly the same things.
@@ -157,7 +159,10 @@ pub fn key(lines: &[Line]) -> String {
     all.iter().map(|(k, n)| format!("{n}x{k}")).collect::<Vec<_>>().join("\n")
 }
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped";
+/// The reasons that Reports count. The screens have the words for them.
+pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
+
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -179,6 +184,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         via: r.get(21)?,
         packed_at: r.get(22)?,
         shipped_at: r.get(23)?,
+        why: r.get(24)?,
         ..Default::default()
     })
 }
@@ -306,6 +312,12 @@ impl Db {
 
     pub fn note(&self, id: i64, note: &str) -> Result<()> {
         self.conn.execute("UPDATE orders SET note=? WHERE id=?", params![note.trim(), id])?;
+        Ok(())
+    }
+
+    pub fn why(&self, id: i64, why: &str) -> Result<()> {
+        anyhow::ensure!(why.is_empty() || WHYS.contains(&why), "That isn't one of the reasons.");
+        self.conn.execute("UPDATE orders SET why=? WHERE id=?", params![why, id])?;
         Ok(())
     }
 
@@ -471,7 +483,7 @@ impl Db {
         }
         for (n, o) in s.orders.iter().enumerate() {
             let ext = format!("sample-{n}");
-            self.conn.execute("UPDATE orders SET refunded=? WHERE store='sample' AND ext=?", params![o.refunded, ext])?;
+            self.conn.execute("UPDATE orders SET refunded=?, why=? WHERE store='sample' AND ext=?", params![o.refunded, o.why, ext])?;
             if o.status == "shipped" {
                 // Most went out the day after they came in.
                 let gone = (chrono::Local::now() - chrono::Duration::hours((o.hours - 20).max(1))).format("%Y-%m-%d %H:%M:%S").to_string();
@@ -509,6 +521,7 @@ struct Sample {
     status: String,
     service: String,
     refunded: bool,
+    why: String,
     postage: i64,
     carrier: String,
     /// Which part, and how many.
@@ -604,6 +617,18 @@ mod tests {
         d.take_orders("shop", &all).unwrap();
         assert_eq!((d.order(first.id).unwrap().status.as_str(), d.orders(None).unwrap().iter().filter(|o| o.status == "cancelled").count()), ("shipped", 1));
         assert_eq!(d.get(1).unwrap().unwrap().count, 4);
+    }
+
+    #[test]
+    fn keeps_why_an_order_came_back() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        d.take_orders("sample", &sample()).unwrap();
+        d.why(1, "fit").unwrap();
+        assert_eq!(d.order(1).unwrap().why, "fit");
+        assert!(d.why(1, "<b>").is_err());
+        d.why(1, "").unwrap();
+        assert_eq!(d.order(1).unwrap().why, "");
     }
 
     #[test]

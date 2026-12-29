@@ -115,6 +115,7 @@ async function typed(t) {
 }
 document.addEventListener('change', guard(async e => {
   const t = e.target;
+  if (t.dataset.why) { await call('order_why', { id: +t.dataset.why, why: t.value }); await again(); }
   if (t.dataset.note) { await call('order_note', { id: +t.dataset.note, note: t.value }); await again(); }
   if (t.dataset.weigh && parseFloat(t.value) > 0) { const s = S.pack.run.stops.find(s => s.key === t.dataset.weigh), p = s.parcel || { long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') }; await call('parcel', { key: s.key, parcel: { ...p, ounces: weightTyped(t.value) } }); await getOrders(); }
 }));

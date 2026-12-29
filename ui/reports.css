@@ -17,7 +17,7 @@ tr[data-behind]{cursor:pointer}tr[data-behind]:hover{background:var(--soft)}
 .offer{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.offer span{flex:1 1 200px}.offer .btn{color:var(--ink)}.offer .btn.go{color:var(--onbtn)}
 .practice{display:block!important}.practice .acc{padding:0}.practice .rowp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.practice .rowp>span:first-child{flex:0 0 104px;color:var(--dim)}
 .stack.fill{align-content:stretch}.home.home .stack>*{grid-column:1/-1!important}
-@media(max-width:1080px){.home .span6{grid-column:span 12!important}}
+@media(max-width:1160px){.home .span6{grid-column:span 12!important}}
 @media(max-width:900px){.nmb{min-height:44px}.tabs.small button{min-height:44px}.top .tabs.small{margin:-8px -8px -8px 0}.own2 input{height:46px}}
 /* On a phone what needs doing comes right after what is to pack. */
 @media(max-width:900px){.stack.fill{display:contents}.stack.fill>*{order:-1}.stack.fill>.hero{order:-3}.stack.fill>.o-now{order:-2}}
