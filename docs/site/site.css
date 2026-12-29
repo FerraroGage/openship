@@ -1,0 +1,45 @@
+/* The same look as the app (ui/app.css) and its installer. */
+@font-face{font-family:"Schibsted Grotesk";src:url(font.woff2) format("woff2");font-weight:400 900;font-display:swap}
+:root{color-scheme:light;--bg:#fff;--ground:#efefed;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--ctl:#8b8a84;--btn:#161616;--onbtn:#fff;--mark:#ffd84d}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1b;--ground:#121211;--ink:#f3f2ee;--dim:#b2b1ad;--line:#3a3a38;--ctl:#85847f;--btn:#f3f2ee;--onbtn:#161616}}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.5 "Schibsted Grotesk","Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+h1{font-size:clamp(52px,8vw,92px);line-height:.98;font-weight:750;letter-spacing:-.045em}
+h2{font-size:clamp(28px,3.4vw,38px);line-height:1.1;font-weight:700;letter-spacing:-.03em}
+h3{font-size:22px;line-height:1.2;letter-spacing:-.02em}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid #1766c2;outline-offset:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 22px;border:1px solid var(--ctl);border-radius:11px;font:inherit;font-weight:600;color:inherit;background:none;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:currentColor}.btn.go{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}.btn:active{transform:translateY(1px)}
+.btn svg{width:13px;height:13px;fill:currentColor}
+
+/* The yellow is always the same, so what stands on it is always dark. */
+.hero{background:var(--mark);color:#161616;display:grid;grid-template-columns:minmax(220px,400px) minmax(0,620px);gap:24px 56px;justify-content:center;align-items:center;padding:28px max(20px,4vw)}
+#box{display:block;width:100%;height:auto;max-height:440px}#hit{cursor:pointer}
+.hero p{margin-top:16px}.hero .big{font-size:clamp(22px,2.6vw,29px);line-height:1.25;font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.hero .acts{margin-top:26px}.hero .btn{border-color:#161616}.hero .btn.go{background:#161616;color:#fff}
+
+main,footer{max-width:1080px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left))}
+section{padding-top:clamp(44px,7vw,80px)}
+.shot{display:block;border:1px solid var(--line);border-radius:14px;overflow:hidden}.shot img{display:block;width:100%;height:auto}
+.cap{color:var(--dim);font-size:16px;margin-top:10px}
+.talk{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px 56px;align-items:start}.talk p{margin-top:12px}.talk .btn{margin-top:18px}
+.talk ol{list-style:none;background:var(--bg);border-radius:14px;padding:6px 22px}
+.talk li{padding:13px 0;display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 14px}.talk li+li{border-top:1px solid var(--line)}.talk li b{font-weight:500;color:var(--dim);font-size:15px;line-height:1.7}
+.nb{white-space:nowrap}.talk .you{font-weight:700}
+.talk ol.on li{opacity:.4}.talk ol.on li.now{opacity:1}
+.does{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px 56px}.does ul{list-style:none}.does li{padding:11px 0}.does li:first-child{padding-top:4px}.does li+li{border-top:1px solid var(--line)}
+
+/* Each way to get it is a shipping label. */
+.labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 16px;align-items:stretch}
+.labels article{background:var(--bg);border-radius:12px;padding:18px 20px 20px;display:flex;flex-direction:column;gap:3px;order:1}.labels .first{order:0;outline:2px solid var(--ink)}
+.to{color:var(--dim);font-size:15px;line-height:1.2}.wt{color:var(--dim);font-size:15.500px;padding-bottom:12px;margin-bottom:14px;border-bottom:2px solid var(--ink)}
+.labels ol{padding-left:20px;margin-top:14px;font-size:16px}.labels li+li{margin-top:7px}.labels article>p:last-child{font-size:16px}
+.phone-note{background:var(--mark);color:#161616;border-radius:11px;padding:12px 16px;margin-top:16px;font-weight:500}
+footer{margin-top:clamp(48px,7vw,84px);padding-block:22px calc(34px + env(safe-area-inset-bottom));border-top:1px solid var(--line);color:var(--dim);font-size:15.500px}
+footer p:first-child{display:flex;flex-wrap:wrap;gap:4px 24px;margin-bottom:8px}footer p:first-child a{color:var(--ink);font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:900px){.labels{grid-template-columns:minmax(0,1fr)}.does,.talk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr);padding:8px 20px 32px}#box{max-height:230px}.hero .btn{flex:1 1 100%}.talk ol{padding:4px 16px}.talk li{grid-template-columns:minmax(0,1fr)}.btn{min-height:52px}.labels .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

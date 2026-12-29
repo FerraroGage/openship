@@ -144,6 +144,16 @@ when the repository is public. While it is private, get each version from the re
 The Android app goes out in two steps, because its signing key isn't on GitHub: push to `android-build` to build and try it, sign the
 APK with the key, then push it as `signed/OpenShip.apk` on top of the same commit to `android-signed`.
 
+New versions: the app looks 8 seconds after it starts and then every hour (`main.rs`), downloads, and shows a note in the corner
+(`news` in `ui/boot.js`). It goes in at **Restart now** or when the app closes. The Android app does the same with a window of its own (`Main.news`).
+
+After each release run `python3 scripts/site.py <version>` and push, so the website has the new preview and the new Android link.
+
+## The website
+
+`docs/index.html` with `docs/site/`, served by GitHub Pages from `main`, folder `/docs`. `docs/try.html` is the preview, made by
+`scripts/site.py`. `docs/site/packing.mp3` is the app's own voice (`says_it_right` with `TEXT` and `WAVS`); its lines stand in the page too.
+
 ## Good next steps
 
 1. Try it with a real microphone, a label printer and a Shippo test key, and fix what shows up.

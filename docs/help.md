@@ -95,6 +95,8 @@ A command only counts when it is all you say. "Skip this one" skips, and "did yo
 
 A headset works best. With speakers, the app leaves its own voice out of what it hears.
 
+**What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings**, **Voice**, and on a phone under **More**.
+
 ### Microphone and speakers
 
 The first time you open OpenShip, a short setup goes through this with you. **Settings, Updates and data, Run the setup again** opens it once more.
@@ -174,3 +176,7 @@ The app understands its commands and plain questions by itself. For the rest you
 ## Your data
 
 Everything is on your computer: `%APPDATA%\io.github.ferrarogage.openship`. Keys are in your system's password store.
+
+## New versions
+
+OpenShip looks for a new version when it starts and then every hour. When there is one, a note in the corner says so. Finish your work first: the new version goes in when you press **Restart now** or close the app, and your list stays. The Android app does the same when you leave it. **Settings, Updates and data** turns this off.

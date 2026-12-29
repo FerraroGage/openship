@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenShip</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A Windows app that reads out what to pack, listens for your voice and prints the shipping labels.">
+<meta name="theme-color" content="#ffd84d">
+<meta property="og:title" content="OpenShip"><meta property="og:description" content="Reads out what to pack, listens for your voice and prints the shipping labels.">
+<link rel="icon" href="site/icon.png"><link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="hero">
+  <svg id="box" viewBox="0 60 330 372" aria-hidden="true"></svg>
+  <div class="in">
+    <h1>OpenShip</h1>
+    <p class="big">It reads out what to pack. You say “print labels”, and it prints them.</p>
+    <p>For people who sell on Shopify, eBay, Walmart or Amazon and pack the boxes themselves. Runs on Windows, with an app for Android.</p>
+    <p class="acts"><a class="btn go" id="get" href="#get-it">Download</a><a class="btn" href="try.html">Try it here first</a></p>
+  </div>
+</header>
+<main>
+  <section>
+    <a class="shot" href="try.html"><picture><source media="(max-width:640px)" srcset="phone.png" width="780" height="1240"><img src="pack.png" width="1200" height="760" alt="The packing page: four orders with the same refrigerator bin, where the part is, and buttons to print, skip or go back."></picture></a>
+    <p class="cap"><a href="try.html">Try it here</a> opens the real screens with made-up orders. Nothing is saved, and only the voice is missing.</p>
+  </section>
+
+  <section class="talk">
+    <div><h2>How packing sounds</h2>
+      <p>Orders with the same things in them are packed together. It says what goes in and where it is, and you never have to put the box down.</p>
+      <button class="btn" id="play" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.500v9l7-4.500z"/></svg><span>Listen, 20 seconds</span></button>
+      <audio id="sound" src="site/packing.mp3" preload="none"></audio></div>
+    <ol>
+      <li><b>OpenShip</b>Group 1 of 6. Four orders, all the same. In each box, one refrigerator door shelf bin. It’s all in Aisle 1, <span class="nb">bin A-01.</span></li>
+      <li class="you"><b>You</b>Print labels.</li>
+      <li><b>OpenShip</b>Four labels, 20 dollars and 80 cents in all, with USPS Ground Advantage. To buy, say pay for the labels.</li>
+      <li class="you"><b>You</b>Pay for the labels.</li>
+      <li><b>OpenShip</b>Printing four labels.</li>
+    </ol>
+  </section>
+
+  <section class="does">
+    <h2>What it does</h2>
+    <ul>
+      <li>Brings in orders from Shopify, eBay, Walmart and Amazon, or from an order file.</li>
+      <li>Checks the part you scan, so the right one goes in the box.</li>
+      <li>Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.</li>
+      <li>Puts the list on a second screen in big letters, or on a phone on the same Wi-Fi.</li>
+      <li>Keeps your parts with their numbers, places and counts, and shows what to reorder.</li>
+      <li>Listens and talks on your own PC. It doesn’t need an AI account.</li>
+    </ul>
+  </section>
+
+  <section id="get-it">
+    <h2>Get it</h2>
+    <p class="phone-note" id="mac" hidden>OpenShip doesn’t run on this device. You can <a href="try.html">try the screens here</a>, and install it on a Windows PC.</p>
+    <div class="labels">
+      <article id="win"><p class="to">To</p><h3>Your Windows PC</h3><p class="wt">12 MB, 64-bit</p>
+        <a class="btn go" href="https://github.com/FerraroGage/openship/releases/latest/download/OpenShip-Setup.exe">Download for Windows</a>
+        <ol><li>Open <b>OpenShip-Setup.exe</b>.</li><li>Windows warns about an unknown publisher, because the app isn’t signed. If you trust it, press <b>More info</b>, then <b>Run anyway</b>.</li><li>A short setup finds your microphone and a voice. The voice files are another 630 MB.</li></ol></article>
+      <article id="droid"><p class="to">To</p><h3>Your Android phone</h3><p class="wt">Under 1 MB, Android 8 or newer</p>
+        <a class="btn go" id="apk" href="https://github.com/FerraroGage/openship/releases/download/android-2/OpenShip.apk">Download for Android</a>
+        <ol><li>Open <b>OpenShip.apk</b>. Android asks whether your browser may install apps. Allow it.</li><li>It starts with a made-up shop.</li><li>For your own orders, press <b>Link a phone</b> in OpenShip on the PC and scan the code. The phone shows what’s on the PC.</li></ol></article>
+      <article id="web"><p class="to">To</p><h3>An iPhone or anything else</h3><p class="wt">Nothing to install</p>
+        <p>With OpenShip on your PC, press <b>Link a phone</b> and scan the code. It opens in the browser on the same Wi-Fi. <b>Add to Home Screen</b> keeps it there.</p></article>
+    </div>
+    <p>Both apps look for new versions by themselves and put them in when you close them.</p>
+  </section>
+
+  <section class="does">
+    <h2>Before you count on it</h2>
+    <ul>
+      <li>This is an early version. It has been tested with pretend stores, pretend postage and recorded voices, and not yet with a real shop.</li>
+      <li>Amazon has to approve you before you can connect it. Etsy works with order files only.</li>
+      <li>There is no Mac or Linux version.</li>
+    </ul>
+  </section>
+</main>
+<footer><p><a href="https://github.com/FerraroGage/openship">Source code</a><a href="https://github.com/FerraroGage/openship/blob/main/docs/help.md">Help</a><a href="https://github.com/FerraroGage/openship/issues">Report a problem</a></p>
+<p>Free to use, change and share under the MIT license. The store and carrier names belong to their owners, who have nothing to do with OpenShip.</p></footer>
+<script src="site/box.js"></script><script src="site/site.js"></script>
+</body>
+</html>

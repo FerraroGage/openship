@@ -6,6 +6,8 @@ ui, own = pathlib.Path("ui"), pathlib.Path("preview")
 phone = sys.argv[1:2] == ["phone"]
 version = os.environ.get("VERSION", "0.1.0")
 repo = os.environ.get("GITHUB_REPOSITORY", "FerraroGage/openship")
+# Where "Get the app" goes. On the website that is the page around it.
+get = os.environ.get("GET", f"https://github.com/{repo}/releases/latest")
 read = lambda p: p.read_text("utf-8")
 data = lambda name, kind: "data:%s;base64,%s" % (kind, base64.b64encode((ui / name).read_bytes()).decode())
 
@@ -15,7 +17,7 @@ def style(m):
 
 
 strip = '<span>A made-up shop. Nothing is saved.</span> <a class="go" href="connect.html">Connect to my PC</a>' if phone else \
-    f'<span><span class="long">Preview of OpenShip {version}. </span>Made-up orders. Nothing is saved.<span class="long"> The voice is only in the real app.</span></span> <a href="https://github.com/{repo}/releases/latest">Get the app</a>'
+    f'<span><span class="long">Preview of OpenShip {version}. </span>Made-up orders. Nothing is saved.<span class="long"> The voice is only in the real app.</span></span> <a href="{get}">Get the app</a>'
 # The same sample parts and orders that the real app has. SAMPLE can name another file to try things with.
 sample = json.dumps(json.loads(read(pathlib.Path(os.environ.get("SAMPLE", "src-tauri/src/sample.json")))), ensure_ascii=False).replace("</", "<\\/")
 page = re.sub(r'<link rel="stylesheet" href="([a-z-]+\.css)">', style, read(ui / "index.html"))
@@ -30,4 +32,4 @@ for old, new in [
     assert old in page, old
     page = page.replace(old, new, 1)
 page = re.sub(r'<script src="([a-z-]+\.js)"></script>', lambda m: f"<script>{read(ui / m[1])}</script>", page)
-pathlib.Path(sys.argv[2] if phone else "OpenShip-Preview.html").write_text(page, "utf-8")
+pathlib.Path(sys.argv[2] if phone else os.environ.get("OUT", "OpenShip-Preview.html")).write_text(page, "utf-8")

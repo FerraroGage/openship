@@ -22,6 +22,8 @@ Listening and reading aloud run on your PC. An AI helper is optional and only ge
 
 ## Get it
 
+[The website](https://ferrarogage.github.io/openship/) has the downloads for Windows and Android, and the screens to try in your browser.
+
 Download `OpenShip-Setup.exe` from the [releases page](../../releases/latest). Windows warns about an unknown publisher, because the app isn't signed. If you trust it, press **More info**, then **Run anyway**.
 
 The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 630 MB download. After that, press **Use sample orders** to try everything with made-up orders and practice labels. They cost nothing.
@@ -50,8 +52,8 @@ npx @tauri-apps/cli@2 build
 
 [CLAUDE.md](CLAUDE.md) says where everything is and how the tests work.
 
-## Licence
+## License
 
-[MIT](LICENSE). You can use, change and share it, and sell it too, as long as the licence text stays with it.
+[MIT](LICENSE). You can use, change and share it, and sell it too, as long as the license text stays with it.
 
 The typeface, the voices and the word list are other people's work. See [NOTICES.md](NOTICES.md).
