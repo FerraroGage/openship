@@ -151,8 +151,10 @@ APK with the key, then push it as `signed/OpenShip.apk` on top of the same commi
 
 ## Still open
 
+- No licence is picked yet.
 - The online voices were only tried against the stand-ins, never with a real key.
 - Finding, locking and boosting microphones was only tried with pretend ones, and what Windows answers when it blocks them comes from its documentation.
+- On Windows the workflow has done all of this for real: the voice files, 72 of 72 spoken commands from recordings, photo and icon look-ups, installing, packing, printing to a PDF printer, updating, and the installer's window.
 - Never tried with a real store, real postage, a real label printer or a real microphone. Start there.
 - USPS directly was only tried with a stand-in. The shape of its answers for prices and tracking 3.2 still has to be checked with a real key. See `docs/shipping.md`.
 - Amazon access has to be asked for and approved. Order files work until then.
