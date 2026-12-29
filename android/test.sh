@@ -9,22 +9,30 @@ mkdir -p "$3"
 shot() { adb exec-out screencap -p > "$pics/$1.png"; }
 pics=$3
 number() { adb shell dumpsys package $app | grep -oE 'versionCode=[0-9]+' | head -1; }
+# What is on the screen. A slow pretend phone says over the app that something doesn't respond, so that is told to wait.
+look() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  if adb shell cat /sdcard/ui.xml | grep -q "t responding"; then
+    at=$(adb shell cat /sdcard/ui.xml | python3 "$here/find.py" Wait) && adb shell input tap $at && sleep 3
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  fi
+}
 # Taps the middle of the thing on screen that has these words.
 tap() {
   for _ in $(seq 15); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    look
     at=$(adb shell cat /sdcard/ui.xml | python3 "$here/find.py" "$1") && { adb shell input tap $at; sleep 2; return; }
     sleep 1
   done
-  echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
+  echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
 }
 sees() {
   for _ in $(seq 40); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    look
     adb shell cat /sdcard/ui.xml | grep -q "$1" && { echo "ok   $1"; return; }
     sleep 1
   done
-  echo "Never saw: $1"; shot missing; adb logcat -d -b crash | tail -20; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
+  echo "Never saw: $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
 }
 down() { for _ in 1 2 3; do adb shell input swipe 500 1800 500 500 200; done; sleep 1; }
 python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null" EXIT

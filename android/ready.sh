@@ -8,7 +8,11 @@ done
 set -e
 sleep 20
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
-# A slow pretend phone says that its own parts don't respond, over the app.
-adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 adb devices
+# Right after it starts, a slow one is still busy with itself.
+for n in $(seq 40); do
+  [ "$(adb shell cat /proc/loadavg | awk '{print ($1 < 4)}')" = 1 ] && break
+  sleep 5
+done
+adb shell cat /proc/loadavg
