@@ -6,7 +6,9 @@ for n in $(seq 80); do
   sleep 3
 done
 set -e
-sleep 10
+sleep 20
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+# A slow pretend phone says that its own parts don't respond, over the app.
+adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 adb devices

@@ -277,6 +277,15 @@ try:
         hear(c("continue"), "keep going", lambda: a.pack()["run"]["mode"] == "going")
         hear(c("next"), "next one", lambda: a.pack()["run"]["at"] == 1)
         a.shot("packing")
+        # A scanner is a keyboard that types fast.
+        scan = lambda code: a.js("document.activeElement.blur();for(const k of [...arguments[0],'Enter'])document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}))", code)
+        scan("NOT-1T-99")
+        wait("the wrong code", lambda: "NOT-1T-99" in (a.text(".wrong") or ""))
+        eq("it says so", a.pack()["saying"], "I don't know that code.")
+        scan("WPW10321304")
+        wait("the right part", lambda: a.js("return !!document.querySelector('.things .n.ok')"))
+        eq("a scanned part is right", (a.pack()["saying"], a.text(".wrong")), ("That's everything.", None))
+        quiet()
 
         # Pulling cables while packing. The voice stays on the whole time.
         woe = lambda k="mic": a.pack()[k]["woe"]

@@ -19,7 +19,7 @@ tap() {
   echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
 }
 sees() {
-  for _ in $(seq 20); do
+  for _ in $(seq 40); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml | grep -q "$1" && { echo "ok   $1"; return; }
     sleep 1
