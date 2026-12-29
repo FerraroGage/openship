@@ -53,8 +53,9 @@ tap Products; sees 'Washer lid switch'; shot 3-products
 tap 'Washer lid switch'; sees 'Bigger view'; shot 4-product
 adb shell input keyevent BACK; sleep 1; sees 'Add item'
 # The made-up shop talks and listens with the phone's own speech services
-tap Pack; tap 'Start packing'; sees 'record audio'; tap 'While using the app'; sees 'Group 1 of 6'; sleep 12; down; shot 5-voice
-adb shell cat /sdcard/ui.xml | grep -oE "The voice is off|Reading out loud, not listening|speech service[^\"]*" | sort -u | sed 's/^/     /'
+tap Pack; tap 'Start packing'; sees 'record audio'; tap 'While using the app'; sees 'Group 1 of 6'; sleep 14; look; shot 5-voice
+adb logcat -d -s OpenShip | tail -8
+adb shell cat /sdcard/ui.xml | grep -oE "Listening|Voice|speech service[^\"]*" | sort -u | sed 's/^/     /'
 tap 'Print labels'; sees 'pretend label'; shot 5-pack
 
 # Leaving it puts the new version in

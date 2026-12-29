@@ -41,6 +41,10 @@ final class Own implements RecognitionListener {
     private boolean ready;
     private String waiting;
     private int odd;
+    /** Which speech service is in use: 0 for the one on the phone itself, 1 for the usual one, preferably without the internet, 2 for the usual one in any way it likes. */
+    private int way;
+    /** Whether it has worked yet. Until then, one that fails makes room for the next. */
+    private boolean proven;
     /** Which sentence is being read out, so that the end of an earlier one doesn't count. */
     private volatile int now;
 
@@ -106,16 +110,18 @@ final class Own implements RecognitionListener {
     void hear() {
         if (ears == null) {
             // One that works on the phone itself comes first, so that nothing has to leave it.
-            if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(at)) ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(at);
-            else if (SpeechRecognizer.isRecognitionAvailable(at)) ears = SpeechRecognizer.createSpeechRecognizer(at);
-            else {
+            if (way == 0 && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(at)) ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(at);
+            else if (SpeechRecognizer.isRecognitionAvailable(at)) {
+                way = Math.max(way, 1);
+                ears = SpeechRecognizer.createSpeechRecognizer(at);
+            } else {
                 told.stuck("This phone has no speech service to listen with. You can press the buttons, or link your PC, which listens by itself.");
                 return;
             }
             ears.setRecognitionListener(this);
         }
         ears.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, way < 2)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, at.getPackageName()));
     }
 
@@ -138,6 +144,7 @@ final class Own implements RecognitionListener {
     @Override
     public void onResults(Bundle b) {
         odd = 0;
+        proven = true;
         ArrayList<String> all = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         told.heard(all == null ? new ArrayList<String>() : all);
     }
@@ -150,7 +157,15 @@ final class Own implements RecognitionListener {
         }
         // Nobody spoke, or it wasn't clear. That happens all the time.
         boolean usual = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-        if (!usual && ++odd > 4) {
+        if (usual) proven = true;
+        else android.util.Log.i("OpenShip", "The speech service says " + e + ", way " + way);
+        if (!usual && !proven && way < 2 && ++odd > 1) {
+            // Such as one on the phone that lacks English.
+            odd = 0;
+            way++;
+            ears.destroy();
+            ears = null;
+        } else if (!usual && ++odd > 4) {
             odd = 0;
             told.stuck(e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "This phone's speech service needs the internet." : "This phone's speech service isn't answering. Try again in a moment.");
             return;

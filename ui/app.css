@@ -118,7 +118,7 @@ td button{font-weight:600}td button.nm{width:100%}td small{display:block;color:v
 .things.many li{padding:7px 0}.things.many .pic{width:56px;height:56px}.things.many .n{font-size:30px}.things.many strong{font-size:21px}.things.many .t{font-size:16px}.things.many .p{font-size:16px}
 .cmds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cmds .btn{flex-direction:column;align-items:flex-start;gap:1px;padding:9px 14px;min-height:58px;white-space:normal}.cmds small{font-weight:500;opacity:.75;font-size:14px}.cmds .btn.go,.cmds .btn:nth-child(6):last-child{grid-column:span 2}
 .boxes{display:flex;flex-wrap:wrap;gap:6px 18px}
-.voicebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.micchip{display:none}.micchip.on{color:var(--donet);border-color:currentColor}.voicebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--soft);flex:none;position:relative}.mic.on{color:var(--donet)}
 .lvl{flex:1;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}.lvl i{display:block;height:100%;width:0;background:var(--done);transition:width .12s linear}
 .said{display:flex;gap:8px;align-items:baseline;padding:4px 0}.said b{font-weight:600}.said.nothing b{color:var(--dim);font-weight:400}
