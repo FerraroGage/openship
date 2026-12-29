@@ -44,6 +44,7 @@ const voiceCard = () => {
   const on = p?.voice;
   return `<section class="panel"><div class="split"><h2>Voice</h2>${on ? `<button class="btn" data-quiet>Turn off</button>` : ''}</div>
     <p class="dim" style="margin-top:4px">${p?.starting ? 'Starting…' : on ? (p.listening ? 'On, and listening.' : 'Reading out loud, not listening.') : 'Reads out what to pack and listens for commands.'}</p>${p ? woeLine(p.mic) + woeLine(p.speakers) : ''}
+    ${v.about ? `<p class="dim sm" style="margin-top:8px">${esc(v.about)}</p>` : ''}${p && !on && p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}
     ${on || p?.starting ? '' : '<div class="acts"><button class="btn go" data-listen="1">Turn on</button><button class="btn" data-listen="">Only read out loud</button></div>'}
     <p class="sm" style="margin-top:12px"><button class="link" data-view="set">More voice settings</button></p></section>`;
 };

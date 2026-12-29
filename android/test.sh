@@ -1,5 +1,5 @@
 #!/bin/bash
-# Opens the app on a pretend phone, looks at its pages, updates it from a pretend GitHub that wants a key, and
+# Opens the app on a pretend phone, looks at its pages, updates it from a pretend GitHub, and
 # links it to a pretend PC.
 # Usage: test.sh <old.apk> <new.apk> <pictures folder>
 set -e
@@ -52,7 +52,10 @@ tap Orders; sees 'Get new orders'; shot 2-orders
 tap Products; sees 'Washer lid switch'; shot 3-products
 tap 'Washer lid switch'; sees 'Bigger view'; shot 4-product
 adb shell input keyevent BACK; sleep 1; sees 'Add item'
-tap Pack; tap 'Start packing'; sees 'Group 1 of 6'; tap 'Print labels'; sees 'pretend label'; shot 5-pack
+# The made-up shop talks and listens with the phone's own speech services
+tap Pack; tap 'Start packing'; sees 'record audio'; tap 'While using the app'; sees 'Group 1 of 6'; sleep 12; down; shot 5-voice
+adb shell cat /sdcard/ui.xml | grep -oE "The voice is off|Reading out loud, not listening|speech service[^\"]*" | sort -u | sed 's/^/     /'
+tap 'Print labels'; sees 'pretend label'; shot 5-pack
 
 # Leaving it puts the new version in
 tap 'Link my PC'; sees 'Scan the code'
@@ -64,6 +67,7 @@ for _ in $(seq 30); do [ "$(number)" = versionCode=2 ] && break; sleep 1; done
 echo 'ok   updates by itself'
 # Android closes the old version once the new one is in, so give it a moment.
 sleep 8
+adb shell pm revoke $app android.permission.RECORD_AUDIO; adb shell pm clear-permission-flags $app android.permission.RECORD_AUDIO user-set user-fixed
 
 # The PC: only one inside the own network, only after a yes, and it is remembered
 adb shell am start -W -a android.intent.action.VIEW -d openship://8.8.8.8:8717/0123456789abcdef0123456789abcdef/app/ -p $app

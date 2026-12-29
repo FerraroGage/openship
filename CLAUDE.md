@@ -58,7 +58,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
 | `ui/board.*` | The board: every group by how far it is (ready, label printed, packed). The Pack page (`packShows`) and the second monitor show the same one |
 | `ui/table.*` | The second monitor: the board, or the group in big letters (`secondShows`) |
-| `preview/backend.js` | Stands in for Rust, for the preview that opens in a browser |
+| `preview/backend.js`, `voice.js` | Stand in for Rust, for the preview that opens in a browser and the app's made-up shop. The voice there is the browser's or the phone's own (`Own.java`); `scripts/shop.mjs` tests it |
 | `android` | The Android app: the made-up shop from `scripts/preview.py phone`, the page to connect with, and then the PC's own screens. Its version is the one in `tauri.conf.json`, and `OpenShip.apk` goes into the same release as the Windows app. The package name, the key and the names `v<version>` and `OpenShip.apk` stay, because installed copies update by them |
 | `installer` | Our own installer window for Windows, a small program of its own around the setup that Tauri makes (see below) |
 | `src-tauri/icons` | Made by `scripts/icons.py`, with thicker lines in the small sizes. The picture itself is `icons-src/icon.svg` |

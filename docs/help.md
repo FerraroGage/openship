@@ -177,7 +177,7 @@ The link inside your network isn't encrypted. That is why buyers' streets, ZIP c
 
 The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, scan the code once more.
 
-The browser preview and the made-up shop in the Android app save nothing.
+The browser preview and the made-up shop in the Android app save nothing. They can talk and listen too, with the speech service of the phone or the browser: start packing, and say "print it". That service may send what you say to its maker. OpenShip on the PC does it all by itself.
 
 ## The helper
 

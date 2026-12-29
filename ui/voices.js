@@ -2,6 +2,8 @@
 // The voices in Settings: a list by where they come from, and every way to add one. voices.rs does the work.
 DRAW.play = '<path d="M8 5.5v13l10.5-6.5z"/>';
 const FROM = {
+  // Only in the made-up shop on a phone or in a browser, which has no voices of ours.
+  own: ['This device', 'The voices it already has.'],
   supertonic: ['Quick', 'On this computer. They start at once.'],
   kokoro: ['More like a person', 'On this computer. They take a little longer to begin.'],
   file: ['From a file', 'On this computer.'],

@@ -4,7 +4,7 @@
   const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`; };
   const real = what => { throw `The real app ${what} here.`; };
   let items, history, next, before;
-  const settings = { auto: '0', mockup: '1' };
+  const settings = { auto: '0', mockup: '1', autoVoice: window.Phone?.ownSay ? '1' : '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
   const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
@@ -109,7 +109,7 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Label"><path d="${dots}" shape-rendering="crispEdges"/>${words}</svg>`;
   }
 
-  // Packing: a short version of what the real one does, without the voice.
+  // Packing: a short version of what the real one does.
   const order = id => orders.find(o => o.id === id);
   let quoted = [], waiting = [], flow = { pace: '' }, timer = 0;
   const ears = {}, tell = e => ears.pack?.(e), news = (n, payload) => ears[n]?.({ payload: structuredClone(payload ?? (n === 'practice' ? flow : null)) });
@@ -141,12 +141,12 @@
     if (run && waiting.length === n) saying = `${n === 1 ? 'One new order' : `${n} new orders`} came in. To pack ${n === 1 ? 'it' : 'them'} too, say add ${n === 1 ? 'it' : 'them'}.`;
     news('orders'); send();
   };
-  const leave = o => {
+  const leave = (o, why) => {
     waiting = waiting.filter(i => i !== o.id);
     const at = run?.stops.findIndex(s => s.boxes.some(b => b.id === o.id)) ?? -1;
     if (at < 0) return send();
     const s = run.stops[at]; s.boxes = s.boxes.filter(b => b.id !== o.id);
-    saying = `Order ${o.no} was cancelled, so don’t send it.`;
+    saying = why || `Order ${o.no} was cancelled, so don’t send it.`;
     if (!s.boxes.length) { const said = saying; run.stops.splice(at, 1); if (at < run.at) run.at--; else if (at === run.at) { run.at = Math.min(at, run.stops.length - 1); if (!run.stops.length || run.stops[run.at].done) onward(); else read(); saying = `${said} ${saying}`; } }
     send();
   };
@@ -164,9 +164,51 @@
   };
   // The same words as in the real app: guide.js has them, and says what each one does.
   const words_ = t => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-  const cmdOf = t => { const w = words_(t); for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.startsWith('Do(') && [a, ...more].some(x => words_(x) === w)) return does.slice(3, -1).toLowerCase(); };
-  const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: false, listening: false, voice: false, starting: false, thinking: false, trouble: '', phone: null });
-  const send = () => tell({ payload: structuredClone(view()) });
+  const plain = t => words_(t).replace(/^((ok|okay|please|computer|and) )+/, '').replace(/( (please|now))+$/, '');
+  const meant = t => { const w = plain(t); for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.endsWith(')') && [a, ...more].some(x => words_(x) === w)) return does; return ''; };
+  const cmdOf = t => { const m = meant(t); if (m.startsWith('Do(')) return m.slice(3, -1).toLowerCase(); };
+  // The questions, for as far as the made-up shop can answer them. Nothing when it wasn't one.
+  const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+  const ask = t => {
+    if (!run) return '';
+    const s = run.mode === 'finished' ? null : run.stops[run.at], m = meant(t).slice(4, -1), w = plain(t).replace(/\b[a-z]+\b/g, x => ONES.indexOf(x) < 0 ? x : ONES.indexOf(x)), left = run.stops.filter(x => !x.done), n = left.reduce((a, x) => a + x.boxes.length, 0);
+    const heavy = /^(?:it weighs|the weight is|set the weight to) (?:(\d+) (?:pounds?|lbs?))?(?: ?(?:and )?(\d+) (?:ounces?|oz))?$/.exec(w);
+    if (m === 'HowMany') return `${n} ${n === 1 ? 'order' : 'orders'} left, in ${left.length} ${left.length === 1 ? 'group' : 'groups'}.`;
+    if (m === 'Help') return 'You can say print labels, next, skip this one, go back, say that again, pause, or how many are left.';
+    if (['Price', 'Cheapest', 'Fastest'].includes(m)) return 'Labels cost nothing in the made-up shop. Just say print labels.';
+    const to = /^(?:where (?:is|are)|find|go to|open|show|jump to)(?: the| my)?(?: (?:order|part)(?: number)?)? (.+)$/.exec(plain(t));
+    const spot = !m && to && run.stops.findIndex(x => { const k = to[1].replace(/ /g, ''), like = to[1].replace(/s$/, ''); return k.length > 2 && /\d/.test(k) ? x.boxes.some(b => words_(b.no).replace(/ /g, '').endsWith(k)) || x.things.some(i => words_(i.partNo).replace(/ /g, '').endsWith(k)) : x.things.some(i => like.length > 3 && words_(i.name).includes(like)); });
+    if (to && !m) { if (spot < 0) return ''; go(spot); return saying; }
+    if (!s) return '';
+    if (m === 'Where') return s.things.map(i => i.place ? `${i.name}: ${i.place}.` : `I don’t know where the ${i.name} is.`).join(' ');
+    if (m === 'WhatsIn') return `${s.things.map(i => `${i.count} ${i.count > 1 ? plural(i.name) : i.name}`).join(', and ')}.`;
+    if (m === 'Who') return s.boxes.length === 1 ? `${s.boxes[0].name}, in ${s.boxes[0].town}.` : `${s.boxes.length} people. The first is ${s.boxes[0].name}, in ${s.boxes[0].town}.`;
+    if (m === 'Hold') { for (const b of [...s.boxes]) { order(b.id).status = 'hold'; leave(order(b.id), 'It’s on hold.'); } news('orders'); return saying; }
+    if (heavy && (heavy[1] || heavy[2])) { weigh(s.key, { ...(s.parcel || { long: 9, wide: 6, high: 4 }), ounces: +(heavy[1] || 0) * 16 + +(heavy[2] || 0) }); return `Okay, ${s.parcel.ounces} ounces.`; }
+    return '';
+  };
+  // The voice. OWN (voice.js) is the device's own. In the setup's demo there is none.
+  const own = demo ? null : window.OWN, voice = { on: false, ears: false, talking: false, woe: '', told: '' };
+  const speak = () => { voice.told = saying; if (!saying) return listen_(); voice.talking = true; own.say(saying, settings.voice, +settings.speed || 1); };
+  const listen_ = () => { voice.talking = false; if (voice.on && voice.ears) own.hear(); };
+  const shut = why => { if (own) own.close(); Object.assign(voice, { on: false, ears: false, talking: false, woe: why || '' }); };
+  const calls_ = {
+    level: l => news('level', l), said: () => { listen_(); send(); }, stuck: why => { shut(why); send(); },
+    heard: all => {
+      if (!voice.on) return;
+      const text = all.find(t => meant(t)) || all.find(t => /^(it weighs|where|find|go to)\b/.test(plain(t))) || all[0];
+      if (text) hearIt(text);
+      if (!voice.talking) listen_();
+    },
+  };
+  const hearIt = text => {
+    const c = cmdOf(text), a = c ? '' : ask(text);
+    heard.unshift({ text, did: c || a ? 'done' : 'nothing' });
+    if (a) { saying = a; voice.told = ''; }
+    if (c) act(c); else send();
+  };
+  const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: voice.talking, listening: voice.on && voice.ears, voice: voice.on, starting: false, thinking: false, trouble: voice.woe, phone: null });
+  const send = () => { if (voice.on && run && saying !== voice.told) speak(); tell({ payload: structuredClone(view()) }); };
   const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
   const read = () => { const s = run.stops[run.at], n = s.boxes.length, much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
     if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}`; return; }
@@ -190,6 +232,8 @@
     if (c === 'add' || c === 'later') { if (waiting.length && run.mode !== 'paused') { if (c === 'add') put(); else { waiting = []; saying = 'Okay. They stay under Orders.'; } } return send(); }
     if (run.mode === 'paused') { if (c === 'continue') { run.mode = 'going'; read(); } return send(); }
     if (c === 'pause') { run.mode = 'paused'; saying = 'Paused.'; }
+    else if (c === 'repeat') { if (run.mode !== 'finished') read(); voice.told = ''; }
+    else if (c === 'buy') saying = 'Labels cost nothing in the made-up shop. Just say print labels.';
     else if (c === 'back') { const n = run.mode === 'finished' ? Math.max(0, run.stops.findIndex(s => !s.done)) : run.at - 1; if (n < 0) saying = 'This is the first one.'; else { if (run.mode === 'finished') run.stops.forEach(s => { s.skipped = false; }); go(n); } }
     else if (c === 'skip') { s.skipped = true; onward(); }
     else if (c === 'next' && s.labels === 'no' && was !== 'next') { sure = 'next'; saying = 'This one has no labels yet. To go on without them, say next again.'; }
@@ -198,6 +242,9 @@
     else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}.`; news('pretend-print', s.boxes.map(b => b.id)); }
     send();
   };
+
+  // Outside the setup's demo the lists of microphones and speakers show no made-up ones.
+  const HERE = [{ id: 'here', name: window.Phone?.ownSay ? 'This phone' : 'The one your browser uses', usual: true, own: false, call: false }], mics = () => demo ? MICS : HERE, outs = () => demo ? OUTS : HERE;
 
   const calls = {
     start: () => ({ items, orders, settings, version: window.PREVIEW_VERSION, update: null }),
@@ -251,18 +298,37 @@
     stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),
-    pack_view: view, pack_end: () => { run = null; waiting = []; send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.' }[what]; send(); },
+    pack_view: view, pack_end: () => { run = null; waiting = []; shut(); send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.' }[what]; send(); },
     pack_type: ({ text }) => {
-      const c = cmdOf(text);
-      heard.unshift({ text, did: c ? 'done' : 'nothing' });
-      if (c) act(c); else send();
+      hearIt(text);
     },
-    voices: () => ({ ready: files, megabytes: files ? 0 : 630, voice: settings.voice || 'supertonic:1', groups: [['supertonic', NAMES.map((name, n) => ({ id: `supertonic:${n}`, name, about: '' }))], ['kokoro', []], ['file', []], ['fish', []], ['eleven', []], ['cartesia', []]].map(([id, voices]) => ({ id, linked: id === 'supertonic' || id === 'file', megabytes: id === 'kokoro' ? 350 : 0, voices })), mics: MICS, speakers: OUTS }),
+    voices: () => own?.reads ? { ready: true, megabytes: 0, about: own.about, voice: settings.voice || own.voices()[0]?.id || '', groups: [['own', own.voices()], ...['supertonic', 'kokoro', 'file', 'fish', 'eleven', 'cartesia'].map(k => [k, []])].map(([id, voices]) => ({ id, linked: id === 'own', megabytes: 0, voices })), mics: mics(), speakers: outs() } : ({ ready: files, megabytes: files ? 0 : 630, voice: settings.voice || 'supertonic:1', groups: [['supertonic', NAMES.map((name, n) => ({ id: `supertonic:${n}`, name, about: '' }))], ['kokoro', []], ['file', []], ['fish', []], ['eleven', []], ['cartesia', []]].map(([id, voices]) => ({ id, linked: id === 'supertonic' || id === 'file', megabytes: id === 'kokoro' ? 350 : 0, voices })), mics: mics(), speakers: outs() }),
     voice_fetch: async () => { if (!demo) real('downloads its voices'); for (let n = 0; n <= 60; n++) { news('fetched', [n * 105e5, 63e7]); await new Promise(r => setTimeout(r, 120)); } files = true; },
-    sound_now: ({ watch: on }) => { watch = on ? Date.now() + 8000 : 0; return { mics: MICS, speakers: OUTS }; },
-    mic_find: async () => { const t = setInterval(() => { watch = Date.now() + 500; }, 200); await new Promise(r => setTimeout(r, 3500)); clearInterval(t); return { best: MICS[0], why: 'Hears you clearly, with little noise.', blocked: false, all: [{ id: 'm1', name: MICS[0].name, points: 30, why: 'Hears you clearly, with little noise' }, { id: 'm2', name: MICS[1].name, points: 14, why: 'Hears you, with some noise around' }] }; },
-    speaker_test: () => { if (!demo) real('reads out a sentence'); }, voice_try: () => { if (!demo) real('reads out a sentence'); }, voice_on: () => real('listens'), voice_off: () => {},
-    bench: async ({ on }) => { const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
+    sound_now: ({ watch: on }) => { watch = on && demo ? Date.now() + 8000 : 0; return { mics: mics(), speakers: outs() }; },
+    mic_find: async () => { if (!demo) real('finds the best microphone'); const t = setInterval(() => { watch = Date.now() + 500; }, 200); await new Promise(r => setTimeout(r, 3500)); clearInterval(t); return { best: MICS[0], why: 'Hears you clearly, with little noise.', blocked: false, all: [{ id: 'm1', name: MICS[0].name, points: 30, why: 'Hears you clearly, with little noise' }, { id: 'm2', name: MICS[1].name, points: 14, why: 'Hears you, with some noise around' }] }; },
+    speaker_test: () => calls.voice_try({}), voice_try: ({ voice: v }) => { if (own?.reads) own.say('Two drain pumps, in aisle one.', v || settings.voice, +settings.speed || 1); else if (!demo) real('reads out a sentence'); },
+    voice_on: async ({ listen }) => {
+      if (!own?.reads) real('listens');
+      const why = await own.open(listen && own.hears, calls_);
+      Object.assign(voice, { on: true, ears: listen && own.hears && !why, talking: false, woe: why || (listen && !own.hears ? 'This browser can’t listen, so it only reads out loud.' : ''), told: saying });
+      if (!run) listen_(); send();
+    },
+    voice_off: () => { shut(); send(); },
+    bench: async ({ on }) => {
+      if (!demo) {
+        if (!on) { if (benched) { benched = 0; own.close(); } return; }
+        if (!own?.hears) real('listens');
+        shut(); benched = 1;
+        const why = await own.open(true, { level: l => news('level', l), said() {}, stuck: w => { benched = 0; news('bench', { text: '', means: w, did: false, ms: 0, secs: 0 }); }, heard: all => {
+          if (!benched) return;
+          const x = all.find(t => meant(t)) || all[0], m = x && meant(x);
+          if (x) news('bench', { text: x, means: m ? GUIDE.flatMap(g => g[1]).find(g => g[3] === m)[1].replace(/\.$/, '') : 'Nothing', did: !!m, ms: null, secs: 0 });
+          own.hear();
+        } });
+        if (why) { benched = 0; throw why; }
+        return own.hear();
+      }
+      const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
     test_page: () => new Promise(r => setTimeout(r, 700)),
     helper_now: () => null, big_screen: () => real('opens a window on your other screen'), monitors: () => ({ count: 1, open: false }), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {},
     ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },

@@ -97,7 +97,8 @@ Press 'Remove'
 # A shipping label, on the test page of the setup.
 Press 'Settings'
 Press 'Run the setup again'
-Press 'Label printer'
+Press 'Start'
+Press '*Label printer'
 Press 'Print a test page'
 $size = Get-Printed
 "     the shipping label came out at $size points"
@@ -106,7 +107,7 @@ if ($size -notmatch '^(288x432|612x792) ?$') { throw 'The shipping label came ou
 'ok   prints a shipping label'
 
 # The made-up shop, picked at the end of the setup, and packed with labels that only show on the screen.
-Press 'Start'
+Press '*Start'
 Press 'Look around in a made-up shop'
 Press 'Home'
 Press 'Start packing'

@@ -35,6 +35,8 @@ public class Main extends Activity {
     private volatile String link = "";
     private volatile boolean asking;
     private Talk talk;
+    /** The phone's own voice and ears, only for the made-up shop. */
+    private Own voice;
     /** The camera page is open. That is no sign of leaving. */
     private boolean scanning;
     private static final int MIC = 1, CODE = 2;
@@ -258,6 +260,10 @@ public class Main extends Activity {
         super.onStop();
         // Nobody is listened to behind their back.
         if (talk != null) ended_("");
+        if (voice != null) {
+            hush();
+            shop("off", true, "why", "");
+        }
         open = false;
         clock.removeCallbacks(hourly);
         if (!scanning && !isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
@@ -302,12 +308,54 @@ public class Main extends Activity {
         }
     }
 
-    /** Tells the PC's page something about the microphone. */
+    /** Tells the made-up shop something about the voice. */
+    private void shop(Object... what) {
+        if (root != null) return;
+        try {
+            JSONObject o = new JSONObject();
+            for (int i = 0; i < what.length; i += 2) o.put((String) what[i], what[i + 1]);
+            page(o);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Own voice() {
+        if (voice != null) return voice;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        return voice = new Own(this, new Own.Told() {
+            @Override
+            public void heard(java.util.ArrayList<String> words) {
+                shop("heard", new org.json.JSONArray(words));
+            }
+
+            @Override
+            public void level(float loud) {
+                shop("level", loud);
+            }
+
+            @Override
+            public void said() {
+                shop("said", true);
+            }
+
+            @Override
+            public void stuck(String why) {
+                hush();
+                shop("off", true, "why", why);
+            }
+        });
+    }
+
+    /** Tells the page about the microphone: the PC's, or the made-up shop. */
     private void page(final JSONObject what) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (root != null && !isDestroyed()) web.evaluateJavascript("window.phoneTalk&&phoneTalk(" + what + ")", null);
+                if (isDestroyed()) return;
+                if (root != null) web.evaluateJavascript("window.phoneTalk&&phoneTalk(" + what + ")", null);
+                else web.evaluateJavascript("window.ownTalk&&ownTalk(" + what + ")", null);
             }
         });
     }
@@ -315,6 +363,8 @@ public class Main extends Activity {
     private void hush() {
         if (talk != null) talk.end();
         talk = null;
+        if (voice != null) voice.close();
+        voice = null;
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
@@ -455,6 +505,50 @@ public class Main extends Activity {
                 @Override
                 public void run() {
                     Main.this.talk(who);
+                }
+            });
+        }
+
+        // The made-up shop's voice
+
+        /** Asks for the microphone, if that wasn't done yet. The answer goes to ownTalk. */
+        @JavascriptInterface
+        public void ownMic() {
+            if (root == null) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Main.this.mic(true, "");
+                    else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ownSay(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (root == null && open) voice().say(text);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ownHear() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (root == null && open && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice().hear();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ownHush() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (voice != null) voice.hush();
                 }
             });
         }
