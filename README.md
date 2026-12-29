@@ -9,9 +9,14 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Brings in orders from Shopify, eBay, Walmart and Amazon, or from an order file.
 - Puts orders with the same things in them into one group, so you pack them together.
 - Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
+- Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.
 - Shows a big packing view on a second screen, and works from a phone on the same Wi-Fi.
-- Keeps parts with their part numbers, places, counts and costs, and shows what to reorder.
+- Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
+
+![Reports](docs/reports.png)
+
+The orders in these pictures are made up.
 
 Listening and reading aloud run on your PC. An AI helper is optional and only gets questions the app doesn't understand by itself.
 
