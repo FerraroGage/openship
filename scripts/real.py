@@ -4,6 +4,10 @@ recordings of the commands in CLIPS. Pictures and the log go into the folder giv
 import base64, json, os, pathlib, shutil, signal, subprocess, sys, time, urllib.request
 
 root = pathlib.Path(__file__).resolve().parent.parent
+# The screens are inside the program, so an old build would be tested without anyone noticing.
+built = (root / "src-tauri/target/debug/openship").stat().st_mtime
+if late := [f.name for d in ("ui", "src-tauri/src") for f in (root / d).rglob("*") if f.is_file() and f.stat().st_mtime > built]:
+    raise SystemExit(f"Run cargo build first: {', '.join(late[:5])} changed since the last one.")
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/real")
 clips = os.environ.get("CLIPS")
 shutil.rmtree(out, ignore_errors=True)
