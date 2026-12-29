@@ -15,6 +15,8 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Works from a phone on the same Wi-Fi.
 - Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
 
+![The board](docs/board.png)
+
 ![Reports](docs/reports.png)
 
 The orders in these pictures are made up.

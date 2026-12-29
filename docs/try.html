@@ -268,7 +268,7 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 @container (max-width:1140px){.full .ords .pl{display:none}}
 @container (max-width:1000px){.ords .pl{display:none}}
 @container (max-width:900px){.ords .lg .all{display:none}.ords .lg .cut{display:inline}}
-@container (max-width:860px){.ords .qt,.olist:not(.most) .ords .by{display:none}}
+@container (max-width:860px){.ords :is(.by,.qt){display:none}.most.most .mlines small.by2{display:flex}}
 @container (max-width:680px){.ords .md .all{display:none}.ords .md .cut{display:inline}}
 @container (max-width:600px){.olist:not(.full) .ords td.no b,.full .ords .pic{display:none}.olist:not(.full) .ords th.no{font-size:0}}
 @container (max-width:470px){.ords .pn{display:none}}
@@ -299,9 +299,9 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 .views{display:flex;gap:2px;background:color-mix(in srgb,var(--ink) 7%,var(--ground));border-radius:10px;padding:3px;flex:none}.views button{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border-radius:8px;font-weight:500;color:var(--dim)}.views button:hover{color:var(--ink)}.views [aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:650}.views .i{width:17px;height:17px}
 /* Most: a picture beside every part. The part number is said there, so its column goes. */
 .most .ords .pn{display:none}.most .ords .pn2{display:block;font-weight:650}.most .mlines .ln{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;align-items:center}.most .ords .ln+.ln{margin-top:10px}.most .mlines .pic{width:76px;height:76px;border-radius:10px;border:1px solid var(--line)}.most .odd .pic:not(.has){background:var(--bg)}
-.most .ords .mlines .nm1{font-weight:500;white-space:normal}.most .mlines small{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--dim);white-space:normal;overflow-wrap:anywhere}.most .mlines small.nt{margin-top:8px;display:block}.most .ords td.no .logo{width:26px;height:26px}.most .ords td{padding-block:13px}
+.most .ords .mlines .nm1{font-weight:500;white-space:normal}.most .mlines small{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--dim);white-space:normal;overflow-wrap:anywhere}.most .mlines small.nt{margin-top:8px;display:block}.most .mlines small.by2{display:none;margin-top:6px;padding-left:90px}.most .mlines small.by2 b{font-weight:500;color:var(--ink)}.most .ords .mlines .nm1{overflow-wrap:break-word}.most .ords td.no .logo{width:26px;height:26px}.most .ords td{padding-block:13px}
 @media(max-width:900px){.views button{min-height:44px}}
-@media(max-width:600px){.ohold .head:first-child{gap:8px;flex-wrap:nowrap}.ohold .views{margin-left:auto}.ohold .views button{padding:0 8px;font-size:15px}.ohold .views .i{display:none}.most .mlines .pic{width:84px;height:84px}.most .ords .pn2.pn2{display:block}.head .views.wide button{padding:0 16px}}
+@media(max-width:600px){.ohold .head:first-child{gap:8px;flex-wrap:nowrap}.ohold .views{margin-left:auto}.ohold .views button{padding:0 8px;font-size:15px}.ohold .views .i{display:none}.most .mlines .pic{width:84px;height:84px}.most .ords .pn2.pn2{display:block}.most.most .mlines small.by2{display:none}.head .views.wide button{padding:0 16px}}
 @media(max-width:380px){.ohold h1{font-size:22px}.ohold .head:first-child{gap:6px}.ohold .views{gap:0}.ohold .views button{padding:0 6px;font-size:14px}.sync.sync{width:44px}}
 </style>
 <style>/* The board, on the Pack page and on the second monitor. --u is its size: 1 on the Pack page, more on a big screen. */
@@ -1769,7 +1769,7 @@ const orow = (o, odd) => {
   const small = (...t) => { const x = t.filter(Boolean).join(', '); return x ? `<small>${x}</small>` : ''; };
   const name = l => `<span class="nm1" title="${esc(l.name)}">${esc(thing(l))}</span>`, pn = l => esc(partOf(l)) || '<span class="dim">None</span>';
   const all = l => { const i = find(l.item); return `<small>${[i?.brand, l.options, placeOf(l) ? `Shelf ${placeOf(l)}` : 'No place yet', `${l.count} × ${money(l.price)}`].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</small>`; };
-  const what = most ? `<div class="mlines">${o.lines.map((l, k) => `<div class="ln">${linePhoto(o, k, 'm')}<div>${name(l)}<b class="pn2">${esc(partOf(l))}</b>${all(l)}</div></div>`).join('') || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div>`
+  const what = most ? `<div class="mlines">${o.lines.map((l, k) => `<div class="ln">${linePhoto(o, k, 'm')}<div>${name(l)}<b class="pn2">${esc(partOf(l))}</b>${all(l)}</div></div>`).join('') || 'Nothing'}<small class="by2"><b>${esc(o.to.name)}</b><span>${esc([o.to.city, `${o.to.state} ${o.to.zip}`.trim()].filter(Boolean).join(', '))}</span></small>${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div>`
     : full ? `<div class="wh1">${first ? listPhoto(find(first.item) || { name: first.name }, 's') : ''}<div>${each(l => `${name(l)}<small><b class="pn2">${esc(partOf(l))}</b><span>${esc(placeOf(l)) || 'No place yet'}</span></small>`) || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`
     : !first ? 'Nothing' : !many_ ? name(first) : open ? `${each(name)}<button class="link" data-unfold="${o.id}">Show less</button>` : `<span class="one">${name(first)}<button class="link" data-unfold="${o.id}" aria-label="Show all ${o.lines.length} parts">+${o.lines.length - 1} more</button></span>`;
   return `<tr data-o="${o.id}" class="${odd ? 'odd' : ''}${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? ' on' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
