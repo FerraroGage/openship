@@ -64,6 +64,8 @@ No keys, no real orders and no real addresses go into this repository. The signi
 takes out cancelled ones. Rules: a group with labels never grows, adding or losing a box drops the price that was read
 out, the offer is said once, and never in the middle of a sentence or while a price waits for its yes.
 
+A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
+
 The list is at schema version 5 (`packed_at` on orders). Reports work out packing speed from it.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
@@ -140,6 +142,14 @@ when the repository is public. While it is private, get each version from the re
 
 The Android app goes out in two steps, because its signing key isn't on GitHub: push to `android-build` to build and try it, sign the
 APK with the key, then push it as `signed/OpenShip.apk` on top of the same commit to `android-signed`.
+
+## Good next steps
+
+1. Try it with a real microphone, a label printer and a Shippo test key, and fix what shows up.
+2. A supplier and a pack size for each part, so that the list of what to order can be split by supplier.
+3. Why an order came back (wrong part, broken, not needed), and a report on it.
+4. Etsy by its own connection. It needs an app that Etsy approves.
+5. Google and Instagram numbers next to the sales. Each needs its own account connection.
 
 ## Still open
 
