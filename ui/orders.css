@@ -9,7 +9,7 @@
 .ords td{border:0;padding:0 9px;height:40px;vertical-align:middle;white-space:nowrap}.ords :is(th,td).ck{padding-left:18px;width:46px}.ords td.ck input{display:block}
 .ords tr.odd{background:var(--band)}.ords tr[data-o]:hover{background:color-mix(in srgb,var(--ink) 10%,var(--bg))}
 .ords.ords tr.on{background:var(--pick)}.ords tr.on td.ck{box-shadow:inset 3px 0 0 var(--ink)}
-.ords .at{gap:9px}.ords .no b{font-weight:600}.ords .cut{display:none}.ords .num{font-variant-numeric:normal}.ords .tt{font-weight:600}
+.ords .at{display:flex;gap:9px}.ords .no b{font-weight:600}.ords .cut{display:none}.ords .num{font-variant-numeric:normal}.ords .tt{font-weight:600}
 .ords td.wh{width:100%;max-width:0}.ords .nm1{overflow:hidden;text-overflow:ellipsis}.ords .one{display:flex;gap:8px;align-items:baseline}.ords .one .link,.ords td.wh>.link{flex:none;font-size:14px;color:var(--dim)}
 .ords td.pn{font-weight:600}.ords td.pn .dim{font-weight:400}.ords td.by>span{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis}.ords .ln+.ln{margin-top:0}.ords .pn2{display:none}
 .ords td small{white-space:nowrap;font-weight:400;font-variant-numeric:normal}

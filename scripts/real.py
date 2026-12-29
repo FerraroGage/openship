@@ -189,6 +189,7 @@ try:
     a.click("[data-lookfor]")
     wait("a problem", lambda: a.text(".place") == "Problem")
     eq("asked at Shippo, by its number", [x[1] for x in said() if "/tracks/" in x[1]], ["/shippo/tracks/usps/940000000000"] * 2)
+    a.js("A.sift()")
     a.js("const e=document.querySelector('#parcel');e.value='problem';e.dispatchEvent(new Event('input',{bubbles:true}))")
     eq("found with the filter", wait("the list", lambda: a.js("return document.querySelectorAll('tr[data-o]').length")), 1)
     a.click("nav [data-view=home]")
