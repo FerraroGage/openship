@@ -70,17 +70,29 @@ const due = o => {
 };
 const lab = o => o.label.state === 'practice' ? '<span class="sale"><span class="say">Practice label</span></span>' : o.label.state === 'bought' ? `<span class="done"><span class="say">${esc(o.label.carrier || 'Label')}</span></span>` : o.label.state === 'buying' ? '<span class="ship"><span class="say">Check label</span></span>' : '';
 const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><small>${[partOf(l) && `<b>${esc(partOf(l))}</b>`, `<span>${esc(placeOf(l)) || 'No place yet'}</span>`].filter(Boolean).join('')}</small></span>`;
-// With several parts, each gets one line. Where they are shows on hover, in the panel and on the Pack page.
-const shortLine = l => `<span class="ln one" title="${esc(placeOf(l))}"><span class="nm1">${esc(thing(l))}</span>${partOf(l) ? `<b>${esc(partOf(l))}</b>` : ''}</span>`;
 const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
-// `like` is 'first' for the first order of a group, and 'more' for the others. Those say only what differs.
-const orow = (o, like) => { const w = weighs(o), more = like === 'more', extra = o.packed && o.status === 'ready' ? 'Packed' : o.service === 'Standard' ? '' : o.service; return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}${more ? ' like' : like ? ' first' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
-  <td class="no"><span class="at">${logo(shopOf(o))}<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut"><i>…</i>${esc(o.no.slice(-6))}</span></b></span>${extra ? `<small>${esc(extra)}</small>` : ''}<span class="by">${esc(o.to.name)}</span></td>
-  <td class="wh">${more ? (o.note ? `<small class="nt">${esc(o.note)}</small>` : '') : `<div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.length > 1 ? o.lines.slice(0, 3).map(shortLine).join('') : o.lines.map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`}</td>
-  <td class="c4" title="${esc([o.to.city, o.to.state].filter(Boolean).join(', '))}">${esc(o.to.name)}</td>
-  <td class="c3 nw1" title="${esc(clockTime(o.placed))}">${age(o.placed)}</td><td class="${o.status === 'shipped' ? 'pcell' : 'nw1'}">${o.status === 'shipped' ? parcelCell(o) : due(o)}</td>
-  <td class="num c2">${w.oz ? `${w.sure ? '' : '<span class="dim" title="Added up from the parts">about</span> '}${weightShown(w.oz)}` : '<span class="dim">No weight</span>'}</td><td class="num c2">${units(o)}</td><td class="num">${money(o.total)}<small>${lab(o)}</small></td></tr>`; };
+// The list comes in two views. The plain one has a line for each order, and the expanded one shows everything about it.
+const wideView = () => pref('orderView') === 'full';
 const WIDE = 9;
+S.unfolded = new Set();
+// Where it stands: a label that was made, packed, or the day it has to go out.
+const stands = o => o.status === 'shipped' ? parcelCell(o) : lab(o) || (o.packed && o.status === 'ready' ? '<span class="done"><span class="say">Packed</span></span>' : due(o)) || '';
+const numberOf = o => `<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut">…${esc(o.no.slice(-6))}</span></b>`;
+const orow = (o, odd) => {
+  const w = weighs(o), full = wideView(), many_ = o.lines.length > 1, open = S.unfolded.has(o.id), first = o.lines[0];
+  const each = (f, l = o.lines) => l.map(x => `<span class="ln">${f(x)}</span>`).join('');
+  const small = (...t) => { const x = t.filter(Boolean).join(', '); return x ? `<small>${x}</small>` : ''; };
+  const name = l => `<span class="nm1" title="${esc(l.name)}">${esc(thing(l))}</span>`, pn = l => esc(partOf(l)) || '<span class="dim">None</span>';
+  const what = full ? `<div class="wh1">${first ? listPhoto(find(first.item) || { name: first.name }, 's') : ''}<div>${each(l => `${name(l)}<small><b class="pn2">${esc(partOf(l))}</b><span>${esc(placeOf(l)) || 'No place yet'}</span></small>`) || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`
+    : !first ? 'Nothing' : !many_ ? name(first) : open ? `${each(name)}<button class="link" data-unfold="${o.id}">Show less</button>` : `<span class="one">${name(first)}<button class="link" data-unfold="${o.id}" aria-label="Show all ${o.lines.length} parts">+${o.lines.length - 1} more</button></span>`;
+  return `<tr data-o="${o.id}" class="${odd ? 'odd' : ''}${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? ' on' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
+  <td class="no"><span class="at">${logo(shopOf(o))}${numberOf(o)}</span>${full ? small(esc(STORE[shopOf(o)] || shopOf(o))) : ''}</td>
+  <td class="wh">${what}</td><td class="pn">${full || open ? each(l => pn(l) + (full ? small(find(l.item) ? `${find(l.item).count.toLocaleString()} in stock` : 'Not in products') : '')) : first ? `${pn(first)}` : ''}</td>
+  <td class="qt num">${units(o)}${full ? small(w.oz ? weightShown(w.oz) : 'No weight') : ''}</td>
+  <td class="by"><span title="${esc(o.to.name)}">${esc(o.to.name)}</span>${full ? small(esc([o.to.city, o.to.state].filter(Boolean).join(', '))) : ''}</td>
+  <td class="pl" title="${esc(clockTime(o.placed))}">${age(o.placed)}${full ? small(esc(nice(new Date(o.placed)))) : ''}</td><td class="du">${stands(o)}${full && o.status !== 'shipped' ? small(esc(o.service)) : ''}</td>
+  <td class="tt num">${money(o.total)}</td></tr>`;
+};
 // The thin line on top of a group. Pressing it picks the whole group.
 const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
 const orows = () => {
@@ -89,17 +101,18 @@ const orows = () => {
   // Matching orders stand where their first one would.
   const groups = new Map();
   for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
-  const body = pref('groupOrders') === '1' && S.tab === 'ready'
-    ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + g.map((o, n) => orow(o, g.length < 2 ? '' : n ? 'more' : 'first')).join('')).join('')
-    : shown.map(o => orow(o)).join('');
+  // Every other order is a little darker, counted across the groups.
+  let n = 0;
+  const rows = g => g.map(o => orow(o, n++ % 2)).join('');
+  const body = pref('groupOrders') === '1' && S.tab === 'ready' ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + rows(g)).join('') : rows(shown);
   return body + (list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
 };
-// One heading can hold a few things to sort by. A second press turns the order around.
+// Each heading sorts. A second press turns the order around.
 const ohead = (cls, ...cols) => { const { by, down } = sortNow(), on = cols.some(([k]) => k === by[0]); return `<th class="${cls}"${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${cols.map(([k, t]) => `<button data-osort="${k}"${k === by[0] ? ' class="on"' : ''}>${t}${k === by[0] ? (down ? ' ↓' : ' ↑') : ''}</button>`).join('')}</th>`; };
 const pickOne = (id, label, all, list) => `<select id="${id}" aria-label="${label}"><option value="">${all}</option>${list.map(([k, t]) => `<option value="${esc(k)}"${k === S[id] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 const tools = () => {
   const { by, down } = sortNow(), shops = [...new Set(S.orders.map(shopOf))], ways = [...new Set(S.orders.map(o => o.service).filter(Boolean))].sort();
-  return `<div class="otools${S.sifting ? ' shown' : ''}"><label for="osort">Sort by</label><select id="osort">${SORTS.map(([k, t]) => `<option value="${k}"${k === by[0] ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn sq" data-osort="${by[0]}" aria-label="Turn the order around" title="Turn the order around">${icon(down ? 'down' : 'up')}</button>
+  return `<div class="otools"><label for="osort">Sort by</label><select id="osort">${SORTS.map(([k, t]) => `<option value="${k}"${k === by[0] ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn sq" data-osort="${by[0]}" aria-label="Turn the order around" title="Turn the order around">${icon(down ? 'down' : 'up')}</button>
     ${S.tab === 'ready' ? `<span class="ck"><input type="checkbox" id="ogroup"${pref('groupOrders') === '1' ? ' checked' : ''}><label for="ogroup">Group matching</label></span>` : ''}<span class="grow"></span>
     ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}</div>`;
 };
@@ -165,9 +178,11 @@ function shipPanel(list) {
 V.orders = () => {
   const list = chosen();
   if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves, or try things out with sample orders first.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-samples="1">Use sample orders</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
-  return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${S.orders.filter(o => o.status === k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
-    <input id="oq" type="search" placeholder="Search" title="Order, buyer, part, or any number on a part" aria-label="Search orders" value="${esc(S.oq)}" autocomplete="off" spellcheck="false"><button class="btn sift" data-sift aria-expanded="${S.sifting}">${icon('gear')}Sort${S.store || S.service || S.dueBy || S.parcel ? '<i aria-label="Some orders are hidden"></i>' : ''}</button><button class="btn" data-sync${S.busy ? ' disabled' : ''}>${S.busy ? 'Looking…' : 'Get new orders'}</button></div>${tools()}</div>
-    <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('', ['no', 'Order'], ['store', 'Store'])}${ohead('', ['name', 'Part'], ['part', 'Number'], ['place', 'Place'])}${ohead('c4', ['buyer', 'Buyer'])}${ohead('c3', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th>Parcel</th>' : ohead('', ['due', 'Ship by'])}${ohead('num c2', ['weight', 'Weight'])}${ohead('num c2', ['items', 'Items'])}${ohead('num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
+  const full = wideView(), hidden = S.store || S.service || S.dueBy || S.parcel;
+  return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><span class="grow"></span><button class="btn view" data-orderview aria-pressed="${full}">${icon(full ? 'plain' : 'detail')}${full ? 'Simple view' : 'Expanded view'}</button><button class="btn sync" data-sync aria-label="Get new orders"${S.busy ? ' disabled' : ''}>${icon('sync')}<span>${S.busy ? 'Looking…' : 'Get new orders'}</span></button></div>
+    <div class="head two_"><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${S.orders.filter(o => o.status === k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
+    <input id="oq" type="search" placeholder="Search" title="Order, buyer, part, or any number on a part" aria-label="Search orders" value="${esc(S.oq)}" autocomplete="off" spellcheck="false"><button class="btn sift" data-sift aria-expanded="${S.sifting}">${icon('filter')}Filter${hidden ? '<i aria-label="Some orders are hidden"></i>' : ''}</button></div>${S.sifting ? tools() : ''}</div>
+    <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist${full ? ' full' : ''}"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('no', ['no', 'Order'])}${ohead('wh', ['name', 'Part'])}${ohead('pn', ['part', 'Part number'])}${ohead('qt num', ['items', 'Qty'])}${ohead('by', ['buyer', 'Buyer'])}${ohead('pl', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th class="du">Parcel</th>' : ohead('du', ['due', 'Ship by'])}${ohead('tt num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
 };
 
 async function getOrders() { S.orders = await call('orders_now'); for (const id of [...S.picked]) if (!S.orders.some(o => o.id === id)) S.picked.delete(id); if (S.order && !S.orders.some(o => o.id === S.order)) S.order = 0; }
@@ -178,6 +193,8 @@ const nums = v => String(v).split(',').map(Number);
 Object.assign(A, {
   tab(t) { S.tab = t; S.picked.clear(); S.order = 0; fresh(); draw(); },
   o(id) { S.picked.clear(); S.order = +id; fresh(); draw(); },
+  async orderview() { const done = setting('orderView', wideView() ? '' : 'full'); draw(); await done; },
+  unfold(id) { S.unfolded.delete(+id) || S.unfolded.add(+id); draw(); },
   sift() { S.sifting = !S.sifting; draw(); },
   pickgroup(ids) { const all = nums(ids), had = all.every(i => S.picked.has(i)); if (!S.picked.size && S.order) S.picked.add(S.order); for (const i of all) had ? S.picked.delete(i) : S.picked.add(i); S.order = 0; fresh(); draw(); },
   none() { S.picked.clear(); S.order = 0; fresh(); draw(); },

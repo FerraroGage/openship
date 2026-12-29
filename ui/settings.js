@@ -28,6 +28,7 @@ const SETTINGS = [
   { key: 'boxHigh', group: 'Shipping', label: 'Usual box, height', type: 'length', start: '4', words: 'size parcel' },
 
   { key: 'groupOrders', group: 'Packing', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
+  { key: 'orderView', group: 'Packing', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple compact view rows', options: [['', 'Simple, one line each'], ['full', 'Expanded, with every detail']] },
   { key: 'orderSort', group: 'Packing', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
   { key: 'bigScreen', group: 'Packing', label: 'Open the big screen when packing starts', help: 'On a second monitor, if there is one.', type: 'switch', start: '0' },
 

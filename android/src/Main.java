@@ -23,6 +23,8 @@ import org.json.JSONObject;
 /** Shows OpenShip from the PC. Until one is linked it shows the made-up shop that is packed into the app. */
 public class Main extends Activity {
     private static final String OWN = "file:///android_asset/";
+    /** The stores' own icons, for the made-up shop. */
+    private static final java.util.List<String> ICONS = java.util.Arrays.asList("https://www.shopify.com/apple-touch-icon.png", "https://www.ebay.com/apple-touch-icon.png", "https://www.walmart.com/apple-touch-icon.png", "https://www.amazon.com/favicon.ico");
     static volatile boolean open;
     private WebView web;
     /** Where the PC's pages are while they are on the screen, or null while the app shows its own. */
@@ -66,11 +68,11 @@ public class Main extends Activity {
                 return true;
             }
 
-            /** Nothing but the linked PC is ever asked for anything, whatever a page says. */
+            /** Nothing but the linked PC is ever asked for anything, whatever a page says. Only the made-up shop may get the stores' icons. */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String to = r.getUrl().toString();
-                if (mine(to) || to.startsWith("data:")) return null;
+                if (mine(to) || to.startsWith("data:") || root == null && ICONS.contains(to)) return null;
                 return new WebResourceResponse("text/plain", "utf-8", 403, "No", null, new ByteArrayInputStream(new byte[0]));
             }
 

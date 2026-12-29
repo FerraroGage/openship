@@ -41,6 +41,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/labels.rs`, `printer.rs` | Drawing labels and slips, and printing them |
 | `src-tauri/src/main.rs` | Commands that the screens call |
 | `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
+| `ui/orders.css` | The list on the Orders page: the simple and the expanded view (`orderView`), light and dark rows, which columns go when it gets narrow, and its shape on a phone |
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
 | `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
 | `ui/practice.js` | The Practice panel, and the offer of new orders on the Pack page |

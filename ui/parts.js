@@ -2,6 +2,8 @@
 // Small pieces that every screen uses.
 const DRAW = {
   home: '<path d="M4 11l8-7 8 7v9h-5.5v-5.5h-5V20H4z"/>',
+  plain: '<path d="M4 7h16M4 12h16M4 17h16"/>', detail: '<path d="M4 5h16M4 9h9M4 15h16M4 19h9"/>', filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+  sync: '<path d="M19 12a7 7 0 01-12.500 4.300M5 12a7 7 0 0112.500-4.300M17.500 3.800v4h-4M6.500 20.200v-4h4"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
   tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>',
@@ -29,7 +31,7 @@ const shopOf = o => o.via || o.store;
 // Pictures: a company's icon, and photos of parts. Each is asked for once, when it is first on the screen, and never
 // waited for. An element with data-pic="icon:ebay" or data-pic="photo:12:stamp" fills itself in when its picture is here.
 const PICS = new Map();
-const showPic = el => { const url = PICS.get(el.dataset.pic); if (!url || el.classList.contains('has')) return; const i = new Image(); i.alt = ''; i.src = url; i.draggable = false; el.replaceChildren(i); el.classList.add('has'); };
+const showPic = el => { const url = PICS.get(el.dataset.pic); if (!url || el.classList.contains('has')) return; const i = new Image(); i.alt = ''; i.draggable = false; i.referrerPolicy = 'no-referrer'; i.onload = () => { el.replaceChildren(i); el.classList.add('has'); }; i.src = url; };
 const askPic = key => {
   if (PICS.has(key)) return;
   PICS.set(key, null);

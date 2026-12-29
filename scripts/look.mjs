@@ -8,6 +8,7 @@ const need = createRequire(`${process.env.NODE_MODULES}/x.js`);
 const get = async n => { const m = await import(pathToFileURL(need.resolve(n))); return m.default?.chromium ? m.default : m.default && !m.chromium ? m.default : m; };
 const { chromium } = await get('playwright-core'), chrome = await get('@sparticuz/chromium');
 export const browse = () => chromium.launch({ args: [...chrome.args.filter(a => !/single-process|no-zygote/.test(a)), '--no-proxy-server'], executablePath: process.env.CHROMIUM || undefined, headless: true }).catch(async () => chromium.launch({ args: [...chrome.args, '--no-proxy-server'], executablePath: await chrome.executablePath(), headless: true }));
+const ICON = fs.readFileSync(new URL('../ui/icons/180.png', import.meta.url));
 export const SIZES = { p390: [390, 844, true], p360: [360, 740, true], tablet: [820, 1100, true], wide: [1280, 800, false] };
 
 // Runs in the page.
@@ -47,7 +48,7 @@ export async function tour(p, out, tag, touch, far) {
   const click = async q => { await p.locator(q).first().click({ timeout: 5000 }); await nap(120); };
   const small = await p.evaluate(() => SMALL.matches), view = async v => { if (small && ['reports', 'stores', 'set'].includes(v)) await click('nav [data-view=more]'); await click(small && ['reports', 'stores', 'set'].includes(v) ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
   await view('home'); await pic('home'); if (small) await pic('home', true);
-  await view('orders'); await pic('orders');
+  await view('orders'); await pic('orders'); await click('[data-orderview]'); await pic('orders-expanded'); await click('[data-orderview]'); await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
   await p.evaluate(() => { document.querySelector('#main').scrollTop = 600; });
   await click('tr[data-o] td.wh'); await pic('order'); if (small) await pic('order', true);
   if (small) { await p.goBack(); await nap(200); if (await p.evaluate(() => S.order || S.view !== 'orders')) bad.push(`${tag}: Back from an order didn't lead to the list`); } else await click('.side [data-none]');
@@ -81,6 +82,8 @@ export async function tour(p, out, tag, touch, far) {
 
 export async function open(b, address, [width, height, touch], dark, first, then) {
   const x = await b.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, colorScheme: dark ? 'dark' : 'light', ...(touch ? { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36' } : {}) });
+  // The stores' icons come from the internet, which a test shouldn't need.
+  await x.route(/^https:\/\/www\.(shopify|ebay|walmart|amazon)\.com\//, r => r.fulfill({ body: ICON, contentType: 'image/png' }));
   const p = await x.newPage(), errors = [];
   p.setDefaultTimeout(8000);
   p.on('pageerror', e => errors.push(`error: ${e.message}`)); p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });

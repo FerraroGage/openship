@@ -225,8 +225,9 @@
     },
     export_rows: () => real('saves a spreadsheet'),
     samples: ({ on }) => { clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
-    // No photos in the preview, so drawings of the parts stand in for them, and letters for the companies' icons.
-    photo: () => null, icon: () => null,
+    // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
+    // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
+    photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico' })[store] || null,
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
     hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
