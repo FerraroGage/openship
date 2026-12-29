@@ -24,7 +24,7 @@
 @container (max-width:1140px){.full .ords .pl{display:none}}
 @container (max-width:1000px){.ords .pl{display:none}}
 @container (max-width:900px){.ords .lg .all{display:none}.ords .lg .cut{display:inline}}
-@container (max-width:860px){.ords :is(.by,.qt){display:none}}
+@container (max-width:860px){.ords .qt,.olist:not(.most) .ords .by{display:none}}
 @container (max-width:680px){.ords .md .all{display:none}.ords .md .cut{display:inline}}
 @container (max-width:600px){.olist:not(.full) .ords td.no b,.full .ords .pic{display:none}.olist:not(.full) .ords th.no{font-size:0}}
 @container (max-width:470px){.ords .pn{display:none}}
@@ -50,3 +50,12 @@
 .full .ords.ords tr[data-o]>td.ck{margin:-12px 0}.full .ords.ords tr[data-o]>td.pn{display:none}.full .ords .no small{display:none}.full .ords .no .all{display:inline}.full .ords .no .cut{display:none}.full .ords .pn2{display:inline;color:var(--ink);font-weight:600}.full .ords .pic{display:grid}.full .ords td.by{padding-left:0!important}.full .ords td.by small{font-size:14px}.full .ords td.by>span{color:var(--ink)}
 .ords tr:has(td.empty),.ords.ords td.empty{display:block;height:auto;white-space:normal}
 }
+
+/* Which view: three buttons side by side */
+.views{display:flex;gap:2px;background:color-mix(in srgb,var(--ink) 7%,var(--ground));border-radius:10px;padding:3px;flex:none}.views button{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border-radius:8px;font-weight:500;color:var(--dim)}.views button:hover{color:var(--ink)}.views [aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:650}.views .i{width:17px;height:17px}
+/* Most: a picture beside every part. The part number is said there, so its column goes. */
+.most .ords .pn{display:none}.most .ords .pn2{display:block;font-weight:650}.most .mlines .ln{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;align-items:center}.most .ords .ln+.ln{margin-top:10px}.most .mlines .pic{width:76px;height:76px;border-radius:10px;border:1px solid var(--line)}.most .odd .pic:not(.has){background:var(--bg)}
+.most .ords .mlines .nm1{font-weight:500;white-space:normal}.most .mlines small{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--dim);white-space:normal;overflow-wrap:anywhere}.most .mlines small.nt{margin-top:8px;display:block}.most .ords td.no .logo{width:26px;height:26px}.most .ords td{padding-block:13px}
+@media(max-width:900px){.views button{min-height:44px}}
+@media(max-width:600px){.ohold .head:first-child{gap:8px;flex-wrap:nowrap}.ohold .views{margin-left:auto}.ohold .views button{padding:0 8px;font-size:15px}.ohold .views .i{display:none}.most .mlines .pic{width:84px;height:84px}.most .ords .pn2.pn2{display:block}.head .views.wide button{padding:0 16px}}
+@media(max-width:380px){.ohold h1{font-size:22px}.ohold .head:first-child{gap:6px}.ohold .views{gap:0}.ohold .views button{padding:0 6px;font-size:14px}.sync.sync{width:44px}}

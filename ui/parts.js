@@ -2,7 +2,7 @@
 // Small pieces that every screen uses.
 const DRAW = {
   home: '<path d="M4 11l8-7 8 7v9h-5.5v-5.5h-5V20H4z"/>',
-  plain: '<path d="M4 7h16M4 12h16M4 17h16"/>', detail: '<path d="M4 5h16M4 9h9M4 15h16M4 19h9"/>', filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+  pics: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13.500" width="7" height="7" rx="1.500"/><path d="M14.500 6h5.500M14.500 9.500h3.500M14.500 15.500h5.500M14.500 19h3.500"/>', plain: '<path d="M4 7h16M4 12h16M4 17h16"/>', detail: '<path d="M4 5h16M4 9h9M4 15h16M4 19h9"/>', filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   sync: '<path d="M19 12a7 7 0 01-12.500 4.300M5 12a7 7 0 0112.500-4.300M17.500 3.800v4h-4M6.500 20.200v-4h4"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
@@ -35,11 +35,11 @@ const showPic = el => { const url = PICS.get(el.dataset.pic); if (!url || el.cla
 const askPic = key => {
   if (PICS.has(key)) return;
   PICS.set(key, null);
-  const [kind, id] = key.split(':');
+  const [kind, id] = key.split(':'), [ord, n] = id.split('.');
   // Not in line with the other calls, since some of these come from the internet.
-  invoke(kind, kind === 'icon' ? { store: id } : { id: +id }).then(url => { PICS.set(key, url); if (url) document.querySelectorAll(`[data-pic="${key}"]`).forEach(showPic); }, () => {});
+  invoke(kind, kind === 'icon' ? { store: id } : kind === 'line_photo' ? { id: +ord, n: +n } : { id: +id }).then(url => { PICS.set(key, url); if (url) document.querySelectorAll(`[data-pic="${key}"]`).forEach(showPic); }, () => {});
   // A few hundred photos is plenty to keep in memory.
-  if (PICS.size > 400) PICS.delete([...PICS.keys()].find(k => k.startsWith('photo')));
+  if (PICS.size > 400) PICS.delete([...PICS.keys()].find(k => !k.startsWith('icon')));
 };
 const nearPic = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { nearPic.unobserve(e.target); askPic(e.target.dataset.pic); showPic(e.target); } }), { rootMargin: '200px' });
 const lookPic = el => { if (!el.dataset.pic) return; if (PICS.get(el.dataset.pic)) showPic(el); else nearPic.observe(el); };
@@ -51,6 +51,8 @@ const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] 
 // The photo of a part, or a plain drawing of that kind of part. `size` is '', 'm' or 'l'. In lists use listPhoto, which
 // is empty when pictures in lists are switched off.
 const photoOf = (i, size = '') => `<span class="pic ${size}"${i?.id ? ` data-item="${i.id}"` : ''}${i?.photo && i.photo !== 'none' ? ` data-pic="photo:${i.id}:${esc(i.photo)}"` : ''} aria-hidden="true">${partArt(i)}</span>`;
+// The picture of one thing on an order. When the list of products has none, the store's own picture of it.
+const linePhoto = (o, k, size = '') => { const l = o.lines[k], i = find(l.item); return i && (i.photo && i.photo !== 'none' || !l.image) ? photoOf(i, size) : `<span class="pic ${size}"${i ? ` data-item="${i.id}"` : ''} data-pic="line_photo:${o.id}.${k}" aria-hidden="true">${partArt(i || l)}</span>`; };
 const listPhoto = (i, size) => pref('showImages') === '1' ? photoOf(i, size) : '';
 // A photo was found, changed or taken away: put the new one in place without drawing the page again.
 async function newPhoto(id) {

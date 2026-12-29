@@ -41,7 +41,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/labels.rs`, `printer.rs` | Drawing labels and slips, and printing them |
 | `src-tauri/src/main.rs` | Commands that the screens call |
 | `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
-| `ui/orders.css` | The list on the Orders page: the simple and the expanded view (`orderView`), light and dark rows, which columns go when it gets narrow, and its shape on a phone |
+| `ui/orders.css` | The list on the Orders page: the views Simple, Medium and Most (`orderView`: nothing, `full`, `most`), light and dark rows, which columns go when it gets narrow, and its shape on a phone |
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
 | `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
 | `ui/practice.js` | The Practice panel, and the offer of new orders on the Pack page |
@@ -54,7 +54,8 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/parts-art.js` | Drawings for parts without a photo |
 | `ui/remote.js` | Stands in for Tauri in a browser over the link, and takes away what only the PC does |
 | `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
-| `ui/table.*` | The big second screen |
+| `ui/board.*` | The board: every group by how far it is (ready, label printed, packed). The Pack page (`packShows`) and the second monitor show the same one |
+| `ui/table.*` | The second monitor: the board, or the group in big letters (`secondShows`) |
 | `preview/backend.js` | Stands in for Rust, for the preview that opens in a browser |
 | `android` | The Android app: the made-up shop from `scripts/preview.py phone`, the page to connect with, and then the PC's own screens. Raise `android/number` for each release. The package name, the key and the tag `android-<number>` stay, because installed copies update by them |
 | `installer` | Our own installer window for Windows, a small program of its own around the setup that Tauri makes (see below) |
@@ -100,7 +101,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
 `webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from
-`scripts/standins.py`, buys, packs, links a phone, opens the big screen, and leaves pictures in `/tmp/out`.
+`scripts/standins.py`, buys, packs, links a phone, opens the second monitor's screen, and leaves pictures in `/tmp/out`.
 A pretend microphone or pair of speakers is a folder under `OPENSHIP_MIC` or `OPENSHIP_SPEAKER`. Rename it to start with a dot, and it is
 unplugged. `pretend` in sound.rs says what else can be in it.
 Set `OPENSHIP_VOICE`, and `CLIPS` to a folder with recordings of the commands, to do the packing by voice.

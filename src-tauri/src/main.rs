@@ -165,6 +165,7 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
         "readPlaces" | "readParts" => station::tune(&s),
+        "secondShows" => station::show(&app),
         _ => {}
     }
     if sound::KEYS.contains(&key.as_str()) {
@@ -269,6 +270,11 @@ fn ebay_finish(s: St, address: String) -> Out<()> {
 #[tauri::command(async)]
 fn photo(s: St, id: i64) -> Out<Option<String>> {
     say(photos::show(&s, id))
+}
+
+#[tauri::command(async)]
+fn line_photo(s: St, id: i64, n: usize) -> Out<Option<String>> {
+    say(photos::of_line(&s, id, n))
 }
 
 #[tauri::command(async)]
@@ -781,6 +787,19 @@ fn big_screen(app: AppHandle, open: bool) -> Out<bool> {
     Ok(true)
 }
 
+#[derive(Serialize)]
+struct Monitors {
+    count: usize,
+    /// Whether the packing screen is open.
+    open: bool,
+}
+
+#[tauri::command]
+fn monitors(app: AppHandle) -> Monitors {
+    let count = app.get_webview_window("main").and_then(|w| w.available_monitors().ok()).map_or(1, |m| m.len().max(1));
+    Monitors { count, open: app.get_webview_window("table").is_some() }
+}
+
 #[derive(Deserialize)]
 struct Labels {
     ids: Vec<i64>,
@@ -1019,8 +1038,8 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, samples, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, big_screen,
-            photo, photo_find, photo_pick, photo_drop, icon,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, big_screen, monitors,
+            photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,
             export_rows, practice::practice, practice::practice_flow, practice::practice_now,

@@ -198,6 +198,17 @@ impl Passes {
         ask("Amazon", how, &format!("{}{path}", host("amazon", "https://sellingpartnerapi-na.amazon.com")), &[("x-amz-access-token", &pass)], body.map(Body::Json).as_ref())
     }
 
+    /// The main picture in Amazon's catalog, by the product's Amazon number.
+    pub fn amazon_picture(&self, k: &Value, asin: &str) -> Result<String> {
+        let a = self.amazon_ask(k, "GET", &format!("/catalog/2022-04-01/items/{}?marketplaceIds={AMAZON_US}&includedData=images", encode(asin)), None)?;
+        if !a.ok() {
+            bail!("Amazon didn't give that picture.");
+        }
+        let v = a.json();
+        let all: Vec<&Value> = list(&v["images"]).flat_map(|m| list(&m["images"])).collect();
+        Ok(all.iter().find(|i| i["variant"] == "MAIN").or(all.first()).map(|i| s(&i["link"])).unwrap_or_default())
+    }
+
     fn amazon(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
         let mut out = vec![];
         let mut next = String::new();
@@ -388,6 +399,12 @@ fn walmart_shipped(o: &Order) -> Value {
     json!({ "orderShipment": { "orderLines": { "orderLine": lines } } })
 }
 
+/// Orders from these stores name the listing and leave its picture out. The picture is asked for when it is needed.
+fn known_as(store: &str, id: &Value) -> String {
+    let id = s(id);
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) { String::new() } else { format!("{store}:{id}") }
+}
+
 fn from_amazon(o: &Value) -> Option<FromStore> {
     let a = &o["recipient"]["deliveryAddress"];
     let two = [s(&a["addressLine2"]), s(&a["addressLine3"])].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
@@ -409,7 +426,7 @@ fn from_amazon(o: &Value) -> Option<FromStore> {
         lines: list(&o["orderItems"])
             .map(|l| {
                 let count = l["quantityOrdered"].as_i64().unwrap_or(1).max(1);
-                Line { ext: s(&l["orderItemId"]), sku: s(&l["product"]["sellerSku"]), name: s(&l["product"]["title"]), count, price: cents(&l["proceeds"]["proceedsTotal"]["amount"]) / count, ..Default::default() }
+                Line { ext: s(&l["orderItemId"]), sku: s(&l["product"]["sellerSku"]), name: s(&l["product"]["title"]), count, price: cents(&l["proceeds"]["proceedsTotal"]["amount"]) / count, image: known_as("amazon", &l["product"]["asin"]), ..Default::default() }
             })
             .collect(),
         via: String::new(),
@@ -439,7 +456,7 @@ pub fn from_ebay(o: &Value) -> Option<FromStore> {
         lines: list(&o["lineItems"])
             .map(|l| {
                 let count = l["quantity"].as_i64().unwrap_or(1).max(1);
-                Line { ext: s(&l["lineItemId"]), sku: s(&l["sku"]), name: s(&l["title"]), options: list(&l["variationAspects"]).map(|v| s(&v["value"])).collect::<Vec<_>>().join(", "), count, price: cents(&l["lineItemCost"]["value"]) / count, ..Default::default() }
+                Line { ext: s(&l["lineItemId"]), sku: s(&l["sku"]), name: s(&l["title"]), options: list(&l["variationAspects"]).map(|v| s(&v["value"])).collect::<Vec<_>>().join(", "), count, price: cents(&l["lineItemCost"]["value"]) / count, image: known_as("ebay", &l["legacyItemId"]), ..Default::default() }
             })
             .collect(),
         via: String::new(),
@@ -484,13 +501,16 @@ mod tests {
 
     #[test]
     fn reads_amazon_and_ebay() {
-        let v = json!({"orderId":"112-1","createdTime":"2026-12-28T10:00:00Z","recipient":{"deliveryAddress":{"name":"A","addressLine1":"1 Example St","addressLine3":"Dock 2","city":"Boise","stateOrRegion":"ID","postalCode":"83702","countryCode":"US"}},"proceeds":{"grandTotal":{"amount":"28.00"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED"},"orderItems":[{"orderItemId":"7","quantityOrdered":2,"product":{"title":"Mug","sellerSku":"MUG"},"proceeds":{"proceedsTotal":{"amount":"28.00"}}}]});
+        let v = json!({"orderId":"112-1","createdTime":"2026-12-28T10:00:00Z","recipient":{"deliveryAddress":{"name":"A","addressLine1":"1 Example St","addressLine3":"Dock 2","city":"Boise","stateOrRegion":"ID","postalCode":"83702","countryCode":"US"}},"proceeds":{"grandTotal":{"amount":"28.00"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED"},"orderItems":[{"orderItemId":"7","quantityOrdered":2,"product":{"asin":"B0MUG","title":"Mug","sellerSku":"MUG"},"proceeds":{"proceedsTotal":{"amount":"28.00"}}}]});
         let o = from_amazon(&v).unwrap();
         assert_eq!((o.is, o.lines[0].price, o.to.street2.as_str(), o.total), (Is::Ready, 1400, "Dock 2", 2800));
+        assert_eq!(o.lines[0].image, "amazon:B0MUG");
         let v = json!({"orderId":"03-1","creationDate":"2026-12-28T10:00:00.000Z","orderPaymentStatus":"PAID","orderFulfillmentStatus":"NOT_STARTED","cancelStatus":{"cancelState":"NONE_REQUESTED"},"pricingSummary":{"total":{"value":"14.0"}},
             "fulfillmentStartInstructions":[{"shippingStep":{"shippingServiceCode":"USPSParcel","shipTo":{"fullName":"A B","contactAddress":{"addressLine1":"1 Example St","city":"Boise","stateOrProvince":"ID","postalCode":"83702","countryCode":"US"}}}}],
-            "lineItems":[{"lineItemId":"5","title":"Mug","sku":"WH-1001","quantity":1,"lineItemCost":{"value":"14.0"},"variationAspects":[{"name":"Color","value":"Blue"}]}]});
+            "lineItems":[{"lineItemId":"5","legacyItemId":"11022","title":"Mug","sku":"WH-1001","quantity":1,"lineItemCost":{"value":"14.0"},"variationAspects":[{"name":"Color","value":"Blue"}]}]});
         let o = from_ebay(&v).unwrap();
         assert_eq!((o.is, o.lines[0].options.as_str(), o.to.zip.as_str()), (Is::Ready, "Blue", "83702"));
+        assert_eq!(o.lines[0].image, "ebay:11022");
+        assert_eq!(known_as("ebay", &json!("1/../2")), "");
     }
 }

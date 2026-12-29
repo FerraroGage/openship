@@ -71,25 +71,29 @@ const due = o => {
 const lab = o => o.label.state === 'practice' ? '<span class="sale"><span class="say">Practice label</span></span>' : o.label.state === 'bought' ? `<span class="done"><span class="say">${esc(o.label.carrier || 'Label')}</span></span>` : o.label.state === 'buying' ? '<span class="ship"><span class="say">Check label</span></span>' : '';
 const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><small>${[partOf(l) && `<b>${esc(partOf(l))}</b>`, `<span>${esc(placeOf(l)) || 'No place yet'}</span>`].filter(Boolean).join('')}</small></span>`;
 const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
-// The list comes in two views. The plain one has a line for each order, and the expanded one shows everything about it.
-const wideView = () => pref('orderView') === 'full';
+// The list comes in three views. Simple has a line for each order, Medium adds a second line of details, and Most has a
+// picture of every part and everything else about the order.
+const VIEWS = [['', 'Simple', 'plain'], ['full', 'Medium', 'detail'], ['most', 'Most', 'pics']];
+const wideView = () => pref('orderView') !== '', mostView = () => pref('orderView') === 'most';
 const WIDE = 9;
 S.unfolded = new Set();
 // Where it stands: a label that was made, packed, or the day it has to go out.
 const stands = o => o.status === 'shipped' ? parcelCell(o) : lab(o) || (o.packed && o.status === 'ready' ? '<span class="done"><span class="say">Packed</span></span>' : due(o)) || '';
 const numberOf = o => `<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut">…${esc(o.no.slice(-6))}</span></b>`;
 const orow = (o, odd) => {
-  const w = weighs(o), full = wideView(), many_ = o.lines.length > 1, open = S.unfolded.has(o.id), first = o.lines[0];
+  const w = weighs(o), full = wideView(), most = mostView(), many_ = o.lines.length > 1, open = S.unfolded.has(o.id), first = o.lines[0];
   const each = (f, l = o.lines) => l.map(x => `<span class="ln">${f(x)}</span>`).join('');
   const small = (...t) => { const x = t.filter(Boolean).join(', '); return x ? `<small>${x}</small>` : ''; };
   const name = l => `<span class="nm1" title="${esc(l.name)}">${esc(thing(l))}</span>`, pn = l => esc(partOf(l)) || '<span class="dim">None</span>';
-  const what = full ? `<div class="wh1">${first ? listPhoto(find(first.item) || { name: first.name }, 's') : ''}<div>${each(l => `${name(l)}<small><b class="pn2">${esc(partOf(l))}</b><span>${esc(placeOf(l)) || 'No place yet'}</span></small>`) || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`
+  const all = l => { const i = find(l.item); return `<small>${[i?.brand, l.options, placeOf(l) ? `Shelf ${placeOf(l)}` : 'No place yet', `${l.count} × ${money(l.price)}`].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</small>`; };
+  const what = most ? `<div class="mlines">${o.lines.map((l, k) => `<div class="ln">${linePhoto(o, k, 'm')}<div>${name(l)}<b class="pn2">${esc(partOf(l))}</b>${all(l)}</div></div>`).join('') || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div>`
+    : full ? `<div class="wh1">${first ? listPhoto(find(first.item) || { name: first.name }, 's') : ''}<div>${each(l => `${name(l)}<small><b class="pn2">${esc(partOf(l))}</b><span>${esc(placeOf(l)) || 'No place yet'}</span></small>`) || 'Nothing'}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`
     : !first ? 'Nothing' : !many_ ? name(first) : open ? `${each(name)}<button class="link" data-unfold="${o.id}">Show less</button>` : `<span class="one">${name(first)}<button class="link" data-unfold="${o.id}" aria-label="Show all ${o.lines.length} parts">+${o.lines.length - 1} more</button></span>`;
   return `<tr data-o="${o.id}" class="${odd ? 'odd' : ''}${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? ' on' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
   <td class="no"><span class="at">${logo(shopOf(o))}${numberOf(o)}</span>${full ? small(esc(STORE[shopOf(o)] || shopOf(o))) : ''}</td>
   <td class="wh">${what}</td><td class="pn">${full || open ? each(l => pn(l) + (full ? small(find(l.item) ? `${find(l.item).count.toLocaleString()} in stock` : 'Not in products') : '')) : first ? `${pn(first)}` : ''}</td>
   <td class="qt num">${units(o)}${full ? small(w.oz ? weightShown(w.oz) : 'No weight') : ''}</td>
-  <td class="by"><span title="${esc(o.to.name)}">${esc(o.to.name)}</span>${full ? small(esc([o.to.city, o.to.state].filter(Boolean).join(', '))) : ''}</td>
+  <td class="by"><span title="${esc(o.to.name)}">${esc(o.to.name)}</span>${full ? small(esc([o.to.city, `${o.to.state}${most ? ` ${o.to.zip}` : ''}`.trim()].filter(Boolean).join(', '))) : ''}${most ? small(o.parcel ? `${sizeBox(o.parcel.long)} × ${sizeBox(o.parcel.wide)} × ${sizeBox(o.parcel.high)} ${inCm() ? 'cm' : 'in'}` : 'No box size yet') : ''}</td>
   <td class="pl" title="${esc(clockTime(o.placed))}">${age(o.placed)}${full ? small(esc(nice(new Date(o.placed)))) : ''}</td><td class="du">${stands(o)}${full && o.status !== 'shipped' ? small(esc(o.service)) : ''}</td>
   <td class="tt num">${money(o.total)}</td></tr>`;
 };
@@ -139,7 +143,9 @@ const isShort = o => ['ready', 'hold'].includes(o.status) && o.lines.some(l => {
 const lineCard = (l, need, waiting, made) => {
   const i = find(l.item), pn = partOf(l), left = i && i.count - (need.get(l.item) || 0), all = i && waiting && waitingNeed(made).get(i.id);
   const stock = !i ? 'Not in your products' : !waiting ? `${i.count.toLocaleString()} in stock` : left < 0 ? '' : `${left.toLocaleString()} left after ${need.get(l.item) > l.count ? 'these' : 'this'}`;
-  return `<li>${photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span></li>`;
+  // A line added up over several orders is shown with the picture from the first of them.
+  const same = x => x.name === l.name && x.sku === l.sku && x.options === l.options, from = S.orders.find(o => o.lines.some(same));
+  return `<li>${from ? linePhoto(from, from.lines.findIndex(same)) : photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span></li>`;
 };
 const paper = list => {
   const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), post = sum(list.filter(o => o.label.state === 'bought').map(o => o.label.cost)), none = !list.some(o => o.label.state === 'bought');
@@ -179,10 +185,10 @@ V.orders = () => {
   const list = chosen();
   if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves, or try things out with sample orders first.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-samples="1">Use sample orders</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
   const full = wideView(), hidden = S.store || S.service || S.dueBy || S.parcel;
-  return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><span class="grow"></span><button class="btn view" data-orderview aria-pressed="${full}">${icon(full ? 'plain' : 'detail')}${full ? 'Simple view' : 'Expanded view'}</button><button class="btn sync" data-sync aria-label="Get new orders"${S.busy ? ' disabled' : ''}>${icon('sync')}<span>${S.busy ? 'Looking…' : 'Get new orders'}</span></button></div>
+  return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><span class="grow"></span><div class="views" role="group" aria-label="How much to show">${VIEWS.map(([k, t, i]) => `<button data-orderview="${k}" aria-pressed="${pref('orderView') === k}">${icon(i)}<span>${t}</span></button>`).join('')}</div><button class="btn sync" data-sync aria-label="Get new orders"${S.busy ? ' disabled' : ''}>${icon('sync')}<span>${S.busy ? 'Looking…' : 'Get new orders'}</span></button></div>
     <div class="head two_"><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${S.orders.filter(o => o.status === k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
     <input id="oq" type="search" placeholder="Search" title="Order, buyer, part, or any number on a part" aria-label="Search orders" value="${esc(S.oq)}" autocomplete="off" spellcheck="false"><button class="btn sift" data-sift aria-expanded="${!!(S.sifting || hidden)}">${icon('filter')}Filter${hidden ? '<i aria-label="Some orders are hidden"></i>' : ''}</button></div>${S.sifting || hidden ? tools() : ''}</div>
-    <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist${full ? ' full' : ''}"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('no', ['no', 'Order'])}${ohead('wh', ['name', 'Part'])}${ohead('pn', ['part', 'Part number'])}${ohead('qt num', ['items', 'Qty'])}${ohead('by', ['buyer', 'Buyer'])}${ohead('pl', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th class="du">Parcel</th>' : ohead('du', ['due', 'Ship by'])}${ohead('tt num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
+    <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist${full ? ' full' : ''}${mostView() ? ' most' : ''}"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('no', ['no', 'Order'])}${ohead('wh', ['name', 'Part'])}${ohead('pn', ['part', 'Part number'])}${ohead('qt num', ['items', 'Qty'])}${ohead('by', ['buyer', 'Buyer'])}${ohead('pl', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th class="du">Parcel</th>' : ohead('du', ['due', 'Ship by'])}${ohead('tt num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
 };
 
 async function getOrders() { S.orders = await call('orders_now'); for (const id of [...S.picked]) if (!S.orders.some(o => o.id === id)) S.picked.delete(id); if (S.order && !S.orders.some(o => o.id === S.order)) S.order = 0; }
@@ -193,7 +199,7 @@ const nums = v => String(v).split(',').map(Number);
 Object.assign(A, {
   tab(t) { S.tab = t; S.picked.clear(); S.order = 0; fresh(); draw(); },
   o(id) { S.picked.clear(); S.order = +id; fresh(); draw(); },
-  async orderview() { const done = setting('orderView', wideView() ? '' : 'full'); draw(); await done; },
+  async orderview(v) { const done = setting('orderView', v); draw(); await done; },
   unfold(id) { S.unfolded.delete(+id) || S.unfolded.add(+id); draw(); },
   sift() { S.sifting = !S.sifting; draw(); },
   pickgroup(ids) { const all = nums(ids), had = all.every(i => S.picked.has(i)); if (!S.picked.size && S.order) S.picked.add(S.order); for (const i of all) had ? S.picked.delete(i) : S.picked.add(i); S.order = 0; fresh(); draw(); },

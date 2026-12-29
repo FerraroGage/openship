@@ -243,11 +243,21 @@ fn bigger(url: &str) -> Vec<String> {
     all
 }
 
+/// Where a store's own picture is. eBay and Amazon only name the listing, so they are asked for its picture.
+fn address(s: &App, picture: &str) -> Option<String> {
+    match picture.split_once(':') {
+        Some(("ebay", id)) => s.ebay.listing_picture(id).ok(),
+        Some(("amazon", id)) => crate::web::keys::get("amazon").ok().flatten().and_then(|k| s.passes.amazon_picture(&k, id).ok()),
+        _ => Some(picture.to_string()),
+    }
+    .filter(|u| !u.is_empty())
+}
+
 /// Looks everywhere. None means that every place was asked and has nothing.
 /// The error means that some place couldn't be asked now, so it is worth another try later.
 fn look(s: &App, i: &Item) -> Result<Option<(Vec<u8>, Match)>> {
     let first = |all: &[String]| all.iter().take(4).flat_map(|u| bigger(u)).find_map(|u| download(&u).ok());
-    if let Some(p) = s.with(|d| d.picture_of(i.id))?.and_then(|u| first(&[u])) {
+    if let Some(p) = s.with(|d| d.picture_of(i.id))?.and_then(|u| address(s, &u)).and_then(|u| first(&[u])) {
         return Ok(Some((p, Match::default())));
     }
     let mut trouble = None;
@@ -333,6 +343,47 @@ pub fn show(s: &App, id: i64) -> Result<Option<String>> {
     use base64::Engine;
     let Some(i) = s.with(|d| d.get(id))?.filter(|i| there(&s.dir, i)) else { return Ok(None) };
     Ok(Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(file(&s.dir, i.id))?))))
+}
+
+/// The picture for something on an order that isn't in the list of products, or has no photo there: the store's own,
+/// or else one that is for sale under the same number. What was found, or that there is nothing, is kept in a file.
+pub fn of_line(s: &App, order: i64, n: usize) -> Result<Option<String>> {
+    use base64::Engine;
+    use sha2::Digest;
+    let screen = |b: &[u8]| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b));
+    let Some(l) = s.with(|d| d.order(order))?.lines.into_iter().nth(n) else { return Ok(None) };
+    let own = !l.image.is_empty();
+    if !own && !worth(&l.sku) {
+        return Ok(None);
+    }
+    let name: String = sha2::Sha256::digest(if own { &l.image } else { &l.sku }).iter().take(12).map(|b| format!("{b:02x}")).collect();
+    let (to, no) = (s.dir.join("photos").join(format!("line-{name}.jpg")), s.dir.join("photos").join(format!("line-{name}.none")));
+    let kept = || {
+        // Nothing last week may be something now.
+        let old = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|t| t.as_secs() > 7 * 86_400);
+        std::fs::read(&to).ok().map(Some).or_else(|| (!old(&no)).then_some(None))
+    };
+    if let Some(p) = kept() {
+        return Ok(p.map(|b| screen(&b)));
+    }
+    if s.with(|d| d.settings())?.get("photos").is_some_and(|p| p == "0") {
+        return Ok(None);
+    }
+    let _one = s.photos.one.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = kept() {
+        return Ok(p.map(|b| screen(&b)));
+    }
+    let like = Item { part_no: l.sku.clone(), sample: true, ..Default::default() };
+    let mut found = address(s, &l.image).and_then(|u| bigger(&u).iter().find_map(|u| download(u).ok()));
+    if found.is_none() && worth(&l.sku) {
+        found = look(s, &like)?.map(|f| f.0);
+    }
+    std::fs::create_dir_all(s.dir.join("photos"))?;
+    match &found {
+        Some(b) => std::fs::write(&to, b)?,
+        None => std::fs::write(&no, "")?,
+    }
+    Ok(found.map(|b| screen(&b)))
 }
 
 /// The person's own picture.

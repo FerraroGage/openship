@@ -218,8 +218,8 @@ impl Ebay {
         Ok(s)
     }
 
-    /// What is for sale under a part number: the title and the picture of each.
-    pub fn for_sale(&self, part: &str) -> Result<Vec<(String, String)>> {
+    /// Asks eBay's shop window, the way any buyer would see it.
+    fn shop_window(&self, path: &str) -> Result<serde_json::Value> {
         let me = {
             let mut t = self.shopper.lock().unwrap();
             match t.as_ref().filter(|t| t.1 > Instant::now()) {
@@ -233,12 +233,23 @@ impl Ebay {
                 }
             }
         };
-        let mut r = away(web().get(format!("{}/buy/browse/v1/item_summary/search?q={}&limit=5", host("api"), encode(part))).header("Authorization", &me).header("X-EBAY-C-MARKETPLACE-ID", MARKET).call())?;
+        let mut r = away(web().get(format!("{}/buy/browse/v1/{path}", host("api"))).header("Authorization", &me).header("X-EBAY-C-MARKETPLACE-ID", MARKET).call())?;
         let body = away(r.body_mut().read_to_string())?;
         if !r.status().is_success() {
             bail!("eBay didn't look for that.{}", reason(&body));
         }
-        let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        Ok(serde_json::from_str(&body).unwrap_or_default())
+    }
+
+    /// The picture on a listing, by the listing's number. One with several choices is asked for as a group.
+    pub fn listing_picture(&self, listing: &str) -> Result<String> {
+        let v = self.shop_window(&format!("item/get_item_by_legacy_id?legacy_item_id={}", encode(listing))).or_else(|_| self.shop_window(&format!("item/get_items_by_item_group?item_group_id={}", encode(listing))).map(|v| v["items"][0].clone()))?;
+        Ok(v["image"]["imageUrl"].as_str().unwrap_or("").to_string())
+    }
+
+    /// What is for sale under a part number: the title and the picture of each.
+    pub fn for_sale(&self, part: &str) -> Result<Vec<(String, String)>> {
+        let v = self.shop_window(&format!("item_summary/search?q={}&limit=5", encode(part)))?;
         let text = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
         Ok(v["itemSummaries"].as_array().into_iter().flatten().map(|i| (text(&i["title"]), text(&i["image"]["imageUrl"]))).filter(|i| !i.1.is_empty()).collect())
     }

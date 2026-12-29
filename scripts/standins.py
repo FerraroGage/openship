@@ -116,10 +116,14 @@ class Web(BaseHTTPRequestHandler):
         self.give({"list": {"meta": {}, "elements": {"order": [walmart(77, BIN)]}}} if how == "GET" else {})
 
     def amazon(self, how, path, q, b):
+        if path.startswith("/catalog/"):
+            return self.give({"asin": path.split("/")[-1], "images": [{"marketplaceId": "ATVPDKIKX0DER", "images": [{"variant": "PT01", "link": f"{HERE}/pictures/wrong.png"}, {"variant": "MAIN", "link": f"{HERE}/pictures/amazon.png"}]}]})
         self.give({"orders": [{"orderId": "112-0000001-0000001", "createdTime": at(5), "recipient": {"deliveryAddress": {"name": "Ama Shopper", "addressLine1": "8 Example St", "city": "Reno", "stateOrRegion": "NV", "postalCode": "89501", "countryCode": "US"}}, "proceeds": {"grandTotal": {"amount": "14.00"}}, "fulfillment": {"fulfillmentStatus": "UNSHIPPED", "shipByWindow": {"latestDateTime": at(-20)}},
-                               "orderItems": [{"orderItemId": "7", "quantityOrdered": 1, "product": {"title": BIN[1], "sellerSku": BIN[0]}, "proceeds": {"proceedsTotal": {"amount": "14.00"}}}]}]} if how == "GET" else {})
+                               "orderItems": [{"orderItemId": "7", "quantityOrdered": 1, "product": {"asin": "B0STANDIN1", "title": BIN[1], "sellerSku": BIN[0]}, "proceeds": {"proceedsTotal": {"amount": "14.00"}}}]}]} if how == "GET" else {})
 
     def ebay(self, how, path, q, b):
+        if "get_item_by_legacy_id" in path:
+            return self.give({"itemId": "v1|1100|0", "image": {"imageUrl": f"{HERE}/pictures/listing.png"}})
         if "/buy/browse/" in path:
             # A search on eBay brings up other parts too.
             want = q["q"][0]
@@ -127,7 +131,7 @@ class Web(BaseHTTPRequestHandler):
             return self.give({"total": 2, "itemSummaries": [sale("Genuine 1111111 Other Part", "wrong")] + ([sale(f"New {want} for Whirlpool", f"ebay-{want}")] if want in (BIN[0], KIT[0]) else [])})
         self.give({"orders": [{"orderId": "03-10001-20002", "creationDate": at(7), "orderPaymentStatus": "PAID", "orderFulfillmentStatus": "NOT_STARTED", "cancelStatus": {"cancelState": "NONE_REQUESTED"}, "pricingSummary": {"total": {"value": "14.0"}},
                                "fulfillmentStartInstructions": [{"shippingStep": {"shipTo": {"fullName": "Bay Shopper", "contactAddress": {"addressLine1": "9 Example St", "city": "Duluth", "stateOrProvince": "MN", "postalCode": "55802", "countryCode": "US"}}}}],
-                               "lineItems": [{"lineItemId": "5", "title": BIN[1], "sku": BIN[0], "quantity": 1, "lineItemCost": {"value": "14.0"}}]}]} if how == "GET" else {})
+                               "lineItems": [{"lineItemId": "5", "legacyItemId": "1100", "title": BIN[1], "sku": BIN[0], "quantity": 1, "lineItemCost": {"value": "14.0"}}]}]} if how == "GET" else {})
 
     def shippo(self, how, path, q, b):
         if path.startswith("/label"):

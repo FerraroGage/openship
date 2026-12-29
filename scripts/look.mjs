@@ -48,7 +48,7 @@ export async function tour(p, out, tag, touch, far) {
   const click = async q => { await p.locator(q).first().click({ timeout: 5000 }); await nap(120); };
   const small = await p.evaluate(() => SMALL.matches), view = async v => { if (small && ['reports', 'stores', 'set'].includes(v)) await click('nav [data-view=more]'); await click(small && ['reports', 'stores', 'set'].includes(v) ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
   await view('home'); await pic('home'); if (small) await pic('home', true);
-  await view('orders'); await pic('orders'); await click('[data-orderview]'); await pic('orders-expanded'); await click('[data-orderview]'); await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
+  await view('orders'); await pic('orders'); await click('[data-orderview=full]'); await pic('orders-medium'); await click('[data-orderview=most]'); await pic('orders-most'); await click('[data-orderview=""]'); await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
   await p.evaluate(() => { document.querySelector('#main').scrollTop = 600; });
   await click('tr[data-o] td.wh'); await pic('order'); if (small) await pic('order', true);
   if (small) { await p.goBack(); await nap(200); if (await p.evaluate(() => S.order || S.view !== 'orders')) bad.push(`${tag}: Back from an order didn't lead to the list`); } else await click('.side [data-none]');

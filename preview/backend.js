@@ -257,7 +257,7 @@
     speaker_test: () => { if (!demo) real('reads out a sentence'); }, voice_try: () => { if (!demo) real('reads out a sentence'); }, voice_on: () => real('listens'), voice_off: () => {},
     bench: async ({ on }) => { const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
     test_page: () => new Promise(r => setTimeout(r, 700)),
-    helper_now: () => null, big_screen: () => real('opens a window on your other screen'), phone_on: () => real('shows a code for your phone'), phone_off: () => {},
+    helper_now: () => null, big_screen: () => real('opens a window on your other screen'), monitors: () => ({ count: 1, open: false }), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {},
     ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },
     printers: () => ['Label printer', 'Office printer'],
     backups: () => [now().slice(0, 10)],

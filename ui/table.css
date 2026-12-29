@@ -13,3 +13,7 @@ h1{font-size:max(8vh,34px);letter-spacing:-.035em;line-height:1}
 .say{color:var(--ink);font-weight:500;font-size:max(3vh,18px);min-height:2.8em;border-top:1px solid var(--line);padding-top:2vh}
 .warn{font-size:max(4vh,24px);padding:1.6vh 1.6vw;border-radius:1.4vh}
 .hint{display:flex;flex-wrap:wrap;gap:.6vh 2.4vw;color:var(--dim);font-size:max(2.4vh,16px)}
+/* The board, sized for reading from across a room */
+.tnav.tnav{position:fixed;flex-direction:row;width:auto;margin:0;top:1.2vh;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;opacity:.35;z-index:2}.tnav.tnav:is(:hover,:focus-within){opacity:1}
+.tnav.tnav button{width:auto;padding:4px 14px;min-height:32px;border-radius:8px;font-size:14px;font-weight:500;color:var(--dim)}.tnav.tnav [aria-pressed=true]{background:var(--bg);color:var(--ink)}
+main.boards{background:var(--ground);padding:5.5vh 1.6vw 1.6vh;gap:1.4vh}.boards .board{--u:clamp(1,calc(100vh / 760px),2.4);flex:1}.boards .say{min-height:0;border:0;padding:0 .6vw;font-size:max(2.2vh,15px);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -28,9 +28,11 @@ const SETTINGS = [
   { key: 'boxHigh', group: 'Shipping', label: 'Usual box, height', type: 'length', start: '4', words: 'size parcel' },
 
   { key: 'groupOrders', group: 'Packing', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
-  { key: 'orderView', group: 'Packing', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple compact view rows', options: [['', 'Simple, one line each'], ['full', 'Expanded, with every detail']] },
+  { key: 'orderView', group: 'Packing', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple medium most compact view rows photos pictures', options: [['', 'Simple, one line each'], ['full', 'Medium, with details'], ['most', 'Most, with a picture of every part']] },
   { key: 'orderSort', group: 'Packing', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
-  { key: 'bigScreen', group: 'Packing', label: 'Open the big screen when packing starts', help: 'On a second monitor, if there is one.', type: 'switch', start: '0' },
+  { key: 'packShows', group: 'Packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']] },
+  { key: 'secondShows', group: 'Packing', label: 'While packing, the second monitor shows', type: 'choice', start: 'board', words: 'board big screen dual two', options: [['board', 'The board'], ['list', 'The group on the table, in big letters']] },
+  { key: 'bigScreen', group: 'Packing', label: 'Open the second monitor when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors' },
 
   { key: 'autoVoice', group: 'Voice', label: 'Turn the voice on when packing starts', type: 'switch', start: '0' },
   { key: 'readPlaces', group: 'Voice', label: 'Read out where things are', type: 'switch', start: '1', words: 'shelf place aloud' },

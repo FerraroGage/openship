@@ -26,6 +26,10 @@ impl Address {
     }
 }
 
+fn there<S: serde::Serializer>(s: &str, to: S) -> std::result::Result<S::Ok, S::Error> {
+    to.serialize_bool(!s.is_empty())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Line {
@@ -43,8 +47,8 @@ pub struct Line {
     /// These two come from the item.
     pub part_no: String,
     pub kind: String,
-    /// Where the store keeps its picture of the thing, when it says so.
-    #[serde(skip)]
+    /// Where the store keeps its picture of the thing, when it says so. The screens only hear whether there is one.
+    #[serde(skip_deserializing, serialize_with = "there")]
     pub image: String,
 }
 

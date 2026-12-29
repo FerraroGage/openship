@@ -91,7 +91,7 @@ main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inlin
 
 @media(max-width:600px){
 /* These need a big screen */
-.head :is([data-import],[data-screen],[data-phone]){display:none}
+.head :is([data-import],[data-screen],[data-monitors],[data-phone]){display:none}
 .head>.tabs{order:1;flex:1 0 100%}.head>#note{order:2;flex:1 0 100%}
 
 /* Rows as cards */

@@ -22,7 +22,7 @@ pub const NO: &str = "Do this on the PC.";
 /// What another device may ask for. Each has its line in `answer`.
 pub const OPEN: &[&str] = &[
     // Looking
-    "start", "items", "orders_now", "history", "stores_now", "photo", "icon", "pack_view",
+    "start", "items", "orders_now", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find",
     // Orders
@@ -49,12 +49,12 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "samples", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "phone_on", "phone_off",
+    "set", "samples", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "monitors", "phone_on", "phone_off",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
 ];
@@ -147,6 +147,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "trash" => crate::trash(s.clone(), want(a, "id")?, want(a, "away")?).map(|()| items(&s)).and(done),
         "undo" => crate::undo(s.clone()).map(|()| items(&s)).and(done),
         "rename_place" => crate::rename_place(s.clone(), want(a, "from")?, want(a, "to")?).map(|()| items(&s)).and(done),
+        "line_photo" => crate::say(photos::of_line(&s, want(a, "id")?, want(a, "n")?)).map(|v| json!(v)),
         "photo_find" => crate::photo_find(app.clone(), want(a, "id")?).map(|v| json!(v)),
 
         "hold" => crate::hold(app.clone(), s, want(a, "ids")?, want(a, "hold")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),

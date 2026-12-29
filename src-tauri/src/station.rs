@@ -144,6 +144,7 @@ pub fn view(s: &App) -> Value {
         "mic": &*p.mic.lock().unwrap(),
         "speakers": &*p.out.lock().unwrap(),
         "phone": p.phone.lock().unwrap().as_ref().map(|l| l.url.clone()),
+        "second": setting(s, "secondShows"),
     })
 }
 

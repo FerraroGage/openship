@@ -4,16 +4,16 @@
 window.__TAURI__ || (() => {
   const NO = 'Do this on the PC.', OFF = 'This link was turned off. Scan the new code on the PC.', LOST = 'Can’t reach the PC. Check that OpenShip is open there and that both are on the same Wi-Fi.';
   // How things look is kept on this device, so that it doesn't change the PC. It starts from what the PC has.
-  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'itemSort', 'coverDays'];
+  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays'];
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
   // Clicks that only the PC takes. The first group leaves a line behind, the others are just not there.
   const TOLD = { samples: NO, ordersfile: NO, make: 'Send these to eBay on the PC.' };
-  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'practicefrom', 'flow', 'reorderfile'];
+  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'practicefrom', 'flow', 'reorderfile'];
   const listeners = {}, sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function ask(name, args = {}) {
     // Looking for a photo takes as long as the web does.
-    const long = ['photo_find', 'icon', 'pack_start'].includes(name) ? 90 : 15;
+    const long = ['photo_find', 'line_photo', 'icon', 'pack_start'].includes(name) ? 90 : 15;
     let a;
     try { a = await fetch(`call/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(long * 1000) }); }
     catch { throw LOST; }
