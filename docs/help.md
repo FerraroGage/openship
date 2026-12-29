@@ -116,12 +116,12 @@ If no microphone hears anything, Windows may keep desktop apps away from it. Ope
 
 ### Other voices
 
-Under **Settings**, **Voice**, press the arrow next to a voice to listen, and press its name to pick it. There are four ways to get more.
+Under **Settings**, **Voice**, press the arrow next to a voice to listen, and press its name to pick it. They sit in three tabs: **This computer** (all, women or men), **Fish Audio** and **Others**. There are four ways to get more.
 
-- **Get more voices** downloads eight that sound more like a person, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
+- **Get 8 more** downloads voices that sound more like a person, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
 - **Add from a file** takes any [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en) in English. Download its `.onnx` and `.onnx.json` files into one folder, and pick the `.onnx` file. Its MODEL_CARD says what it may be used for, and some are not for business.
-- **Use Fish Audio** plays voices from [Fish Audio](https://fish.audio) with your own [key](https://fish.audio/app/api-keys). Search by name, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
-- **Other services** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
+- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there, copy it and paste it in that tab. It connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick a kind such as Women or Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
+- **Others** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
 
 Prices and terms are from December 2026. Look at each site before you count on them.
 

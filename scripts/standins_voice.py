@@ -5,6 +5,7 @@ import json, math, struct, time
 
 ID = {"fish": "%032x", "eleven": "Voice%015d", "cartesia": "00000000-0000-4000-8000-%012d"}
 NAMES = ["Calm reader", "Slow reader", "Bad reader", "Warm storyteller"]
+TAGS = {"Calm reader": ["male", "calm"], "Slow reader": ["male"], "Bad reader": ["female"], "Warm storyteller": ["female", "warm"]}
 
 
 def hum(text, rate=24000):
@@ -56,13 +57,14 @@ def answer(who, web, how, path, q, b):
             return web.give({"status": 400, "message": "Reference not found"}, 400)
         return stream(web, b.get("text") or b.get("transcript"), kind(voice))
     want = (q.get("title") or q.get("search") or q.get("q") or [""])[0].lower()
-    hits = [(i, n) for i, n in zip(ids, NAMES) if want in n.lower()]
+    tag = (q.get("tag") or [""])[0]
+    hits = [(i, n) for i, n in zip(ids, NAMES) if want in n.lower() and (not tag or tag in TAGS[n]) and (q.get("page_number") or ["1"])[0] == "1"]
     last = path.rsplit("/", 1)[1]
     if last in ids:
         n = NAMES[ids.index(last)]
         return web.give({"_id": last, "voice_id": last, "id": last, "title": n, "name": n})
     if last not in ("model", "voices"):
         return web.give({"message": "Not found"}, 404)
-    web.give({"fish": {"total": len(hits), "items": [{"_id": i, "type": "tts", "state": "trained", "title": n, "tags": ["english", "calm"], "author": {"nickname": "someone"}} for i, n in hits]},
+    web.give({"fish": {"total": len(hits), "items": [{"_id": i, "type": "tts", "state": "trained", "title": n, "tags": TAGS[n], "author": {"nickname": "someone"}} for i, n in hits]},
               "eleven": {"voices": [{"voice_id": i, "name": n, "labels": {"accent": "american", "gender": "female"}} for i, n in hits]},
               "cartesia": {"data": [{"id": i, "name": n, "tagline": "Made up", "description": ""} for i, n in hits], "has_more": False}}[who])

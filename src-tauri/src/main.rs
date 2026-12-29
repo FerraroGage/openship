@@ -622,7 +622,7 @@ fn voices(s: St) -> Voices {
     let p = voices::Places::of(&s.dir);
     let all = sound::now(Duration::from_secs(2));
     let (extra, size) = voice::extra(&p.files);
-    let some = |e: &str, all: &[(&str, i32)]| all.iter().map(|(n, i)| voices::One { id: format!("{e}:{i}"), name: n.to_string(), about: String::new() }).collect::<Vec<_>>();
+    let some = |e: &str, all: &[(&str, i32)]| all.iter().map(|(n, i)| voices::One { id: format!("{e}:{i}"), name: n.to_string(), about: if voices::WOMEN.contains(n) { "Woman" } else { "Man" }.into() }).collect::<Vec<_>>();
     let mut groups = vec![
         VoiceGroup { id: "supertonic", linked: true, megabytes: 0, voices: some("supertonic", &voices::FIRST) },
         VoiceGroup { id: "kokoro", linked: extra, megabytes: if extra { 0 } else { size }, voices: if extra { some("kokoro", &voices::MORE) } else { vec![] } },
@@ -686,8 +686,8 @@ fn voice_unlink(s: St, service: String) -> Out<()> {
 }
 
 #[tauri::command(async)]
-fn voice_search(service: String, name: String) -> Out<Vec<online::Found>> {
-    say(online::search(&service, &name))
+fn voice_search(service: String, name: String, tag: String, page: u32) -> Out<Vec<online::Found>> {
+    say(online::search(&service, &name, &tag, page))
 }
 
 /// Keeps an online voice: one from the search, or one whose ID or link was pasted.

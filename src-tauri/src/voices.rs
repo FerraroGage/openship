@@ -28,6 +28,8 @@ use std::time::{Duration, Instant, SystemTime};
 pub const FIRST: [(&str, i32); 10] = [("June", 0), ("Ada", 1), ("Mara", 2), ("Nell", 3), ("Rosa", 4), ("Hank", 5), ("Cole", 6), ("Dean", 7), ("Omar", 8), ("Theo", 9)];
 /// Kokoro's best American voices, the best one first, going by the grades that its makers give them.
 pub const MORE: [(&str, i32); 8] = [("Claire", 3), ("Nina", 2), ("Tess", 9), ("Ivy", 5), ("Lena", 1), ("Grant", 16), ("Reed", 14), ("Jack", 18)];
+/// Which of them are women's voices. The rest are men's.
+pub const WOMEN: [&str; 10] = ["June", "Ada", "Mara", "Nell", "Rosa", "Claire", "Nina", "Tess", "Ivy", "Lena"];
 pub const KOKORO: &str = "kokoro-multi-lang-v1_0";
 /// What a voice says when someone tries it.
 pub const SAMPLE: &str = "Group 2 of 5. Three orders, all the same. In each box, one dryer drum belt.";
@@ -1078,10 +1080,10 @@ mod tests {
         b.ask = online::speak;
         for s in &online::ALL {
             assert!(online::link(s.id, "wrong").unwrap_err().to_string().contains("doesn't accept the key"));
-            assert!(online::search(s.id, "calm").is_err() && !s.linked());
+            assert!(online::search(s.id, "calm", "", 1).is_err() && !s.linked());
             online::link(s.id, "good").unwrap();
-            let all = online::search(s.id, "").unwrap();
-            let one = online::search(s.id, "calm").unwrap();
+            let all = online::search(s.id, "", "", 1).unwrap();
+            let one = online::search(s.id, "calm", "", 1).unwrap();
             assert!(all.len() == 4 && one.len() == 1 && s.linked(), "{all:?}");
             assert_eq!(online::name_of(s.id, &one[0].id).unwrap(), "Calm reader");
             assert!(online::name_of(s.id, "0123456789abcdef0123").unwrap_err().to_string().contains("doesn't know"));

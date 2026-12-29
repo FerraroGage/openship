@@ -25,8 +25,8 @@ const against = c => apart('#161616', c) >= apart('#ffffff', c) ? '#161616' : '#
 // Moves a color toward black or white until it stands out enough from everything it is shown on.
 const clear = (c, on, want) => { const to = bright(on[0]) > .18 ? '#000000' : '#ffffff'; for (let t = 0; t <= 1; t += .05) { const x = blend(c, to, t); if (on.every(o => apart(x, o) >= want)) return x; } return to; };
 
-const LIGHT = { ebay: '#6a4ce2', shopify: '#00a88a', amazon: '#e6a100', walmart: '#d9488f', etsy: '#2f7fd1', sale: '#6b6a64', ship: '#a84b00', way: '#125cb3', done: '#176a3a', back: '#b3202a' };
-const DARK = { ebay: '#8d78ee', shopify: '#00a888', amazon: '#d28e05', walmart: '#e24d8b', etsy: '#3d8fe0', sale: '#85847d', ship: '#ff9d4d', way: '#79b4ff', done: '#6fcf97', back: '#ff8a8a' };
+const LIGHT = { ebay: '#6a4ce2', shopify: '#00a88a', amazon: '#e6a100', walmart: '#d9488f', etsy: '#2f7fd1', sale: '#666666', ship: '#a84b00', way: '#125cb3', done: '#176a3a', back: '#b3202a' };
+const DARK = { ebay: '#8d78ee', shopify: '#00a888', amazon: '#d28e05', walmart: '#e24d8b', etsy: '#3d8fe0', sale: '#828282', ship: '#ff9d4d', way: '#79b4ff', done: '#6fcf97', back: '#ff8a8a' };
 function shades(s) {
   const dark = bright(s.bg) < .18, P = dark ? DARK : LIGHT, on = [s.bg, s.ground], mix = t => blend(s.ink, s.bg, t), soft = mix(.945);
   const v = { bg: s.bg, ground: s.ground, ink: s.ink, mark: s.mark, btn: s.btn, onmark: against(s.mark), onbtn: against(s.btn), soft, line: mix(.88), ctl: clear(mix(.52), on, 3), dim: clear(mix(.32), [...on, soft], 4.5), k1: mix(.4), k2: mix(.6), k3: mix(.79), k0: s.btn, way: P.way, sale: P.sale };

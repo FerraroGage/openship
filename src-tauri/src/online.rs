@@ -73,7 +73,7 @@ pub fn link(id: &str, key: &str) -> Result<()> {
     if !key.chars().all(|c| c.is_ascii_graphic()) {
         bail!("That key has a space or an odd letter in it. Copy it again.");
     }
-    find(s, key, "", 1)?;
+    find(s, key, "", "", 1, 1)?;
     keys::put(&s.entry(), &json!({ "key": key }))
 }
 pub fn unlink(id: &str) -> Result<()> {
@@ -87,19 +87,25 @@ pub struct Found {
     pub about: String,
 }
 
-/// Voices by name. Without a name, the ones that the service puts first.
-pub fn search(id: &str, words: &str) -> Result<Vec<Found>> {
+/// Voices by name. Without a name, the ones that the service puts first. Fish Audio sorts them by tags too, and has pages.
+pub fn search(id: &str, words: &str, tag: &str, page: u32) -> Result<Vec<Found>> {
     let s = service(id).context("Pick a service first.")?;
-    find(s, &s.key()?, words.trim(), 30)
+    let (key, tag) = (s.key()?, if tag.bytes().all(|b| b.is_ascii_lowercase()) { tag } else { "" });
+    let all = find(s, &key, words.trim(), tag, page, 30)?;
+    // Not every tag has voices that Fish Audio has the rights to. Then the public ones have to do.
+    if all.is_empty() && !tag.is_empty() && page < 2 {
+        return find(s, &key, tag, "", page, 30);
+    }
+    Ok(all)
 }
 
-fn find(s: &Service, key: &str, words: &str, most: usize) -> Result<Vec<Found>> {
+fn find(s: &Service, key: &str, words: &str, tag: &str, page: u32, most: usize) -> Result<Vec<Found>> {
     let q = crate::web::encode(words);
     let base = s.base();
     let url = match (s.id, words.is_empty()) {
         // Without a name, only the ones that Fish Audio has the rights to.
-        ("fish", true) => format!("{base}/model?page_size={most}&language=en&licensed=true&sort_by=task_count"),
-        ("fish", _) => format!("{base}/model?page_size={most}&language=en&title={q}"),
+        ("fish", true) => format!("{base}/model?page_size={most}&page_number={page}&language=en&licensed=true&sort_by=task_count{}", if tag.is_empty() { String::new() } else { format!("&tag={tag}") }),
+        ("fish", _) => format!("{base}/model?page_size={most}&page_number={page}&language=en&title={q}"),
         ("eleven", true) => format!("{base}/v2/voices?page_size={most}&include_total_count=false"),
         ("eleven", _) => format!("{base}/v2/voices?page_size={most}&include_total_count=false&search={q}"),
         (_, true) => format!("{base}/voices?limit={most}&language=en"),
