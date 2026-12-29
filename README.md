@@ -12,7 +12,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.
 - Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. It can fill a second monitor.
-- Works from a phone on the same Wi-Fi.
+- Works from a phone on the same Wi-Fi: scan a code, and it opens in the browser. With the Android app, the phone is also the microphone and the speaker.
 - Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
 
 ![The board](docs/board.png)
@@ -29,7 +29,7 @@ Listening and reading aloud run on your PC. An AI helper is optional and only ge
 
 Download `OpenShip-Setup.exe` from the [releases page](../../releases/latest). Windows warns about an unknown publisher, because the app isn't signed. If you trust it, press **More info**, then **Run anyway**.
 
-The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 630 MB download. After that, press **Use sample orders** to try everything with made-up orders and practice labels. They cost nothing.
+The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 630 MB download. At its end you can connect a store, or look around in a made-up shop first. Settings, Advanced has a switch for that shop, called Mockup mode.
 
 `OpenShip-Preview.html` on the same page shows the screens in any browser, without installing anything.
 
@@ -41,7 +41,7 @@ The first time, a short setup helps you find your microphone and pick a voice. T
 
 - This is an early version. It has been tested with pretend stores, pretend postage and recorded voices, and not yet with a real shop.
 - Amazon has to approve you before it can be connected. Etsy works with order files only.
-- Windows only. The Android app shows the screens of your PC.
+- Windows only. Phones show the screens of your PC.
 
 ## Building it
 

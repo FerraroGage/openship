@@ -5,9 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.os.Build;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -17,21 +14,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.security.KeyStore;
 import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Finds new versions on GitHub, checks them and hands them to Android to install. */
 final class Updates {
-    private static final Pattern TAG = Pattern.compile("android-(\\d{1,6})");
+    private static final Pattern TAG = Pattern.compile("v(\\d{1,3})\\.(\\d{1,2})\\.(\\d{1,2})");
     private static final int MOST = 60 << 20;
     static volatile String says = "";
     static volatile File ready;
@@ -44,6 +35,20 @@ final class Updates {
         says = s;
         Runnable r = changed;
         if (r != null) r.run();
+    }
+
+    /** The name of the version that runs, such as 0.5.0. It is the same as on the PC. */
+    static String name(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 0.5.0 counts as 500. build.sh does the same sum. */
+    private static int counts(Matcher m) {
+        return Integer.parseInt(m.group(1)) * 10000 + Integer.parseInt(m.group(2)) * 100 + Integer.parseInt(m.group(3));
     }
 
     static int version(Context c) {
@@ -80,20 +85,21 @@ final class Updates {
     }
 
     private static String find(Context c) throws Exception {
-        String key = key(c);
         ByteArrayOutputStream text = new ByteArrayOutputStream();
-        get(c.getString(R.string.api) + "/repos/" + c.getString(R.string.repo) + "/releases?per_page=30", key, "application/vnd.github+json", text, 8 << 20);
+        get(c.getString(R.string.api) + "/repos/" + c.getString(R.string.repo) + "/releases?per_page=30", "application/vnd.github+json", text, 8 << 20);
         JSONArray all = new JSONArray(text.toString("UTF-8"));
         int best = version(c);
+        String name = "";
         JSONObject file = null;
         for (int i = 0; i < all.length(); i++) {
             JSONObject r = all.getJSONObject(i);
             Matcher m = TAG.matcher(r.optString("tag_name"));
-            if (r.optBoolean("draft") || !m.matches() || Integer.parseInt(m.group(1)) <= best) continue;
+            if (r.optBoolean("draft") || r.optBoolean("prerelease") || !m.matches() || counts(m) <= best) continue;
             JSONArray files = r.getJSONArray("assets");
             for (int k = 0; k < files.length(); k++) {
-                if (!files.getJSONObject(k).getString("name").endsWith(".apk")) continue;
-                best = Integer.parseInt(m.group(1));
+                if (!files.getJSONObject(k).getString("name").equals("OpenShip.apk")) continue;
+                best = counts(m);
+                name = r.getString("tag_name").substring(1);
                 file = files.getJSONObject(k);
             }
         }
@@ -101,7 +107,7 @@ final class Updates {
         File to = new File(c.getCacheDir(), "new.apk");
         FileOutputStream out = new FileOutputStream(to);
         try {
-            get(file.getString("url"), key, "application/octet-stream", out, MOST);
+            get(file.getString("url"), "application/octet-stream", out, MOST);
         } finally {
             out.close();
         }
@@ -119,13 +125,12 @@ final class Updates {
             to.delete();
             throw new Told("The new version didn't download right. Try again.");
         }
-        number = "" + best;
+        number = name;
         ready = to;
-        return "Version " + best + " is ready. It goes in when you leave the app.";
+        return "Version " + name + " is ready. It goes in when you leave the app.";
     }
 
-    /** The key only goes to GitHub itself, never to the address that GitHub sends downloads from. */
-    private static void get(String address, String key, String kind, OutputStream out, int most) throws IOException {
+    private static void get(String address, String kind, OutputStream out, int most) throws IOException {
         URL u = new URL(address);
         for (int hop = 0; hop < 5; hop++) {
             HttpURLConnection h = (HttpURLConnection) u.openConnection();
@@ -134,7 +139,6 @@ final class Updates {
             h.setReadTimeout(30000);
             h.setRequestProperty("Accept", kind);
             h.setRequestProperty("User-Agent", "OpenShip");
-            if (key != null && u.toString().startsWith(address)) h.setRequestProperty("Authorization", "Bearer " + key);
             try {
                 int code = h.getResponseCode();
                 if (code >= 300 && code < 400) {
@@ -143,8 +147,7 @@ final class Updates {
                     u = next;
                     continue;
                 }
-                if (code == 401) throw new Told("GitHub didn't accept the key. Make a new one.");
-                if (code == 403 || code == 404) throw new Told(key == null ? "Add a GitHub key below to get updates." : "The key can't see the project. Check what it has access to.");
+                if (code == 403 || code == 429) throw new Told("GitHub wants a short break. It looks again by itself.");
                 if (code != 200) throw new IOException("answer " + code);
                 InputStream in = h.getInputStream();
                 byte[] b = new byte[65536];
@@ -189,45 +192,6 @@ final class Updates {
             }
         } catch (Exception e) {
             says("The new version didn't go in. Press Update now to try again.");
-        }
-    }
-
-    // The GitHub key, locked with a key that never leaves the phone's own key store.
-
-    private static SecretKey lock() throws Exception {
-        KeyStore k = KeyStore.getInstance("AndroidKeyStore");
-        k.load(null);
-        if (!k.containsAlias("github")) {
-            KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            g.init(new KeyGenParameterSpec.Builder("github", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-            g.generateKey();
-        }
-        return (SecretKey) k.getKey("github", null);
-    }
-
-    static void keep(Context c, String key) {
-        try {
-            Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
-            x.init(Cipher.ENCRYPT_MODE, lock());
-            byte[] iv = x.getIV(), body = x.doFinal(key.trim().getBytes("UTF-8")), all = Arrays.copyOf(iv, iv.length + body.length);
-            System.arraycopy(body, 0, all, iv.length, body.length);
-            c.getSharedPreferences("app", 0).edit().putString("github", Base64.encodeToString(all, Base64.NO_WRAP)).apply();
-        } catch (Exception e) {
-            says("The phone couldn't save the key.");
-        }
-    }
-
-    static String key(Context c) {
-        String s = c.getSharedPreferences("app", 0).getString("github", null);
-        if (s == null) return null;
-        try {
-            byte[] all = Base64.decode(s, Base64.NO_WRAP);
-            Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
-            x.init(Cipher.DECRYPT_MODE, lock(), new GCMParameterSpec(128, all, 0, 12));
-            return new String(x.doFinal(all, 12, all.length - 12), "UTF-8");
-        } catch (Exception e) {
-            return null;
         }
     }
 }

@@ -4,24 +4,22 @@
 Object.assign(S, { spanFrom: '', spanTo: '', partBy: 'gain', allReorder: false, supplier: '' });
 const WINDOW = 90, LITTLE = 14;
 
-// Orders that count. As soon as there is a real one, samples and practice orders are left out.
-const isReal = () => FACTS().real;
+// Orders that count.
 const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 // What each order comes to, worked out once for each new list of orders or products.
 let figured = {};
 const FACTS = () => {
   if (figured.orders === S.orders && figured.items === S.items && figured.n === S.orders.length) return figured;
-  const real = S.orders.some(o => o.store !== 'sample'), items = new Map(S.items.map(i => [i.id, i])), price = new Map(S.items.map(i => [i.id, +i.cost > 0 ? cents(i.cost) : null])), all = [];
+  const items = new Map(S.items.map(i => [i.id, i])), price = new Map(S.items.map(i => [i.id, +i.cost > 0 ? cents(i.cost) : null])), all = [];
   let first = Infinity;
   for (const o of S.orders) {
-    if (real && o.store === 'sample') continue;
     const t = Date.parse(o.placed); if (!t) continue;
     if (t < first) first = t;
     let cost = 0; const lines = o.lines.map(l => { const i = items.get(l.item), c = price.get(l.item) ?? null; cost = cost == null || c == null ? null : cost + c * l.count; return { l, i, n: l.count, t: l.count * l.price, c: c == null ? null : c * l.count, k: i ? String(i.id) : squash(partOf(l)) || l.name }; });
     all.push({ o, t, shop: shopOf(o), sold: o.status !== 'cancelled' && !o.refunded, lines, cost: lines.length ? cost : null, post: o.label.state === 'bought' || o.store === 'sample' && o.status === 'shipped' ? o.label.cost : 0 });
   }
-  return figured = { orders: S.orders, items: S.items, n: S.orders.length, real, all, first, made: S.items.filter(i => !real || !i.sample) };
+  return figured = { orders: S.orders, items: S.items, n: S.orders.length, all, first };
 };
 const counted = () => FACTS().all.map(f => f.o);
 
@@ -47,7 +45,7 @@ const reorder = () => {
   const n = new Map(), need = new Map(), add = (m, x) => m.set(x.i.id, (m.get(x.i.id) || 0) + x.n);
   for (const f of F.all) for (const x of f.lines) if (x.i) { if (f.sold && f.t >= now - days * 864e5) add(n, x); if (['ready', 'hold'].includes(f.o.status)) add(need, x); }
   const cover = +pref('coverDays') || 30, rows = [];
-  for (const i of F.made) {
+  for (const i of S.items) {
     const sold = n.get(i.id) || 0, wants = need.get(i.id) || 0, left = i.count - wants, rate = sold / days;
     // One sale says little, so then it only counts when there is nothing left.
     if (left >= 0 && (sold < 2 && !(sold && !left))) continue;
@@ -63,7 +61,7 @@ const runOut = r => ({ out: r.rows.filter(x => x.left <= 0).length, soon: r.rows
 const slowParts = () => {
   const F = FACTS(), since = Date.now() - WINDOW * 864e5, last = new Map();
   for (const f of F.all) if (f.o.status !== 'cancelled') for (const x of f.lines) if (x.i && f.t > (last.get(x.i.id) || 0)) last.set(x.i.id, f.t);
-  const rows = F.made.filter(i => i.count > 0 && !(last.get(i.id) > since)).map(i => ({ i, tied: +i.cost > 0 ? cents(i.cost) * i.count : null, last: last.get(i.id) })).sort((a, b) => (b.tied || 0) - (a.tied || 0) || b.i.count - a.i.count);
+  const rows = S.items.filter(i => i.count > 0 && !(last.get(i.id) > since)).map(i => ({ i, tied: +i.cost > 0 ? cents(i.cost) * i.count : null, last: last.get(i.id) })).sort((a, b) => (b.tied || 0) - (a.tied || 0) || b.i.count - a.i.count);
   return { rows, tied: sum(rows.map(r => r.tied || 0)), unknown: rows.filter(r => r.tied == null).length, short: F.first > since };
 };
 // The rest is only for the page itself, so its short names stay in here.
@@ -212,7 +210,7 @@ V.reports = () => {
   const whys = !gone.length ? '' : told.length ? `<p class="most" style="margin-top:14px">${told.map((x, n) => `${n ? x.t[0].toLowerCase() + x.t.slice(1) : x.t} <b>${x.n}</b>`).join(', ')}${quiet ? `<span class="dim">. No reason for ${many(quiet, 'order')}</span>` : ''}.</p>` : '<p class="dim sm" style="margin-top:10px">Open an order that came back to fill in why. The reasons are counted here.</p>';
 
   return `<div class="page" id="reports">${head}<div class="home">
-    <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${F.real ? '' : '<p class="dim sm">These are made-up orders. Real ones take their place as soon as the first one comes in.</p>'}</section>
+    <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${mockup() ? '<p class="dim sm">Worked out from made-up orders.</p>' : ''}</section>
     ${box('Money', money1, 'span12')}
     ${box(p.days > 92 ? 'Sales by week' : 'Sales by day', salesBars(list, p), 'span12')}
     ${box('What to order', order, 'span12', '', 'to-order')}

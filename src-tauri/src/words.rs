@@ -55,7 +55,7 @@ pub enum Heard {
 }
 
 const COMMANDS: &[(Cmd, &[&str])] = &[
-    (Cmd::Print, &["print labels", "print label", "print the labels", "print the label", "print these labels", "print this label", "print my labels", "print all labels"]),
+    (Cmd::Print, &["print labels", "print label", "print the labels", "print the label", "print these labels", "print this label", "print my labels", "print all labels", "print it", "print them", "print that", "print this", "print this one"]),
     (Cmd::Buy, &["pay for the labels", "pay for the label", "pay for them", "pay for it", "yes pay for the labels", "yes pay for the label", "yes pay for them", "yes pay for it", "buy them", "buy it", "yes buy them", "yes buy it", "buy the labels", "buy the label", "buy labels", "yes buy the labels", "yes buy the label", "pay the labels", "pay the label", // The same sounds, written down differently. They only count right after a price was read out.
         "yes by them", "yes by it", "by them", "by it", "by the labels", "by the label", "bye the labels", "bye the label", "by labels", "yes by the labels", "yes by the label", "paid for the labels", "paid for the label", "paid for them"]),
     (Cmd::Cancel, &["cancel", "cancel that", "cancel it", "cancels", "canceled", "cancelled", "never mind", "nevermind", "dont buy them", "do not buy them", "no"]),

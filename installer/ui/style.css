@@ -1,7 +1,7 @@
 /* The same look as the app (ui/app.css), only larger and calmer. */
 @font-face{font-family:"Schibsted Grotesk";src:url(font.woff2) format("woff2");font-weight:400 900}
-:root{color-scheme:light;--bg:#fff;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--soft:#f4f4f2;--ctl:#8b8a84;--btn:#161616;--onbtn:#fff;--way:#125cb3;--mark:#ffd84d}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1b;--ink:#f3f2ee;--dim:#b2b1ad;--line:#3a3a38;--soft:#292928;--ctl:#85847f;--btn:#f3f2ee;--onbtn:#161616;--way:#79b4ff}}
+:root{color-scheme:light;--bg:#fff;--ink:#161616;--dim:#5c5c5c;--line:#e5e5e5;--soft:#f4f4f2;--ctl:#888888;--btn:#161616;--onbtn:#fff;--way:#125cb3;--mark:#ffd84d}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1c;--ink:#f2f2f2;--dim:#b2b1ad;--line:#3a3a38;--soft:#292928;--ctl:#85847f;--btn:#f2f2f2;--onbtn:#161616;--way:#79b4ff}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
 body{display:grid;grid-template-columns:330px minmax(0,1fr);background:var(--bg);color:var(--ink);font:16px/1.45 "Schibsted Grotesk","Segoe UI",system-ui,sans-serif;cursor:default;user-select:none;-webkit-user-select:none}

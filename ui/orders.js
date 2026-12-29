@@ -128,20 +128,20 @@ const parcelNow = () => {
   const n = id => parseFloat($(id)?.value) || 0, size = k => sizeTyped($(`#b-${k}`).value);
   return { ounces: inGrams() ? weightTyped($('#oz').value) : +(n('#lb') * 16 + n('#oz')).toFixed(2), long: size('long'), wide: size('wide'), high: size('high') };
 };
-const POST = { none: 'No postage account yet, so these are practice labels.', test: 'Your Shippo key is a test key, so these labels are for practice.', live: '' };
+const POST = { none: 'Connect your postage account, and labels are bought and printed here.', mockup: 'These are practice labels. They cost nothing.', test: 'Your Shippo key is a test key, so these labels are for practice.', live: '' };
 
 // Parts that these orders need more of than there are.
 const needed = list => { const m = new Map(); for (const o of list) for (const l of o.lines) if (l.item) m.set(l.item, (m.get(l.item) || 0) + l.count); return m; };
-// The same for everything that waits. Practice orders and real ones never count toward each other.
+// The same for everything that waits.
 let allNeed = {};
-const waitingNeed = made => {
-  if (allNeed.orders !== S.orders) allNeed = { orders: S.orders, of: [false, true].map(m => needed(S.orders.filter(o => (o.status === 'ready' || o.status === 'hold') && (o.store === 'sample') === m))) };
-  return allNeed.of[+made];
+const waitingNeed = () => {
+  if (allNeed.orders !== S.orders) allNeed = { orders: S.orders, of: needed(S.orders.filter(o => o.status === 'ready' || o.status === 'hold')) };
+  return allNeed.of;
 };
 // True when there isn't enough of something in it for all the orders that wait.
-const isShort = o => ['ready', 'hold'].includes(o.status) && o.lines.some(l => { const i = find(l.item); return i && waitingNeed(o.store === 'sample').get(l.item) > i.count; });
-const lineCard = (l, need, waiting, made) => {
-  const i = find(l.item), pn = partOf(l), left = i && i.count - (need.get(l.item) || 0), all = i && waiting && waitingNeed(made).get(i.id);
+const isShort = o => ['ready', 'hold'].includes(o.status) && o.lines.some(l => { const i = find(l.item); return i && waitingNeed().get(l.item) > i.count; });
+const lineCard = (l, need, waiting) => {
+  const i = find(l.item), pn = partOf(l), left = i && i.count - (need.get(l.item) || 0), all = i && waiting && waitingNeed().get(i.id);
   const stock = !i ? 'Not in your products' : !waiting ? `${i.count.toLocaleString()} in stock` : left < 0 ? '' : `${left.toLocaleString()} left after ${need.get(l.item) > l.count ? 'these' : 'this'}`;
   // A line added up over several orders is shown with the picture from the first of them.
   const same = x => x.name === l.name && x.sku === l.sku && x.options === l.options, from = S.orders.find(o => o.lines.some(same));
@@ -154,19 +154,20 @@ const paper = list => {
   return `<div class="sums">${row('Paid', money(paid), ' tot')}${cost == null ? '' : row('Cost of the parts', money(-cost)) + (none ? row('Postage', 'Not bought yet') : row('Postage', money(-post))) + (list.some(o => o.refunded || o.status === 'cancelled') ? '' : row(none ? 'Before fees and postage' : 'Before fees', money(paid - cost - post), ' tot'))}</div>`;
 };
 function shipPanel(list) {
+  const post = mockup() && S.postage !== 'test' ? 'mockup' : S.postage;
   const one = list.length === 1 && list[0], keys = [...new Set(list.map(o => o.key))], waiting = list.every(o => o.status === 'ready'), labelled = list.filter(o => o.label.state === 'bought' || o.label.state === 'practice');
   const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
-  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.via && one.store === 'sample' ? ' sample' : ''}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">Placed ${esc(clockTime(one.placed))}</p>` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
+  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">Placed ${esc(clockTime(one.placed))}</p>` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
   const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
-  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip, list[0].store === 'sample')).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}`;
+  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}`;
   const adds = weighs(open[0] || list[0]), late = one && urgent(one);
   const buy = !waiting ? '' : !open.length ? '' : `${doubts(open)}<div class="sec"><h3>Box</h3>${keys.length === 1
       ? `<p class="dim sm" style="margin:2px 0 8px">${!open[0].parcel && adds.oz ? `The parts weigh ${weightShown(adds.oz)} without the box.` : 'Remembered for everything with the same things in it.'}</p>${box(open[0].parcel || usual())}`
       : lacks.length ? `<p class="dim sm">${lacks.length} of these still need a weight. Pick one group at a time to fill it in.</p>` : '<p class="dim sm">Every box has its weight.</p>'}</div>
-    <div class="sec"><h3>Label</h3>${POST[S.postage] ? `<p class="dim sm" style="margin-top:2px">${POST[S.postage]}</p>` : ''}
-      <div class="tabs" style="margin:8px 0 0"><button data-fast="0" aria-pressed="${pref('fast') !== '1'}">Cheapest</button><button data-fast="1" aria-pressed="${pref('fast') === '1'}">Fastest</button></div>
+    <div class="sec"><h3>Label</h3>${POST[post] ? `<p class="dim sm" style="margin-top:2px">${POST[post]}</p>` : ''}
+      ${['none', 'mockup'].includes(post) ? '' : `<div class="tabs" style="margin:8px 0 0"><button data-fast="0" aria-pressed="${pref('fast') !== '1'}">Cheapest</button><button data-fast="1" aria-pressed="${pref('fast') === '1'}">Fastest</button></div>`}
       ${q ? (q.practice ? '' : `<div class="bill"><span>${esc(q.service)}</span><strong>${money(q.total)}</strong></div><p class="dim sm">For ${many(q.rates.length, 'label')}</p>${rateList(q)}`) : ''}
-      <div class="acts">${q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : S.postage === 'none' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
+      <div class="acts">${post === 'none' ? '<button class="btn go wide" data-view="stores">Connect postage</button>' : q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : post === 'mockup' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
   const a = one && one.to, l = one && one.label;
   return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div><button class="btn sq" data-none aria-label="Close">${icon('close')}</button></div>
     <div class="sec">${what}</div>
@@ -183,7 +184,7 @@ function shipPanel(list) {
 
 V.orders = () => {
   const list = chosen();
-  if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves, or try things out with sample orders first.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-samples="1">Use sample orders</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
+  if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
   const full = wideView(), hidden = S.store || S.service || S.dueBy || S.parcel;
   return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><span class="grow"></span><div class="views" role="group" aria-label="How much to show">${VIEWS.map(([k, t, i]) => `<button data-orderview="${k}" aria-pressed="${pref('orderView') === k}">${icon(i)}<span>${t}</span></button>`).join('')}</div><button class="btn sync" data-sync aria-label="Get new orders"${S.busy ? ' disabled' : ''}>${icon('sync')}<span>${S.busy ? 'Looking…' : 'Get new orders'}</span></button></div>
     <div class="head two_"><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${S.orders.filter(o => o.status === k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
@@ -204,7 +205,6 @@ Object.assign(A, {
   sift() { S.sifting = !S.sifting; draw(); },
   pickgroup(ids) { const all = nums(ids), had = all.every(i => S.picked.has(i)); if (!S.picked.size && S.order) S.picked.add(S.order); for (const i of all) had ? S.picked.delete(i) : S.picked.add(i); S.order = 0; fresh(); draw(); },
   none() { S.picked.clear(); S.order = 0; fresh(); draw(); },
-  async samples(on) { await call('samples', { on: on === '1' }); S.tab = 'ready'; await again(); await reload(); draw(); if (on === '1') say(`${many(S.orders.filter(o => o.store === 'sample').length, 'made-up order')} and the parts for them are in. Take them out again under Stores.`); },
   async ordersfile() { const n = await call('import_orders'); if (n == null) return; S.view = 'orders'; S.tab = 'ready'; await again(); say(n ? `${many(n, 'new order')} to ship.` : 'Nothing new in that file.'); },
   async sync() {
     if (!S.stores.some(x => x.linked)) { S.view = 'stores'; draw(); return say('Connect a store first.'); }

@@ -128,11 +128,9 @@ pub struct Run {
     /// Asked to go on without labels, or to print again, and waiting to hear it once more.
     #[serde(skip)]
     sure: Option<Cmd>,
-    /// Whether places are left out of what is read, and part numbers put in.
+    /// How much is read out: 1 is only what has to be known to pack, 5 is everything there is. 0 counts as 3.
     #[serde(skip)]
-    pub no_places: bool,
-    #[serde(skip)]
-    pub part_numbers: bool,
+    pub words: u8,
     /// The company that was asked for by name, for this group and no other.
     #[serde(skip)]
     only: Option<Carrier>,
@@ -236,7 +234,7 @@ pub fn count(n: i64) -> String {
     W.get(n as usize).map_or_else(|| n.to_string(), |w| w.to_string())
 }
 fn many(n: usize, one: &str) -> String {
-    format!("{} {one}{}", count(n as i64), if n == 1 { "" } else { "s" })
+    format!("{} {one}{}", count(n as i64), if n == 1 { "" } else if one.ends_with('x') { "es" } else { "s" })
 }
 pub fn dollars(c: i64) -> String {
     let (d, c) = (c / 100, c % 100);
@@ -279,6 +277,13 @@ fn spell(no: &str) -> String {
         out.last_mut().unwrap().push(digit.map_or_else(|| c.to_string(), |d| if d == 0 { "zero".into() } else { count(d.into()) }));
     }
     out.iter().map(|o| o.join(" ")).collect::<Vec<_>>().join(", ")
+}
+
+/// 18 as "1 pound and 2 ounces".
+fn weight(oz: f64) -> String {
+    let (lb, o) = ((oz / 16.0).floor(), oz % 16.0);
+    let part = |n: f64, w: &str| (n > 0.0).then(|| format!("{} {w}{}", (n * 10.0).round() / 10.0, if n == 1.0 { "" } else { "s" }));
+    [part(lb, "pound"), part(o, "ounce")].into_iter().flatten().collect::<Vec<_>>().join(" and ")
 }
 
 impl Thing {
@@ -327,14 +332,33 @@ impl Stop {
             all => all.iter().map(|t| format!("{}, part number {}.", upper(&short(&t.name)), spell(&t.part_no))).collect::<Vec<_>>().join(" "),
         }
     }
-    /// Read out when the group comes up.
-    fn script(&self, all: usize, at: usize, places: bool, numbers: bool) -> String {
+    /// Read out when the group comes up. `words` says how much of it, and `left` is how many orders are still to pack.
+    fn script(&self, all: usize, at: usize, words: u8, left: usize) -> String {
         let n = self.boxes.len();
+        if words <= 2 {
+            let what = if n == 1 { upper(&self.contents()) } else { format!("{}, each with {}", upper(&many(n, "box")), self.contents()) };
+            let place = match (words, self.places()) {
+                (1, _) => String::new(),
+                (_, p) => p.strip_prefix("It's all in ").map_or(p.clone(), upper),
+            };
+            return format!("{what}. {place}").trim().to_string();
+        }
         let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
         let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
         let first = if all > 1 { format!("Group {} of {}. ", at + 1, all) } else { String::new() };
-        let more = [if numbers { self.numbers() } else { String::new() }, if places { self.places() } else { String::new() }];
-        format!("{first}{who} {what}. {}", more.join(" ").trim()).trim().to_string()
+        let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places()];
+        if words >= 4 {
+            more.push(match &self.parcel {
+                Some(p) if n == 1 => format!("It weighs {}.", weight(p.ounces)),
+                Some(p) => format!("Each box weighs {}.", weight(p.ounces)),
+                None => "I don't know the weight yet.".into(),
+            });
+        }
+        if words >= 5 {
+            more.push(if left == n { "Nothing else is left after this.".into() } else { format!("{} left, counting this one.", upper(&many(left, "order"))) });
+        }
+        more.retain(|m| !m.is_empty());
+        format!("{first}{who} {what}. {}", more.join(" ")).trim().to_string()
     }
 }
 
@@ -395,7 +419,17 @@ impl Run {
     }
 
     fn script(&self, n: usize) -> String {
-        self.stops[n].script(self.stops.len(), n, !self.no_places, self.part_numbers)
+        let left = self.stops.iter().filter(|s| !s.done).map(|s| s.boxes.len()).sum();
+        self.stops[n].script(self.stops.len(), n, self.much(), left)
+    }
+
+    fn much(&self) -> u8 {
+        if self.words == 0 { 3 } else { self.words }
+    }
+
+    /// The short way to say it when somebody wants few words, and otherwise the usual one.
+    fn either(&self, short: &str, usual: impl Into<String>) -> String {
+        if self.much() <= 2 { short.into() } else { usual.into() }
     }
 
     fn say(&mut self, s: impl Into<String>) -> Do {
@@ -410,7 +444,7 @@ impl Run {
             return vec![self.say("There's nothing to pack right now.")];
         }
         let groups = self.stops.len();
-        let how = if groups == boxes { format!("You have {} to pack.", many(boxes, "order")) } else { format!("You have {} to pack, in {}.", many(boxes, "order"), many(groups, "group")) };
+        let how = if self.much() <= 2 { format!("{}.", upper(&many(boxes, "order"))) } else if groups == boxes { format!("You have {} to pack.", many(boxes, "order")) } else { format!("You have {} to pack, in {}.", many(boxes, "order"), many(groups, "group")) };
         let first = self.script(0);
         vec![self.say(format!("{how} {first}"))]
     }
@@ -451,7 +485,10 @@ impl Run {
         let new = self.offer().map_or(String::new(), |o| format!(" {o}"));
         self.untold = false;
         if left == 0 {
-            return vec![self.say(if new.is_empty() { "That was the last one. Everything is packed.".into() } else { format!("That was the last one.{new}") })];
+            return vec![self.say(if new.is_empty() { self.either("All packed.", "That was the last one. Everything is packed.") } else { format!("That was the last one.{new}") })];
+        }
+        if self.much() <= 2 {
+            return vec![self.say(format!("End of the list. {} left. Say go back.{new}", upper(&many(left, "group"))))];
         }
         vec![self.say(format!("That's the end of the list. You left {} for later. To see {} now, say go back.{new}", many(left, "group"), if left == 1 { "it" } else { "them" }))]
     }
@@ -495,7 +532,8 @@ impl Run {
             return None;
         }
         let mut all = std::mem::take(&mut self.news);
-        if std::mem::take(&mut self.untold) {
+        // With the fewest words, new orders are only shown on the screen. Cancelled ones are always named.
+        if std::mem::take(&mut self.untold) && self.much() > 1 {
             all.extend(self.offer());
         }
         (!all.is_empty()).then(|| all.join(" "))
@@ -664,12 +702,12 @@ impl Run {
             }
             Cmd::Next => {
                 if matches!(s.labels, Labels::Buying) {
-                    return vec![self.say("The labels are still on their way. One moment.")];
+                    return vec![self.say(self.either("One moment.", "The labels are still on their way. One moment."))];
                 }
                 if !s.has_labels() && sure != Some(Cmd::Next) {
                     self.drop_quote();
                     self.sure = Some(Cmd::Next);
-                    return vec![self.say("This one has no labels yet. To go on without them, say next again.")];
+                    return vec![self.say(self.either("No labels yet. Say next again.", "This one has no labels yet. To go on without them, say next again."))];
                 }
                 let i = self.at;
                 self.stops[i].done = true;
@@ -685,10 +723,10 @@ impl Run {
                 }
                 Labels::Printed | Labels::Practice if sure != Some(Cmd::Print) => {
                     self.sure = Some(Cmd::Print);
-                    vec![self.say(format!("{} already printed. For another copy, say print labels again.", if s.boxes.len() == 1 { "That label is" } else { "Those labels are" }))]
+                    vec![self.say(self.either("Already printed. Say it again for another copy.", format!("{} already printed. For another copy, say print labels again.", if s.boxes.len() == 1 { "That label is" } else { "Those labels are" })))]
                 }
-                Labels::Printed | Labels::Practice => vec![Do::Reprint(s.ids()), self.say("Printing another copy.")],
-                Labels::No if s.parcel.is_none() => vec![self.say("I don't know what this box weighs. Say, for example, it weighs twelve ounces.")],
+                Labels::Printed | Labels::Practice => vec![Do::Reprint(s.ids()), self.say(self.either("Printing.", "Printing another copy."))],
+                Labels::No if s.parcel.is_none() => vec![self.say(self.either("What does it weigh?", "I don't know what this box weighs. Say, for example, it weighs twelve ounces."))],
                 Labels::No => {
                     self.stops[self.at].labels = Labels::Pricing;
                     self.hands_off = self.far;
@@ -702,7 +740,7 @@ impl Run {
             }
             Cmd::Cancel if asking || s.labels == Labels::Pricing => {
                 self.drop_quote();
-                vec![self.say("Okay, nothing was bought.")]
+                vec![self.say(self.either("Nothing bought.", "Okay, nothing was bought."))]
             }
             _ => vec![],
         }
@@ -740,6 +778,10 @@ impl Run {
 
     fn ask_price(&mut self, q: &Quote) -> Do {
         let n = q.rates.len();
+        // The price and the words that buy are always said.
+        if self.much() <= 2 {
+            return self.say(format!("{}. Say pay for the {}.", dollars(q.total), if n == 1 { "label" } else { "labels" }));
+        }
         self.say(format!("{}, {} in all, with {}. To buy, say pay for the {}.", upper(&many(n, "label")), dollars(q.total), q.service, if n == 1 { "label" } else { "labels" }))
     }
 
@@ -778,7 +820,7 @@ impl Run {
         if left.is_empty() {
             self.stops[n].labels = if q.practice { Labels::Practice } else { Labels::Printed };
             let paid = if q.practice { "practice ".into() } else { String::new() };
-            return if n == self.at { vec![self.say(format!("Printing {}.", if got == 1 { format!("one {paid}label") } else { format!("{} {paid}labels", count(got as i64)) }))] } else { vec![] };
+            return if n != self.at { vec![] } else if self.much() <= 2 { vec![self.say("Printing.")] } else { vec![self.say(format!("Printing {}.", if got == 1 { format!("one {paid}label") } else { format!("{} {paid}labels", count(got as i64)) }))] };
         }
         // The ones that worked become a group of their own, so that printing again only touches the rest.
         let mut rest = self.stops[n].clone();
@@ -891,9 +933,7 @@ impl Run {
                 None => self.command(Cmd::Print),
             },
             Ask::Ounces(oz) => {
-                let (lb, o) = ((oz / 16.0).floor(), oz % 16.0);
-                let part = |n: f64, w: &str| (n > 0.0).then(|| format!("{} {w}{}", (n * 10.0).round() / 10.0, if n == 1.0 { "" } else { "s" }));
-                vec![Do::Weigh(s.key, *oz), self.say(format!("Got it, {}.", [part(lb, "pound"), part(o, "ounce")].into_iter().flatten().collect::<Vec<_>>().join(" and ")))]
+                vec![Do::Weigh(s.key, *oz), self.say(format!("{}{}.", self.either("", "Got it, "), weight(*oz)))]
             }
             Ask::Costs(c) => match self.quote.clone() {
                 Some(q) => vec![Do::Say(Self::would_cost(&q, *c, self.fast))],
@@ -1141,15 +1181,35 @@ mod tests {
         let mut r = parts();
         r.start();
         assert!(r.last.ends_with("One Washer Water Pump, and one Refrigerator Door Shelf Bin. Washer Water Pump in Aisle 2, bin C-01. Refrigerator Door Shelf Bin in Aisle 1, bin A-01."), "{}", r.last);
-        r.part_numbers = true;
+        r.words = 4;
         r.start();
         assert!(r.last.contains("Shelf Bin. Washer Water Pump, part number W, one zero five three, six three four seven. Refrigerator Door Shelf Bin, part number W P W, one zero three two, one three zero four. Washer"), "{}", r.last);
-        (r.no_places, r.at) = (true, 0);
+        (r.words, r.at) = (1, 0);
         assert!(!said(&r.ask(&Ask::WhatsIn)).contains("bin A-01"));
         // Asked for, a place is always said.
         assert!(said(&r.ask(&Ask::Where)).contains("bin A-01"));
-        assert!(said(&r.command(Cmd::Skip)).ends_with("One Refrigerator Door Shelf Bin. The part number is W P W, one zero three two, one three zero four."));
+        assert_eq!(said(&r.command(Cmd::Skip)), "One Refrigerator Door Shelf Bin.");
         assert_eq!(spell("DC47-00019A"), "D C, four seven zero zero, zero one nine, A");
+    }
+
+    #[test]
+    fn says_as_much_as_asked() {
+        let line = |name: &str, part: &str, place: &str, item| crate::orders::Line { name: name.into(), part_no: part.into(), sku: part.into(), count: 1, place: place.into(), item, ..Default::default() };
+        let o = |id, lines: Vec<_>| Order { id, no: format!("S-{}", 1040 + id), status: "ready".into(), key: orders::key(&lines), lines, ..Default::default() };
+        let belt = || line("Dryer Drum Belt", "341241", "Aisle 3", 1);
+        let mut r = Run::new(&[o(1, vec![belt()]), o(2, vec![belt()]), o(3, vec![line("Lid Switch", "3949247V", "", 2)])]);
+        r.weighed(&r.stops[0].key.clone(), &Parcel { ounces: 18.0, ..Default::default() });
+        let says: Vec<String> = (1..=5).map(|n| { r.words = n; r.at = 0; r.start(); r.last.clone() }).collect();
+        assert_eq!(says[0], "Three orders. Two boxes, each with one Dryer Drum Belt.");
+        assert_eq!(says[1], "Three orders. Two boxes, each with one Dryer Drum Belt. Aisle 3.");
+        assert_eq!(says[2], "You have three orders to pack, in two groups. Group 1 of 2. Two orders, all the same. In each box, one Dryer Drum Belt. It's all in Aisle 3.");
+        assert_eq!(says[3], format!("{} Each box weighs 1 pound and 2 ounces.", says[2].replace(" It's all", " The part number is three four one two, four one. It's all")));
+        assert_eq!(says[4], format!("{} Three orders left, counting this one.", says[3]));
+        // The price is always said, and so are the words that buy.
+        r.words = 1;
+        let q = Quote { total: 1080, service: "USPS Ground Advantage".into(), rates: vec![(1, "".into(), 540), (2, "".into(), 540)], ..Default::default() };
+        assert!(matches!(&r.ask_price(&q), Do::Say(s) if s.contains("10") && s.ends_with("Say pay for the labels.")));
+        assert_eq!(said(&r.ask(&Ask::Ounces(12.0))), "12 ounces.");
     }
 
     #[test]
@@ -1413,7 +1473,7 @@ mod tests {
             all.push(said(&r.command(c)));
         }
         let mut r = parts();
-        r.part_numbers = true;
+        r.words = 4;
         r.start();
         all.push(r.last.clone());
         for a in [Ask::Part("6347".into()), Ask::Part("9999".into()), Ask::Where] {

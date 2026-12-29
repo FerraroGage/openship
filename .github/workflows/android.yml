@@ -22,12 +22,13 @@ jobs:
       - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - run: nohup android/phone.sh &> phone.log &
       - run: |
-          android/build.sh "$(cat android/number)" OpenShip.apk
+          version=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          android/build.sh "$version" OpenShip.apk
           export API=http://10.0.2.2:8123
           keytool -genkeypair -keystore try.jks -storepass trying -alias a -keyalg RSA -validity 30 -dname CN=try
           tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9].*.* | sort -V | tail -1)
           for n in 1 2; do
-            android/build.sh $n try$n.apk
+            android/build.sh 0.0.$n try$n.apk
             "$tools/apksigner" sign --ks try.jks --ks-pass pass:trying try$n.apk
           done
       - run: android/ready.sh && android/test.sh try1.apk try2.apk pictures
@@ -47,17 +48,20 @@ jobs:
       - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - run: nohup android/phone.sh &> phone.log &
       - run: |
+          version=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           android/ready.sh
           app=io.github.ferrarogage.openship
           adb install signed/OpenShip.apk
           adb shell am start -W -n $app/.Main
           sleep 6
           adb shell pidof $app
-          adb shell dumpsys package $app | grep -m1 "versionCode=$(cat android/number) "
+          adb shell dumpsys package $app | grep -m1 "versionName=$version"
       - run: |
-          n=$(cat android/number)
-          VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])') python3 scripts/preview.py
           git diff --quiet "$GITHUB_SHA^" "$GITHUB_SHA" -- . ':!signed'
-          # The app looks for new versions by this tag, so it keeps its name.
-          gh release create "android-$n" --prerelease --target "$(git rev-parse "$GITHUB_SHA^")" --title "Android $n" --notes "The app for a phone or a tablet, and a preview." signed/OpenShip.apk OpenShip-Preview.html
+          # It goes into the same release as the Windows app, which may still be on its way.
+          for _ in $(seq 40); do gh release view "v$VERSION" > /dev/null 2>&1 && break; sleep 15; done
+          gh release upload "v$VERSION" signed/OpenShip.apk
+          # Copies from before 0.5.0 look for this name. Once nobody has one any more, this can go.
+          gh release view android-4 > /dev/null 2>&1 || gh release create android-4 --prerelease --target "$(git rev-parse "$GITHUB_SHA^")" --title "For older Android copies" --notes "Older copies of the Android app find the newest version here. Everybody else: take it from the latest release." signed/OpenShip.apk
           gh release delete android-build --yes 2>/dev/null || true

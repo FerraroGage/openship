@@ -223,6 +223,12 @@ impl Db {
         Ok(all)
     }
 
+    /// The orders that the screens show: the made-up ones in Mockup mode, and otherwise the real ones.
+    pub fn orders_shown(&self) -> Result<Vec<Order>> {
+        let made_up = self.mockup();
+        Ok(self.orders(None)?.into_iter().filter(|o| (o.store == "sample") == made_up).collect())
+    }
+
     /// What packing has to know about: every order that waits to be packed, and these.
     pub fn on_table(&self, ids: &[i64]) -> Result<Vec<Order>> {
         let these = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
@@ -436,6 +442,16 @@ impl Db {
             self.conn.execute(&format!("DELETE FROM {t} WHERE ord IN (SELECT id FROM orders WHERE store=?)"), [store])?;
         }
         self.conn.execute("DELETE FROM orders WHERE store=?", [store])?;
+        Ok(())
+    }
+
+    /// Earlier versions put made-up orders beside the real ones. Without Mockup mode they go, after a backup.
+    pub fn no_leftovers(&mut self) -> Result<()> {
+        let there: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM orders WHERE store='sample') OR EXISTS(SELECT 1 FROM items WHERE sample=1)", [], |r| r.get(0))?;
+        if there && !self.mockup() {
+            self.backup(&format!("{} before restore", chrono::Local::now().format("%Y-%m-%d %H%M%S")))?;
+            self.samples(false)?;
+        }
         Ok(())
     }
 

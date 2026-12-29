@@ -1,5 +1,5 @@
 @font-face{font-family:"Schibsted Grotesk";src:url(fonts/schibsted-grotesk.woff2) format("woff2");font-weight:400 900}
-:root{color-scheme:light;--btn:#161616;--onbtn:#fff;--onmark:#161616;--bg:#fff;--ground:#efefed;--ebay:#6a4ce2;--shopify:#00a88a;--amazon:#e6a100;--walmart:#d9488f;--etsy:#2f7fd1;--k0:#161616;--k1:#6f6e68;--k2:#a3a29b;--k3:#d0cfc9;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--soft:#f4f4f2;--ctl:#8b8a84;--mark:#ffd84d;--ship:#c25700;--way:#1766c2;--done:#1d7a45;--back:#c4262e;--sale:#6b6a64;--shipt:#a84b00;--wayt:#125cb3;--donet:#176a3a;--backt:#b3202a;--salet:var(--dim)}
+:root{color-scheme:light;--btn:#161616;--onbtn:#fff;--onmark:#161616;--bg:#fff;--ground:#eeeeee;--ebay:#6a4ce2;--shopify:#00a88a;--amazon:#e6a100;--walmart:#d9488f;--etsy:#2f7fd1;--k0:#161616;--k1:#6f6e68;--k2:#a3a29b;--k3:#d0cfc9;--ink:#161616;--dim:#5c5c5c;--line:#e5e5e5;--soft:#f4f4f2;--ctl:#888888;--mark:#ffd84d;--ship:#c25700;--way:#1766c2;--done:#1d7a45;--back:#c4262e;--sale:#6b6a64;--shipt:#a84b00;--wayt:#125cb3;--donet:#176a3a;--backt:#b3202a;--salet:var(--dim)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--ground);color:var(--ink);font:15.5px/1.4 "Schibsted Grotesk","Segoe UI",system-ui,sans-serif;cursor:default;user-select:none;-webkit-user-select:none}
@@ -125,6 +125,7 @@ td button{font-weight:600}td button.nm{width:100%}td small{display:block;color:v
 .stops button{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;width:100%;padding:9px 8px;border-radius:10px;align-items:start}.stops button:hover{background:var(--soft)}.stops [aria-current]{background:var(--soft);font-weight:600}.stops small{display:block;color:var(--dim);font-weight:400}.stops .n{font-weight:700;font-variant-numeric:tabular-nums;color:var(--dim)}.stops .dn{color:var(--donet)}
 .ready{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.ready .hero{grid-column:span 2;flex-direction:row;align-items:center}
 .bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:var(--ink)}
+.met{margin-top:12px;color:var(--dim)}.met.yes{color:var(--donet);font-weight:600;display:flex;gap:6px;align-items:center}
 .qr{display:grid;grid-template-columns:170px minmax(0,1fr);gap:18px;align-items:center;margin-top:12px}.qr svg{width:170px;border-radius:8px;display:block}
 
 @media(max-height:720px){.now{padding:16px 20px}.see{gap:10px}.now h2.x{font-size:30px}.things li{padding:7px 0}.things .pic.xl{width:72px;height:72px}.things.many .pic.xl{width:50px;height:50px}.things.many strong{font-size:20px}.things.many li{padding:4px 0}.things.many .st{display:none}.things.many .pic.xl{width:46px;height:46px}.things strong{font-size:25px}.cmds.cmds{gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}.cmds.cmds .btn:nth-child(6):last-child{grid-column:span 2}.cmds.cmds .btn:nth-child(7):last-child{grid-column:auto}.cmds .btn{min-height:42px;padding:4px 12px;justify-content:center}.cmds small{display:none}.pack .panel{padding:12px 16px}.pack .panel .said:nth-of-type(n+3){display:none}}
@@ -171,3 +172,7 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 }
 /* The place goes under the part when there is no room beside it. */
 @media(max-width:1180px){.things li{grid-template-columns:auto auto minmax(0,1fr)}.things .p{grid-column:3;justify-self:start}}
+
+.sub{font-size:15px;color:var(--dim);margin-top:20px}.sub+.setrows{margin-top:2px}.setrows+.sub{padding-top:2px}
+.steps5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--ctl);border-radius:10px;overflow:hidden;margin-top:10px}.steps5 button{min-height:44px;padding:0 4px;font-weight:500}.steps5 button+button{border-left:1px solid var(--line)}.steps5 [aria-pressed=true]{background:var(--btn);color:var(--onbtn);font-weight:600}
+.heard5{margin-top:12px}.heard5::before{content:'“'}.heard5::after{content:'”'}@media(max-width:600px){.steps5 button{font-size:14px;padding:0 1px}}

@@ -35,7 +35,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/helper.rs` | Grok, ChatGPT, Gemini, or a local model. `RULES` is its prompt |
 | `src-tauri/src/photos.rs`, `icons.rs` | Product photos and the stores' own icons, looked up on the web and kept on the computer |
 | `src-tauri/src/sample.json` | The made-up shop: real part numbers, made-up orders |
-| `src-tauri/src/practice.rs` | Practice orders that come in like real ones. Always store `sample`, so nothing is bought, told or taken off the shelf. Every sixth one has something wrong, in turn: stock, address, cancelled, weight |
+| `src-tauri/src/practice.rs` | Orders that keep coming in Mockup mode, like real ones. Always store `sample`, so nothing is bought, told or taken off the shelf. Every sixth one has something wrong, in turn: stock, address, cancelled, weight |
 | `src-tauri/src/phone.rs` | The little server for phones and other computers on the same network: key, addresses, files, news |
 | `src-tauri/src/remote.rs` | What they may do. Every command stands in `OPEN` or `LEFT`, and a test fails until a new one does |
 | `src-tauri/src/labels.rs`, `printer.rs` | Drawing labels and slips, and printing them |
@@ -44,7 +44,9 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/orders.css` | The list on the Orders page: the views Simple, Medium and Most (`orderView`: nothing, `full`, `most`), light and dark rows, which columns go when it gets narrow, and its shape on a phone |
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
 | `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
-| `ui/practice.js` | The Practice panel, and the offer of new orders on the Pack page |
+| `ui/practice.js` | Mockup mode, its pretend printer, and the offer of new orders on the Pack page |
+| `ui/talk.js` | Phones: talking through the Android app, reading aloud in a browser, and the window with the code to scan |
+| `src-tauri/src/afar.rs` | The linked phone as a microphone and speaker. `sound.rs` treats it as one more device |
 | `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
 | `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it |
 | `ui/voices.js` | The list of voices in Settings and the ways to add one |
@@ -57,7 +59,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/board.*` | The board: every group by how far it is (ready, label printed, packed). The Pack page (`packShows`) and the second monitor show the same one |
 | `ui/table.*` | The second monitor: the board, or the group in big letters (`secondShows`) |
 | `preview/backend.js` | Stands in for Rust, for the preview that opens in a browser |
-| `android` | The Android app: the made-up shop from `scripts/preview.py phone`, the page to connect with, and then the PC's own screens. Raise `android/number` for each release. The package name, the key and the tag `android-<number>` stay, because installed copies update by them |
+| `android` | The Android app: the made-up shop from `scripts/preview.py phone`, the page to connect with, and then the PC's own screens. Its version is the one in `tauri.conf.json`, and `OpenShip.apk` goes into the same release as the Windows app. The package name, the key and the names `v<version>` and `OpenShip.apk` stay, because installed copies update by them |
 | `installer` | Our own installer window for Windows, a small program of its own around the setup that Tauri makes (see below) |
 | `src-tauri/icons` | Made by `scripts/icons.py`, with thicker lines in the small sizes. The picture itself is `icons-src/icon.svg` |
 
@@ -140,16 +142,16 @@ On Windows the workflow goes through the window with `scripts/window.ps1` and ke
 
 ## Releasing
 
-Run the **Release** workflow (Actions, Release, Run workflow). It builds and tests on Windows and puts out the next version. Installed copies look for new releases by themselves, but GitHub only shows them
-when the repository is public. While it is private, get each version from the releases page by hand.
+Run the **Release** workflow (Actions, Release, Run workflow). It builds and tests on Windows and puts out the next version. Installed copies look for new releases by themselves.
+Raise the version in `tauri.conf.json` first, and give the workflow the same one, so that the Android app matches.
 
 The Android app goes out in two steps, because its signing key isn't on GitHub: push to `android-build` to build and try it, sign the
-APK with the key, then push it as `signed/OpenShip.apk` on top of the same commit to `android-signed`.
+APK with the key, then push it as `signed/OpenShip.apk` on top of the same commit to `android-signed`. That adds it to the release with the same version.
 
 New versions: the app looks 8 seconds after it starts and then every hour (`main.rs`), downloads, and shows a note in the corner
 (`news` in `ui/boot.js`). It goes in at **Restart now** or when the app closes. The Android app does the same with a window of its own (`Main.news`).
 
-After each release run `python3 scripts/site.py <version>` and push, so the website has the new preview and the new Android link.
+After each release run `python3 scripts/site.py <version>` and push, so the website has the new preview.
 
 ## The website
 

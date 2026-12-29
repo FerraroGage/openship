@@ -1,6 +1,6 @@
 # Setting up OpenShip
 
-You can try everything first with sample orders and practice labels. No account is needed for that. **Practice**, further down, lets new orders come in like on a real day.
+You can look around in a made-up shop first. No account is needed for that. **Mockup mode**, further down, says how.
 
 Accounts and keys have to belong to an adult, because every store below asks for that.
 
@@ -44,7 +44,7 @@ Until then, download the **unshipped orders** report in Seller Central and open 
 
 Shipping labels are bought through your own [Shippo](https://goshippo.com) account. The free plan has 30 labels a month, and more cost a few cents each on top of the postage.
 
-- Without a key, the app prints practice labels.
+- Without a key, no labels can be bought or printed here.
 - A key that starts with `shippo_test_` gives test labels. They cost nothing and can't be mailed.
 - A key that starts with `shippo_live_` buys real postage. The app reads out the price and buys nothing until you say yes, unless you set a limit under **Settings**.
 
@@ -137,11 +137,15 @@ When orders come in during packing, the Pack page says how many, and how many ma
 
 When a buyer cancels, the order leaves the list, and the voice tells you not to send it.
 
-## Practice
+## How much it says
 
-Under **Stores**, in **Sample orders**, you can have made-up orders sent to you: one, five, a rush of 20, or one every so often until you press **Stop**. They are made from the sample parts or from your own products. Now and then one has a problem, such as a part that is out, a missing address, no weight, or a buyer who cancels. They never cost anything, no store hears of them, and your own counts stay as they are. **Take them out** removes them all.
+**Settings, Voice, How much it says** goes from only what is in the box and for how many boxes, up to part numbers, weights and how many orders are left. The page shows what each step sounds like. With the first two, OpenShip also stays quiet when it hears something that it doesn't understand. A price, and an order that was cancelled, are always said.
 
-They stop coming when you press Stop, take the samples out or close the app, and when 200 are waiting.
+## Mockup mode
+
+A made-up shop to try things in. The first setup offers it at its end, and **Settings, Advanced** switches it on and off. While it is on, only made-up orders and parts are shown. Your own stay as they are, and come back when you turn it off. Labels only come out on the screen, nothing costs money, and no store hears of it.
+
+Under **Stores**, new orders can come in like on a real day: one, five, a rush of 20, or one every so often until you press **Stop**. Now and then one has a problem, such as a part that is out, a missing address, no weight, or a buyer who cancels.
 
 ## Reports
 
@@ -151,15 +155,21 @@ They stop coming when you press Stop, take the samples out or close the app, and
 - **Packing speed** runs from one **Next** to the following one. Breaks of more than 20 minutes don't count.
 - **Shipping** knows how long parcels take only for the ones it can follow.
 
-Press a part, type, brand, store or carrier to see its orders. As soon as you have a real order, sample orders are left out of all numbers.
+Press a part, type, brand, store or carrier to see its orders.
 
 ## Second screen and phone
 
 **Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
-**Open big screen** puts the current group on your other monitor. **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
+**Two monitors** puts the current group on your other monitor. **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
 
-The code opens a simple packing page. From there, **Open the whole app** shows all of OpenShip in the phone's browser. The address under the code does the same on a tablet or on another computer. To keep it on a phone's home screen, use **Add to Home screen** in the browser's menu. On Android you can also use the OpenShip app: scan the code and press **Open in the OpenShip app**. It remembers your PC.
+The code opens all of OpenShip in the phone's browser, on an iPhone, an Android phone or a tablet. To keep it on the home screen, use **Add to Home Screen** in the browser's menu. The address under the code does the same on another computer.
+
+If the phone can't open it, press **My phone can't open it** in the same window on the PC. That lets devices on your own network through the Windows firewall. Windows asks you first.
+
+**Talk through the phone.** In the OpenShip app for Android, press **Scan the code**, and then **Talk through this phone** on the Pack page. The phone is then the PC's microphone and speaker. The PC does the listening, so it needs its voice files, and nothing leaves your own Wi-Fi. It stops when you leave the app. Browsers don't allow the microphone over a link like this, so on an iPhone you press the buttons, and the phone can read out what to pack.
+
+What you say into the phone can do everything except pay. **Settings, Phone, Pay by voice through the phone** changes that.
 
 The real work stays on the PC, so OpenShip has to be open there. From another device you can look at everything, pack, print a label again, change products, counts and places, put orders on hold and write notes. Buying labels, connecting stores, importing, updates and most settings are only on the PC. Colors and sorting are kept on each device.
 
@@ -167,7 +177,7 @@ The link inside your network isn't encrypted. That is why buyers' streets, ZIP c
 
 The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, scan the code once more.
 
-The browser preview and the Android app's first page show a made-up shop. Nothing there is saved.
+The browser preview and the made-up shop in the Android app save nothing.
 
 ## The helper
 

@@ -26,7 +26,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
     "remote.js" "text/javascript; charset=utf-8", "colors.js" "text/javascript; charset=utf-8", "logo.js" "text/javascript; charset=utf-8",
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
     "orders.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "board.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
-    "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8",
+    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8",
     "sound.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
     "icons/180.png" "image/png", "icons/192.png" "image/png", "icons/512.png" "image/png", "icons/mask.png" "image/png",
@@ -38,6 +38,8 @@ const APP_RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self'
 
 /// A command with everything it needs, such as an item with a few thousand model numbers.
 const MOST: usize = 512 * 1024;
+/// About eight seconds of sound, from a phone that couldn't send for a while.
+const SOUND: usize = 256 * 1024;
 /// How many answers are worked on side by side. Each open screen waits for news in one of them.
 const CROWD: usize = 48;
 
@@ -49,6 +51,10 @@ pub trait Desk: Send + Sync + 'static {
     fn act(&self, what: &str);
     /// A command from the full app. The answer, or the reason why not.
     fn call(&self, name: &str, args: Value) -> std::result::Result<Value, String>;
+    /// Sound from the phone's microphone. The answer is sound for the phone, or None when it has to stop.
+    fn voice(&self, who: &str, heard: &[u8]) -> Option<Vec<u8>>;
+    /// Another device has found its way here for the first time.
+    fn met(&self) {}
     /// A number that is different after every change to the list.
     fn mark(&self) -> u64;
 }
@@ -159,6 +165,7 @@ struct Place {
     news: Arc<News>,
     off: Arc<AtomicBool>,
     busy: AtomicUsize,
+    met: AtomicBool,
 }
 
 pub fn start(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
@@ -169,7 +176,7 @@ pub fn start(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
     let host = format!("{ip}:{}", web.server_addr().to_ip().context("no address")?.port());
     let (off, news) = (Arc::new(AtomicBool::new(false)), Arc::new(News::new(desk.mark())));
     let link = Link { url: format!("http://{host}/{key}/"), ip, news: news.clone(), off: off.clone() };
-    let place = Arc::new(Place { key: key.into(), host, desk, news, off, busy: AtomicUsize::new(0) });
+    let place = Arc::new(Place { key: key.into(), host, desk, news, off, busy: AtomicUsize::new(0), met: AtomicBool::new(false) });
     std::thread::spawn(move || {
         while !place.off.load(SeqCst) {
             let Ok(Some(r)) = web.recv_timeout(Duration::from_millis(400)) else { continue };
@@ -224,6 +231,9 @@ impl Place {
     fn answer(&self, mut r: Request) {
         let url = r.url().to_string();
         let Some(way) = self.way(&r, &url) else { return give(r, 404, vec![], "text/plain", APP_RULES) };
+        if !self.met.load(SeqCst) && !self.met.swap(true, SeqCst) {
+            self.desk.met();
+        }
         let (way, asked) = way.split_once('?').unwrap_or((way, ""));
         match (r.method().clone(), way) {
             (Method::Get, "") => give(r, 200, PAGE.into(), HTML, PAGE_RULES),
@@ -248,6 +258,14 @@ impl Place {
                 Some((_, kind, b)) => give(r, 200, b.to_vec(), kind, APP_RULES),
                 None => give(r, 404, vec![], "text/plain", APP_RULES),
             },
+            (Method::Post, "app/voice") => {
+                let who = head(&r, "X-Phone").unwrap_or_default();
+                let Some(b) = body(&mut r, SOUND) else { return give(r, 413, vec![], "text/plain", APP_RULES) };
+                match self.desk.voice(&who, &b) {
+                    Some(s) => give(r, 200, s, "application/octet-stream", APP_RULES),
+                    None => give(r, 410, vec![], "text/plain", APP_RULES),
+                }
+            }
             (Method::Post, w) => {
                 let Some(name) = w.strip_prefix("app/call/").map(String::from) else { return give(r, 404, vec![], "text/plain", APP_RULES) };
                 // A form on another site can't send this kind.
@@ -274,6 +292,35 @@ fn body(r: &mut Request, most: usize) -> Option<Vec<u8>> {
     let mut b = vec![];
     std::io::Read::read_to_end(&mut std::io::Read::take(r.as_reader(), most as u64 + 1), &mut b).ok()?;
     (b.len() <= most).then_some(b)
+}
+
+/// Opens the Windows firewall for this program, and only for devices on the same network. An older rule that shuts it
+/// out goes, because Windows makes one when somebody presses Cancel in its own question.
+#[cfg(windows)]
+pub fn allow() -> Result<()> {
+    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let me = std::env::current_exe()?.to_string_lossy().into_owned();
+    anyhow::ensure!(!me.contains(['"', '%']), "The folder of this program has a name that the firewall can't take.");
+    let words = HSTRING::from(format!("/d /c \"netsh advfirewall firewall delete rule name=all program=\"{me}\" >nul & netsh advfirewall firewall add rule name=\"OpenShip\" dir=in action=allow protocol=TCP program=\"{me}\" remoteip=localsubnet profile=any\""));
+    let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"), lpFile: w!("cmd.exe"), lpParameters: PCWSTR(words.as_ptr()), nShow: 0, ..Default::default() };
+    // SAFETY: the words live until the call is over, and the handle that comes back is closed once.
+    unsafe {
+        ShellExecuteExW(&mut i).ok().context("Windows needs your yes for this. Try again, and press Yes.")?;
+        let mut code = 1;
+        WaitForSingleObject(i.hProcess, 20000);
+        let r = GetExitCodeProcess(i.hProcess, &mut code);
+        let _ = CloseHandle(i.hProcess);
+        r?;
+        anyhow::ensure!(code == 0, "Windows didn't change its firewall.");
+    }
+    Ok(())
+}
+#[cfg(not(windows))]
+pub fn allow() -> Result<()> {
+    anyhow::bail!("This is only needed on Windows.")
 }
 
 /// The address as a code to point a phone's camera at.
@@ -304,6 +351,9 @@ mod tests {
         }
         fn call(&self, name: &str, args: Value) -> std::result::Result<Value, String> {
             if name == "buy" { Err(crate::remote::NO.into()) } else { Ok(json!([name, args])) }
+        }
+        fn voice(&self, who: &str, heard: &[u8]) -> Option<Vec<u8>> {
+            (who == "me").then(|| heard.iter().rev().copied().collect())
         }
         fn mark(&self) -> u64 {
             self.mark.load(SeqCst)

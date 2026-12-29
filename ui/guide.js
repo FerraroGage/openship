@@ -4,7 +4,7 @@
 // A line: what to say, what it does, other ways to say it, and what words.rs makes of it.
 const GUIDE = [
   ["While packing", [
-    ["Print labels", "Prints the labels for the whole group.", ["Print label", "Print the labels", "Print the label", "Print these labels", "Print this label", "Print my labels", "Print all labels"], "Do(Print)"],
+    ["Print labels", "Prints the labels for the whole group.", ["Print label", "Print the labels", "Print the label", "Print these labels", "Print this label", "Print my labels", "Print all labels", "Print it", "Print them", "Print that", "Print this", "Print this one"], "Do(Print)"],
     ["Next", "Marks this one as packed and goes to the next.", ["Next one", "Next order", "Next group", "Next box", "Packed", "All packed", "It's packed", "Done", "All done", "That's done", "Ready for the next one"], "Do(Next)"],
     ["Skip this one", "Leaves it for the end of the list.", ["Skip", "Skip it", "Skip this", "Skip that", "Skip that one", "Skip this order", "Skip this group"], "Do(Skip)"],
     ["Go back", "Goes to the one before.", ["Back", "Back up", "Go back one", "Previous", "Previous one", "Last one again"], "Do(Back)"],

@@ -51,6 +51,9 @@ pub struct Item {
 /// The columns that version 3 and later added. Older lists get them when they are opened.
 const NEWER: [&str; 11] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier"];
 
+/// For everything that would mix real things into the made-up shop.
+pub const MOCKUP: &str = "Mockup mode is on. Turn it off under Settings first.";
+
 pub fn number(id: i64) -> String {
     format!("WH-{}", 1000 + id)
 }
@@ -205,6 +208,17 @@ impl Db {
         self.settings().ok().and_then(|s| s.get(k)?.trim().parse().ok()).unwrap_or(or)
     }
 
+    /// Only made-up things are shown while this is on, and only real ones while it is off.
+    pub fn mockup(&self) -> bool {
+        self.number("mockup", 0) == 1
+    }
+
+    /// The items that the screens show.
+    pub fn items_shown(&self) -> Result<Vec<Item>> {
+        let made_up = self.mockup();
+        Ok(self.items()?.into_iter().filter(|i| i.sample == made_up).collect())
+    }
+
     pub fn items(&self) -> Result<Vec<Item>> {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM items ORDER BY id DESC"))?;
         let v = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
@@ -295,7 +309,7 @@ impl Db {
 
     pub fn add(&mut self, i: Item, from: &str) -> Result<Item> {
         let mut i = Self::clean(i)?;
-        (i.id, i.deleted, i.photo, i.sample) = (0, None, String::new(), false);
+        (i.id, i.deleted, i.photo, i.sample) = (0, None, String::new(), self.mockup());
         let id = self.put(&i)?;
         self.log(id, "new", "", from)?;
         self.undo = vec![(id, None)];
@@ -482,6 +496,9 @@ impl Db {
     /// Rows from a spreadsheet. A row is the same item when its part number and place match,
     /// or its name and place when it has no part number.
     pub fn import(&mut self, rows: Vec<Item>, repeat: Repeat) -> Result<Imported> {
+        if self.mockup() {
+            bail!("{MOCKUP}");
+        }
         let key = |i: &Item| {
             let what = if i.part_no.is_empty() { format!("n{}", i.name.to_lowercase()) } else { format!("p{}", squash(&i.part_no)) };
             (what, i.place.to_lowercase())

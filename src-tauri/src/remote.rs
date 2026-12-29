@@ -29,6 +29,8 @@ pub const OPEN: &[&str] = &[
     "hold", "order_note", "order_why", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
+    // Its microphone and speaker instead of the ones here
+    "phone_voice",
 ];
 
 /// What only the app's own window may do.
@@ -49,12 +51,12 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "samples", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "monitors", "phone_on", "phone_off",
+    "set", "mockup", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "monitors", "phone_on", "phone_off", "phone_allow",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
 ];
@@ -173,6 +175,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
             station::far(app, |r| r.jump(to));
             done
         }
+        "phone_voice" => station::phone_voice(app, want(a, "who")?, want(a, "name")?, want(a, "on")?).and(done),
         "pack_scan" => {
             station::scanned(app, want(a, "what")?, want(a, "item")?);
             done
@@ -203,6 +206,13 @@ impl Desk for Here {
     }
     fn call(&self, name: &str, args: Value) -> Result<Value, String> {
         answer(&self.0, name, &args)
+    }
+    fn voice(&self, who: &str, heard: &[u8]) -> Option<Vec<u8>> {
+        // Once the voice is turned off here, the phone has to stop listening as well.
+        station::voice_here(&self.0).then(|| crate::afar::swap(who, heard)).flatten()
+    }
+    fn met(&self) {
+        let _ = self.0.emit("phone-met", ());
     }
     fn mark(&self) -> u64 {
         self.0.state::<App>().with(|d| Ok(d.conn.total_changes())).unwrap_or(0)
@@ -260,11 +270,11 @@ static NEWS: Mutex<Option<Arc<phone::News>>> = Mutex::new(None);
 fn hear(app: &AppHandle) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        for name in ["pack", "orders", "items", "photo", "saved"] {
+        for name in ["pack", "orders", "items", "photo", "saved", "mockup", "pretend-print"] {
             app.listen_any(name, move |e| {
                 let what: Value = match name {
                     "pack" => bare_view(serde_json::from_str(e.payload()).unwrap_or_default()),
-                    "photo" => serde_json::from_str(e.payload()).unwrap_or_default(),
+                    "photo" | "mockup" | "pretend-print" => serde_json::from_str(e.payload()).unwrap_or_default(),
                     // Where on this computer it was saved is nobody's business.
                     "saved" => json!("in Downloads on the PC"),
                     _ => Value::Null,
@@ -311,7 +321,7 @@ mod tests {
 
     #[test]
     fn what_must_stay_here_stays_here() {
-        for c in ["buy", "price", "postage_link", "store_link", "store_unlink", "helper_link", "export", "import", "backups", "restore", "install_update", "print", "open_page", "samples", "phone_on", "phone_off", "set", "nonsense", "", "Buy", "buy "] {
+        for c in ["buy", "price", "postage_link", "store_link", "store_unlink", "helper_link", "export", "import", "backups", "restore", "install_update", "print", "open_page", "mockup", "phone_on", "phone_off", "set", "nonsense", "", "Buy", "buy "] {
             assert!(!OPEN.contains(&c), "{c}");
         }
     }

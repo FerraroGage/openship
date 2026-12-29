@@ -59,3 +59,12 @@
 @media(max-width:900px){.views button{min-height:44px}}
 @media(max-width:600px){.ohold .head:first-child{gap:8px;flex-wrap:nowrap}.ohold .views{margin-left:auto}.ohold .views button{padding:0 8px;font-size:15px}.ohold .views .i{display:none}.most .mlines .pic{width:84px;height:84px}.most .ords .pn2.pn2{display:block}.most.most .mlines small.by2{display:none}.head .views.wide button{padding:0 16px}}
 @media(max-width:380px){.ohold h1{font-size:22px}.ohold .head:first-child{gap:6px}.ohold .views{gap:0}.ohold .views button{padding:0 6px;font-size:14px}.sync.sync{width:44px}}
+
+/* The pretend printer of Mockup mode. */
+#paper{position:fixed;z-index:30;top:84px;right:28px;width:226px;cursor:pointer}#paper p{background:var(--ink);color:var(--bg);border-radius:10px 10px 0 0;padding:9px 12px;font-size:14px;font-weight:600;text-align:center}
+#paper .slot{height:9px;background:var(--ink);border-radius:0 0 10px 10px;position:relative;z-index:1}#paper .out{overflow:hidden;margin:-4px 12px 0;padding:0 6px 10px 0}
+.lab{background:#fff;color:#161616;border:1px solid #bdbdbd;border-top:0;padding:10px 10px 14px;display:grid;gap:8px;font-size:13px;line-height:1.25;animation:feed 1.5s steps(26) both}.lab.more{box-shadow:3px 3px 0 #fff,4px 4px 0 #bdbdbd,6px 6px 0 #fff,7px 7px 0 #bdbdbd}
+.lab header{display:flex;gap:9px;align-items:center;border-bottom:2px solid #161616;padding-bottom:7px;font-weight:700}.lab header b{font-size:30px;line-height:1;border:2px solid #161616;padding:2px 8px}.lab small{display:block;font-size:11.5px;font-weight:400;overflow-wrap:anywhere}
+.lab .to{display:flex;flex-direction:column}.lab strong{font-size:15px}.lab svg{width:100%;height:40px}.lab footer{font-size:11.5px;border-top:1px solid #161616;padding-top:5px;max-height:36px;overflow:hidden}
+@keyframes feed{from{transform:translateY(-100%)}}@media(prefers-reduced-motion:reduce){.lab{animation:none}}
+@media(max-width:600px){#paper{top:calc(58px + env(safe-area-inset-top));right:12px;width:190px}}

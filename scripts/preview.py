@@ -16,7 +16,7 @@ def style(m):
     return "<style>%s</style>" % re.sub(r"url\((fonts/[^)]+)\)", lambda f: "url(%s)" % data(f[1], "font/woff2"), read(ui / m[1]))
 
 
-strip = '<span>A made-up shop. Nothing is saved.</span> <a class="go" href="connect.html">Connect to my PC</a>' if phone else \
+strip = '<span>A made-up shop. Nothing is saved.</span> <a class="go" href="connect.html">Link my PC</a>' if phone else \
     f'<span><span class="long">Preview of OpenShip {version}. </span>Made-up orders. Nothing is saved.<span class="long"> The voice is only in the real app.</span></span> <a href="{get}">Get the app</a>'
 # The same sample parts and orders that the real app has. SAMPLE can name another file to try things with.
 sample = json.dumps(json.loads(read(pathlib.Path(os.environ.get("SAMPLE", "src-tauri/src/sample.json")))), ensure_ascii=False).replace("</", "<\\/")

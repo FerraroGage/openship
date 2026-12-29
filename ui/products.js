@@ -101,9 +101,7 @@ const soldOf = id => {
   if (soldCount.from !== S.orders || soldCount.today !== today) {
     soldCount = { from: S.orders, today, n: new Map() };
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 29);
-    // Practice orders for real products don't count.
-    const counts = (o, l) => l.item && (o.store !== 'sample' || find(l.item)?.sample);
-    for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded && new Date(o.placed) >= since) for (const l of o.lines) if (counts(o, l)) soldCount.n.set(l.item, (soldCount.n.get(l.item) || 0) + l.count);
+    for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded && new Date(o.placed) >= since) for (const l of o.lines) if (l.item) soldCount.n.set(l.item, (soldCount.n.get(l.item) || 0) + l.count);
   }
   return soldCount.n.get(id) || 0;
 };

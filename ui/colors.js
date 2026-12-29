@@ -2,17 +2,18 @@
 // Color schemes. Someone picks five colors, and the shades between them are worked out here, so that
 // words stay readable whatever they pick.
 const PARTS = [['ground', 'Background'], ['bg', 'Panels'], ['ink', 'Text'], ['mark', 'Highlight'], ['btn', 'Buttons']];
+// Backgrounds and panels are always gray, in different strengths. Only the highlight and the buttons bring a color.
 const SCHEMES = [
-  ['paper', 'Paper', '#efefed', '#ffffff', '#161616', '#ffd84d', '#161616'],
-  ['harbor', 'Harbor', '#e3ebf1', '#fbfdff', '#10263a', '#8fd0f7', '#0f4c81'],
-  ['moss', 'Moss', '#e7ede3', '#fcfdfa', '#1b2a1e', '#b9e07a', '#2f5d3a'],
-  ['clay', 'Clay', '#f3e8e0', '#fffcf9', '#33201a', '#ff9f6b', '#8f3d1f'],
-  ['berry', 'Berry', '#f4e7ed', '#fffbfd', '#331a29', '#ffb3d1', '#9c2459'],
-  ['night', 'Night', '#111110', '#1c1c1b', '#f3f2ee', '#ffd84d', '#f3f2ee'],
-  ['sea', 'Deep sea', '#0b1620', '#14232f', '#e8f2f8', '#4fc3f7', '#4fc3f7'],
-  ['pine', 'Pine', '#0d1710', '#17241b', '#ebf5ec', '#9be58a', '#9be58a'],
-  ['ember', 'Ember', '#180f0c', '#271a15', '#f9ece5', '#ff8a50', '#ff8a50'],
-  ['plum', 'Plum', '#160f1c', '#231a2b', '#f5ecfa', '#d7a1ff', '#d7a1ff'],
+  ['paper', 'Yellow', '#eeeeee', '#ffffff', '#161616', '#ffd84d', '#161616'],
+  ['harbor', 'Blue', '#ebebeb', '#ffffff', '#171717', '#a6d1ff', '#1d5fb0'],
+  ['moss', 'Green', '#ebebeb', '#ffffff', '#171717', '#b4e29a', '#24703f'],
+  ['clay', 'Orange', '#ebebeb', '#ffffff', '#171717', '#ffb98a', '#b34a12'],
+  ['berry', 'Graphite', '#dcdcdc', '#f6f6f6', '#141414', '#c9c9c9', '#2e2e2e'],
+  ['night', 'Night', '#111111', '#1c1c1c', '#f2f2f2', '#ffd84d', '#f2f2f2'],
+  ['sea', 'Night blue', '#141414', '#202020', '#f2f2f2', '#6fb8ff', '#6fb8ff'],
+  ['pine', 'Night green', '#141414', '#202020', '#f2f2f2', '#86d690', '#86d690'],
+  ['ember', 'Night orange', '#141414', '#202020', '#f2f2f2', '#ff9c5c', '#ff9c5c'],
+  ['plum', 'Charcoal', '#262626', '#333333', '#f5f5f5', '#d0d0d0', '#f5f5f5'],
 ].map(([id, name, ground, bg, ink, mark, btn]) => ({ id, name, ground, bg, ink, mark, btn }));
 
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

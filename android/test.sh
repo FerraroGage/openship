@@ -40,22 +40,22 @@ python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null ||
 adb install -r "$1"
 adb shell am start -W -n $app/.Main
 
-# The made-up shop
-sees 'A made-up shop'; sees 'Start packing'; shot 1-home
+# It starts with the way to the PC, and the made-up shop is one press away
+sees 'Scan the code'; shot 1-start
+tap 'Scan the code'; sees 'Point the camera\|take pictures'; shot 1-camera
+adb shell pm grant $app android.permission.CAMERA; adb shell input keyevent BACK; sleep 1
+adb shell am start -W -n $app/.Main; look; adb shell cat /sdcard/ui.xml | grep -q 'Point the camera' && adb shell input keyevent BACK
+tap 'Scan the code'; sees 'Point the camera'; sleep 4; shot 1-scan; tap Cancel; sees 'Just looking'
+down; tap 'Open the made-up shop'; sees 'Start packing'; shot 2-home
 tap Orders; sees 'Get new orders'; shot 2-orders
 tap Products; sees 'Washer lid switch'; shot 3-products
 tap 'Washer lid switch'; sees 'Bigger view'; shot 4-product
 adb shell input keyevent BACK; sleep 1; sees 'Add item'
-tap Pack; tap 'Start packing'; sees 'Group 1 of 6'; tap 'Print labels'; sees 'Practice labels printed'; shot 5-pack
+tap Pack; tap 'Start packing'; sees 'Group 1 of 6'; tap 'Print labels'; sees 'pretend label'; shot 5-pack
 
-# Updates
-tap 'Connect to my PC'; sees 'Link a phone'; shot 6-connect
-down; sees 'Add a GitHub key'; shot 7-updates
-tap 'Make a key'; sleep 3; adb shell dumpsys activity activities | grep -m1 ResumedActivity | tee /dev/stderr | grep -vq $app || { echo 'GitHub did not open'; exit 1; }
-adb shell am start -W -n $app/.Main; down
-# Android doesn't tell what a box for a secret is called.
-tap secret-box; adb shell input text test-key; adb shell input keyevent 66; sleep 1; adb shell input keyevent 111
-sees 'A new version is ready'; shot 8-news; tap Later
+# Updates, without any key
+tap 'Link my PC'; sees 'Scan the code'
+sees 'A new version is ready'; shot 8-news; tap Later; down
 sees 'is ready. It goes in when you leave'; shot 8-ready
 [ "$(number)" = versionCode=1 ] || { echo "It is $(number)"; exit 1; }
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
@@ -71,6 +71,14 @@ adb shell am start -W -a android.intent.action.VIEW -d openship://8.8.8.8:8717/0
 sees "isn't an address from OpenShip"; tap OK
 adb shell am start -W -a android.intent.action.VIEW -d openship://10.0.2.2:8123/0123456789abcdef0123456789abcdef/app/ -p $app
 sees 'Connect to 10.0.2.2'; shot 9-ask; tap Connect; sees 'Orders from the PC'; shot 9-linked
+# The microphone, only after a yes, and only while the app is on the screen
+tap Talk; sees 'record audio'; shot 9-mic; tap 'While using the app'; sees 'Levels keep coming'; shot 9-talk
+heard() { curl -s http://127.0.0.1:8123/heard; }
+a=$(heard); sleep 5; b=$(heard); echo "     sound: $a then $b"
+python3 -c 'import sys; a, b = map(eval, sys.argv[1:]); r = (b[1] - a[1]) / 5; print("     bytes a second:", r); sys.exit(not 24000 < r < 40000)' "$a" "$b" || exit 1
+echo 'ok   sends what the microphone hears'
+adb shell input keyevent HOME; sleep 2; a=$(heard); sleep 3; [ "$a" = "$(heard)" ] || { echo 'It still listens.'; exit 1; }
+echo 'ok   stops when the app is left'
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Orders from the PC'
 adb shell am force-stop $app; kill $pretend; sleep 1; adb shell am start -W -n $app/.Main; sees 'be found'; shot 9-lost
 adb shell cmd uimode night yes; sleep 3; adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'be found'; shot 9-night

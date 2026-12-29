@@ -5,6 +5,7 @@ Inside this project:
 | What | From | License |
 |---|---|---|
 | Schibsted Grotesk, the typeface | [schibsted/schibsted-grotesk](https://github.com/schibsted/schibsted-grotesk) | [SIL Open Font License 1.1](ui/fonts/OFL.txt) |
+| [ZXing core](https://github.com/zxing/zxing), reads the PC's code in the Android app | the ZXing authors | Apache 2.0 |
 | `src-tauri/src/sounds.bz2`, how words sound | made from the word lists of [Misaki](https://github.com/hexgrad/misaki) | Apache 2.0 |
 
 Downloaded by the app when you ask for the voices:

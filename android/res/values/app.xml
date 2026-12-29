@@ -9,7 +9,7 @@
         <item name="android:windowLightStatusBar">@bool/day</item>
     </style>
     <bool name="day">true</bool>
-    <color name="ground">#efefed</color>
+    <color name="ground">#eeeeee</color>
     <color name="bar">#161616</color>
     <color name="tabs">#ffffff</color>
     <color name="yellow">#ffd84d</color>

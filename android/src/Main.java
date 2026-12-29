@@ -1,10 +1,12 @@
 package io.github.ferrarogage.openship;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -20,7 +22,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-/** Shows OpenShip from the PC. Until one is linked it shows the made-up shop that is packed into the app. */
+/** Shows OpenShip from the PC, and lends it the microphone and the speaker. Without a PC there is a made-up shop to look around in. */
 public class Main extends Activity {
     private static final String OWN = "file:///android_asset/";
     /** The stores' own icons, for the made-up shop. */
@@ -32,6 +34,8 @@ public class Main extends Activity {
     /** How it stands with the PC: "", trying, lost or off. */
     private volatile String link = "";
     private volatile boolean asking;
+    private Talk talk;
+    private static final int MIC = 1, CODE = 2;
     /** The new version that was already told about, so that it is said once. */
     private String told = "";
     private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -52,7 +56,7 @@ public class Main extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " OpenShipApp/" + Updates.version(this));
+        s.setUserAgentString(s.getUserAgentString() + " OpenShipApp/" + Updates.name(this));
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -66,6 +70,12 @@ public class Main extends Activity {
                     }
                 }
                 return true;
+            }
+
+            /** Another page, or the same one again, knows nothing of the microphone. */
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                Main.this.hush();
             }
 
             /** Nothing but the linked PC is ever asked for anything, whatever a page says. Only the made-up shop may get the stores' icons. */
@@ -95,7 +105,7 @@ public class Main extends Activity {
                 news();
             }
         };
-        if (saved() == null) web.loadUrl(OWN + "index.html");
+        if (saved() == null) web.loadUrl(OWN + "connect.html");
         else look(true);
         if (b == null) from(getIntent());
     }
@@ -200,7 +210,7 @@ public class Main extends Activity {
                 if (f == null || !open || isFinishing() || told.equals(Updates.number)) return;
                 told = Updates.number;
                 new AlertDialog.Builder(Main.this).setTitle("A new version is ready")
-                        .setMessage("Finish what you're doing first. " + (android.os.Build.VERSION.SDK_INT >= 31 ? "It goes in when you leave the app." : "Then press Update now on the page Connect to my PC."))
+                        .setMessage("Finish what you're doing first. " + (android.os.Build.VERSION.SDK_INT >= 31 ? "It goes in when you leave the app." : "Then press Update now on the page Link my PC."))
                         .setNegativeButton("Later", null).setPositiveButton("Update now", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
@@ -213,6 +223,7 @@ public class Main extends Activity {
 
     /** One of the app's own pages. */
     private void own(String page) {
+        hush();
         root = null;
         web.loadUrl(OWN + page);
     }
@@ -242,6 +253,8 @@ public class Main extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        // Nobody is listened to behind their back.
+        if (talk != null) ended_("");
         open = false;
         clock.removeCallbacks(hourly);
         if (!isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
@@ -269,16 +282,93 @@ public class Main extends Activity {
         });
     }
 
+    // Talking through the phone
+
+    @Override
+    public void onRequestPermissionsResult(int n, String[] what, int[] how) {
+        if (n != MIC) return;
+        if (how.length > 0 && how[0] == PackageManager.PERMISSION_GRANTED) mic(true, "");
+        else mic(false, shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ? "Without the microphone the phone can't hear you. Press the button again to allow it." : "Allow the microphone for OpenShip in the phone's settings, under Apps.");
+    }
+
+    private void mic(boolean may, String why) {
+        try {
+            page(new JSONObject().put("mic", may).put("why", why).put("name", android.os.Build.MODEL));
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Tells the PC's page something about the microphone. */
+    private void page(final JSONObject what) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (root != null && !isDestroyed()) web.evaluateJavascript("window.phoneTalk&&phoneTalk(" + what + ")", null);
+            }
+        });
+    }
+
+    private void hush() {
+        if (talk != null) talk.end();
+        talk = null;
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void talk(String who) {
+        hush();
+        if (root == null || !open || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        talk = new Talk(this, root, who, new Talk.Told() {
+            @Override
+            public void level(float loud) {
+                try {
+                    page(new JSONObject().put("level", loud));
+                } catch (org.json.JSONException e) {
+                    // The bar stays where it is.
+                }
+            }
+
+            @Override
+            public void ended(final String why) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        ended_(why);
+                    }
+                });
+            }
+        });
+        talk.start();
+    }
+
+    private void ended_(String why) {
+        hush();
+        try {
+            page(new JSONObject().put("off", true).put("why", why));
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The code was read. The camera was pointed at it on purpose, but it could still be somebody else's. */
+    @Override
+    protected void onActivityResult(int n, int how, Intent i) {
+        super.onActivityResult(n, how, i);
+        if (n == CODE && how == RESULT_OK) from(i);
+    }
+
     private String state() {
         String pc = saved();
         try {
-            return new JSONObject().put("version", Updates.version(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("key", Updates.key(this) != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).toString();
+            return new JSONObject().put("version", Updates.name(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).toString();
         } catch (Exception e) {
             return "{}";
         }
     }
 
-    /** What the pages may ask of the phone. The PC's pages may only leave; the rest is for the app's own. */
+    /** What the pages may ask of the phone. The PC's pages may only leave, and use the microphone for that PC. The rest is for the app's own. */
     final class Phone {
         @JavascriptInterface
         public String state() {
@@ -332,11 +422,47 @@ public class Main extends Activity {
             else Updates.look(getApplicationContext());
         }
 
+        /** Opens the camera to read the PC's code. */
         @JavascriptInterface
-        public void key(String k) {
-            if (root != null) return;
-            Updates.keep(getApplicationContext(), k);
-            Updates.look(getApplicationContext());
+        public void scan() {
+            if (root == null) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    startActivityForResult(new Intent(Main.this, Scan.class), CODE);
+                }
+            });
+        }
+
+        /** Asks for the microphone, if that wasn't done yet. The answer goes to phoneTalk. */
+        @JavascriptInterface
+        public void mic() {
+            if (root != null) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Main.this.mic(true, "");
+                    else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void talk(final String who) {
+            if (root != null && who.matches("[0-9a-f]{16}")) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Main.this.talk(who);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hush() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Main.this.hush();
+                }
+            });
         }
     }
 }

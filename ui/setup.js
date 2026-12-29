@@ -17,8 +17,8 @@ const STEPS = [
   { name: 'Label printer', title: 'Pick your label printer', html: () => `<p class="dim">For shipping labels, 4 × 6 in. Put a label in, and print a test page.</p>${S.printers ? `<div class="setrows in">${settingRow(setBy.get('shipPrinter'))}</div><div class="acts"><button class="btn go" data-testpage${S.setup.printing ? ' disabled' : ''}>${S.setup.printing ? 'Printing…' : pref('shipPrinter') === 'pdf' || !S.printers.length ? 'Save a test page' : 'Print a test page'}</button></div>${S.setup.printed ? `<p class="good">${icon('check')}${S.printers.length && pref('shipPrinter') !== 'pdf' ? 'Sent. If it came out too small or crooked, check that the printer is set to 4 × 6 in.' : 'It is in your Downloads folder.'}</p>` : ''}` : '<p class="dim">Looking for printers…</p>'}` },
   { name: 'Start', title: 'Ready to pack', html: () => {
     const left = [!voiceReady() && !S.got && 'the voice files', !from().street1 && 'your address'].filter(Boolean), shop = S.orders.length > 0;
-    return `<p>${shop ? 'Everything you picked counts right away.' : 'Try it with made-up orders first, or connect a store and pack your own.'}</p>${S.got ? `<p class="dim" style="margin-top:6px">The voice files go on downloading: <span class="setgot">${filesLine()}</span>.</p>` : ''}${left.length ? `<p class="dim" style="margin-top:6px">Left for later: ${left.join(' and ')}. Home reminds you.</p>` : ''}
-      <div class="acts last">${shop ? '<button class="btn go" data-allset="">Open OpenShip</button>' : '<button class="btn go" data-allset="samples">Start with sample orders</button><button class="btn" data-allset="stores">Connect a store</button><button class="link" data-allset="">Just open OpenShip</button>'}</div>`;
+    return `<p>${shop ? 'Everything you picked counts right away.' : 'Connect your store, and its orders come in by themselves. Or look around first: nothing in the made-up shop is real, and you turn it off under Settings, Advanced.'}</p>${S.got ? `<p class="dim" style="margin-top:6px">The voice files go on downloading: <span class="setgot">${filesLine()}</span>.</p>` : ''}${left.length ? `<p class="dim" style="margin-top:6px">Left for later: ${left.join(' and ')}. Home reminds you.</p>` : ''}
+      <div class="acts last">${shop ? '<button class="btn go" data-allset="">Open OpenShip</button>' : '<button class="btn go" data-allset="stores">Connect a store</button><button class="btn" data-allset="mockup">Look around in a made-up shop</button><button class="link" data-allset="">Just open OpenShip</button>'}</div>`;
   } },
 ];
 // Trying it: big and simple, since only one thing has to be said.
@@ -106,7 +106,7 @@ Object.assign(A, {
   latersetup: () => endSetup(`later:${S.setup.at}`),
   async allset(what) {
     await endSetup('done');
-    if (what === 'samples') await A.samples('1');
+    if (what === 'mockup') return A.mockup('1');
     await A.view(what === 'stores' ? 'stores' : 'home');
   },
   setupagain: () => beginSetup(0),

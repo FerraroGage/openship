@@ -4,6 +4,7 @@
 //! it was plugged in somewhere else. A locked microphone is the only one that is ever used. Otherwise the app moves
 //! on when the picked one is gone or gives no sound at all, says so, and goes back when it is there again.
 
+use crate::afar::{self, PHONE};
 use crate::voice::resample;
 use anyhow::{bail, Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -106,6 +107,12 @@ fn devices(input: bool) -> Vec<(Dev, cpal::Device)> {
 }
 
 fn list(input: bool) -> Vec<Dev> {
+    let mut all = plugged(input);
+    all.extend(afar::dev());
+    all
+}
+
+fn plugged(input: bool) -> Vec<Dev> {
     #[cfg(debug_assertions)]
     if let Some(all) = pretend(input) {
         return all.into_iter().map(|d| d.0).collect();
@@ -180,8 +187,11 @@ pub fn find<'a>(all: &'a [Dev], id: &str, name: &str) -> Option<&'a Dev> {
     all.iter().find(|d| d.id == id).or_else(|| all.iter().find(|d| !name.is_empty() && d.name == name)).or_else(|| all.iter().find(|d| d.name == id))
 }
 
-/// Which one to use. `deaf` are the ones that gave no sound or didn't open. None means to wait.
+/// Which one to use. A phone that is talking comes before everything, because somebody has just pressed the button on it. `deaf` are the ones that gave no sound or didn't open. None means to wait.
 pub fn choose<'a>(all: &'a [Dev], id: &str, name: &str, locked: bool, rank: &[(String, f32)], deaf: &[String]) -> Option<&'a Dev> {
+    if let Some(d) = all.iter().find(|d| d.id == PHONE && !deaf.contains(&d.id)) {
+        return Some(d);
+    }
     let picked = find(all, id, name);
     if locked && !id.is_empty() {
         return picked;
@@ -281,7 +291,8 @@ impl Tap {
     pub fn next(&mut self, wait: Duration) -> Option<Vec<f32>> {
         let s = self.sound.recv_timeout(wait).ok()?;
         self.came = Instant::now();
-        if s.iter().any(|x| x.abs() > 1e-7) {
+        // Phones take the noise out so well that a pause is complete silence.
+        if self.dev.id == PHONE || s.iter().any(|x| x.abs() > 1e-7) {
             self.live = self.came;
         }
         Some(s)
@@ -303,6 +314,12 @@ impl Tap {
 }
 
 fn record(dev: &Dev, to: std::sync::mpsc::Sender<Vec<f32>>, line: Arc<Line>, off: Arc<AtomicBool>) -> Result<(i32, Keep)> {
+    if dev.id == PHONE {
+        if !afar::hear(to) {
+            bail!("It isn't linked any more.");
+        }
+        return Ok((16000, Box::new(())));
+    }
     #[cfg(debug_assertions)]
     if let Some(all) = pretend(true) {
         let dir = all.into_iter().find(|d| d.0.id == dev.id).context("It isn't plugged in any more.")?.1;
@@ -560,7 +577,7 @@ impl Listener {
         let there = seen().is_some_and(|a| find(&a.0, &w.mic, &w.mic_name).is_some());
         if let Some(t) = &self.tap {
             (out.id, out.name) = (t.dev.id.clone(), t.dev.name.clone());
-            let moved = !w.mic.is_empty() && t.dev.id != w.mic && t.dev.name != w.mic_name && t.dev.name != w.mic;
+            let moved = !w.mic.is_empty() && t.dev.id != PHONE && t.dev.id != w.mic && t.dev.name != w.mic_name && t.dev.name != w.mic;
             out.woe = if t.dead() > SILENT {
                 format!("{} gives no sound at all. Look for a mute button on it.", t.dev.name)
             } else if !self.why.is_empty() {
@@ -601,6 +618,8 @@ pub struct Air {
     volume: AtomicU32,
     /// Nothing plays while the speakers are being changed, so that no word goes to the old ones.
     hold: AtomicBool,
+    /// How long the sound is still on its way after it has left here, in thousandths of a second.
+    pub late: AtomicU32,
     /// Counts what was played, to see that the speakers still take something.
     played: AtomicU64,
 }
@@ -653,6 +672,26 @@ impl Tail {
 }
 
 fn play(dev: &Dev, air: Arc<Air>, broke: Arc<AtomicBool>, off: Arc<AtomicBool>) -> Result<Keep> {
+    air.late.store(0, SeqCst);
+    if dev.id == PHONE {
+        air.late.store(afar::AHEAD.as_millis() as u32 + 200, SeqCst);
+        let (mut tail, mut pace, mut last) = (Tail::new(air.clone(), afar::RATE), afar::Pace::new(), Instant::now());
+        std::thread::spawn(move || while !off.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(20));
+            if !afar::here() {
+                return broke.store(true, SeqCst);
+            }
+            let any = !air.sound.lock().unwrap().is_empty() || !air.chime.lock().unwrap().is_empty();
+            let gap = last.elapsed();
+            last = Instant::now();
+            match pace.due(gap, any) {
+                Some(n) => afar::play(&tail.next(n)),
+                // Nothing to read out, and that is no sign of trouble.
+                None => _ = air.next(0),
+            }
+        });
+        return Ok(Box::new(()));
+    }
     #[cfg(debug_assertions)]
     if let Some(all) = pretend(false) {
         // Plays at the usual speed into a file.
@@ -762,7 +801,7 @@ pub fn speakers(want: &Mutex<Want>, air: &Arc<Air>, off: &AtomicBool, mut on: im
         let picked = if w.speaker_name.is_empty() { "The device you picked" } else { &w.speaker_name };
         if let Some(o) = &now {
             (s.id, s.name) = (o.dev.id.clone(), o.dev.name.clone());
-            if !w.speaker.is_empty() && o.dev.id != w.speaker && o.dev.name != w.speaker_name && o.dev.name != w.speaker {
+            if !w.speaker.is_empty() && o.dev.id != PHONE && o.dev.id != w.speaker && o.dev.name != w.speaker_name && o.dev.name != w.speaker {
                 s.woe = format!("{picked} {}. Reading out on {} until it is back.", if there { "isn't working right now" } else { "isn't plugged in" }, o.dev.name);
             }
         } else if all.is_some_and(|a| a.1.is_empty()) {

@@ -10,6 +10,7 @@ async function start() {
     if (!opened) openSetup();
     opened = true;
     draw();
+    appBar();
     news();
     await relink();
     S.pack = await invoke('pack_view');
@@ -30,7 +31,7 @@ listen('update-ready', e => { S.update = e.payload; news(); if (calm()) draw(); 
 // A phone changed something in the list.
 listen('items', async () => { await reload(); if (calm()) draw(); });
 listen('orders', async () => { await getOrders(); if (calm()) draw(); });
-listen('pack', e => { S.pack = e.payload; seeSound(); if (S.setup || S.view !== 'pack' || S.dialog) return;
+listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if (S.setup || S.view !== 'pack' || S.dialog) return;
   // What is half typed stays where it is.
   const a = document.activeElement, half = a?.id === 'typed' || a?.id === 'w' ? [a.id, a.value] : null;
   draw();

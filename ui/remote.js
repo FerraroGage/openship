@@ -7,8 +7,8 @@ window.__TAURI__ || (() => {
   const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays'];
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
   // Clicks that only the PC takes. The first group leaves a line behind, the others are just not there.
-  const TOLD = { samples: NO, ordersfile: NO, make: 'Send these to eBay on the PC.' };
-  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'practicefrom', 'flow', 'reorderfile'];
+  const TOLD = { ordersfile: NO, make: 'Send these to eBay on the PC.' };
+  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'flow', 'mockup', 'reorderfile'];
   const listeners = {}, sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function ask(name, args = {}) {
@@ -36,7 +36,7 @@ window.__TAURI__ || (() => {
     // Only what was changed goes along, so that nothing newer on the PC is undone.
     save: ({ item, only }) => ask('save', { id: item.id, change: Object.fromEntries((only || Object.keys(item)).map(k => [k, item[k]])) }),
     set({ key, value }) { if (!LOOKS.includes(key)) throw NO; localStorage.looks = JSON.stringify({ ...mine(), [key]: value }); },
-    voices: () => ({ ready: true, megabytes: 0, voices: [], mics: [], speakers: [] }), printers: () => [], helper_now: () => null, postage: () => ({ kind: 'live' }), carriers_now: () => [], practice_now: () => ({ pace: '', mine: false }),
+    voices: () => ({ ready: true, megabytes: 0, voices: [], mics: [], speakers: [] }), printers: () => [], helper_now: () => null, postage: () => ({ kind: 'live' }), carriers_now: () => [], practice_now: () => ({ pace: '' }),
   };
   window.__TAURI__ = { core: { invoke: async (name, args) => own[name] ? own[name](args) : ask(name, args) }, event: { listen: (n, f) => { listeners[n] = f; } } };
 
@@ -105,7 +105,7 @@ window.__TAURI__ || (() => {
   function trim() {
     const m = $('#main');
     // The voice and the big screen belong to the PC.
-    for (const s of m.querySelectorAll('.ready .panel:not(.hero)')) s.remove();
+    for (const s of m.querySelectorAll('.ready .panel:not(.hero,.keep)')) s.remove();
     const pay = m.querySelector('.side .sec [data-price],.side .sec [data-pay]')?.closest('.sec');
     if (pay) { pay.replaceChildren(Object.assign(document.createElement('h3'), { textContent: 'Buy a label' }), line()); if ($('#b-long')) $('#b-long').closest('.sec').insertAdjacentHTML('beforeend', '<div class="acts"><button class="btn" data-keepbox>Save the box</button></div>'); }
     m.querySelector('[data-do=buy]')?.replaceWith(Object.assign(line('Buy it on the PC.'), { className: 'pc buy' }));

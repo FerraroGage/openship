@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod afar;
 mod carriers;
 mod aloud;
 mod bench;
@@ -110,12 +111,12 @@ struct Start {
 fn start(app: AppHandle, s: St) -> Out<Start> {
     let update = s.ready.lock().unwrap().as_ref().map(|r| r.version.clone());
     let version = app.package_info().version.to_string();
-    say(s.with(|d| Ok(Start { items: d.items()?, orders: d.orders(None)?, settings: d.settings()?, version, update })))
+    say(s.with(|d| Ok(Start { items: d.items_shown()?, orders: d.orders_shown()?, settings: d.settings()?, version, update })))
 }
 
 #[tauri::command(async)]
 fn items(s: St) -> Out<Vec<Item>> {
-    say(s.with(|d| d.items()))
+    say(s.with(|d| d.items_shown()))
 }
 
 #[tauri::command(async)]
@@ -164,7 +165,7 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         "photos" => s.photos.nudge(),
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
-        "readPlaces" | "readParts" => station::tune(&s),
+        "words" => station::tune(&s),
         "secondShows" => station::show(&app),
         _ => {}
     }
@@ -226,12 +227,8 @@ fn dated(what: &str, ext: &str) -> String {
 
 #[tauri::command(async)]
 fn export(app: AppHandle, s: St) -> Out<Option<usize>> {
-    let mut list = say(s.with(|d| d.items()))?;
+    let mut list = say(s.with(|d| d.items_shown()))?;
     list.retain(|i| i.deleted.is_none());
-    // Samples stay out of a real list.
-    if list.iter().any(|i| !i.sample) {
-        list.retain(|i| !i.sample);
-    }
     list.reverse();
     let Some(p) = ask_where(&app, &dated("Inventory", "csv"), "Spreadsheet (CSV)", "csv") else { return Ok(None) };
     say(files::export(&p, &list)).map(|()| Some(list.len()))
@@ -411,7 +408,7 @@ pub fn tell_stores(app: &AppHandle) {
 
 #[tauri::command(async)]
 fn orders_now(s: St) -> Out<Vec<Order>> {
-    say(s.with(|d| d.orders(None)))
+    say(s.with(|d| d.orders_shown()))
 }
 
 #[tauri::command(async)]
@@ -450,11 +447,17 @@ fn mark_shipped(app: AppHandle, s: St, ids: Vec<i64>) -> Out<()> {
 }
 
 #[tauri::command(async)]
-fn samples(app: AppHandle, s: St, on: bool) -> Out<()> {
+fn mockup(app: AppHandle, s: St, on: bool) -> Out<()> {
     practice::stop(&app);
-    say(s.with(|d| d.samples(on)))?;
-    station::arrived(&app);
+    // The list on the table belongs to the other shop.
+    station::end(&app);
+    say(s.with(|d| {
+        d.set("mockup", if on { "1" } else { "0" })?;
+        d.samples(on)
+    }))?;
     s.photos.nudge();
+    let _ = app.emit("items", ());
+    let _ = app.emit("mockup", on);
     Ok(())
 }
 
@@ -462,6 +465,9 @@ fn samples(app: AppHandle, s: St, on: bool) -> Out<()> {
 fn import_orders(app: AppHandle, s: St) -> Out<Option<usize>> {
     let Some(f) = picker(&app).add_filter("Orders from a store", &["csv", "tsv", "txt"]).blocking_pick_file() else { return Ok(None) };
     let path = f.into_path().map_err(|e| e.to_string())?;
+    if s.with(|d| Ok(d.mockup())).unwrap_or_default() {
+        return Err(db::MOCKUP.into());
+    }
     let all = say(files::orders(&path))?;
     let new = say(s.with(|d| d.take_orders("file", &all)))?;
     station::arrived(&app);
@@ -523,6 +529,10 @@ fn reprint(app: AppHandle, ids: Vec<i64>) -> Out<()> {
 #[tauri::command(async)]
 fn slips(app: AppHandle, s: St, ids: Vec<i64>) -> Out<()> {
     let all = say(s.with(|d| d.orders(Some(&ids))))?;
+    if s.with(|d| Ok(d.mockup())).unwrap_or_default() {
+        let _ = app.emit("pretend-print", ids);
+        return Ok(());
+    }
     say(print_ship(&app, &all.iter().map(labels::slip).collect::<Vec<_>>(), "Packing slips"))
 }
 
@@ -753,7 +763,19 @@ struct Phone {
 #[tauri::command(async)]
 fn phone_on(app: AppHandle) -> Out<Phone> {
     let url = say(remote::on(&app))?;
-    Ok(Phone { code: phone::code(&url), url })
+    Ok(Phone { code: phone::code(&format!("{url}app/")), url })
+}
+
+/// A phone lends its microphone. Only the link calls this.
+#[tauri::command(async)]
+fn phone_voice(app: AppHandle, who: String, name: String, on: bool) -> Out<()> {
+    station::phone_voice(&app, who, name, on)
+}
+
+/// Lets devices on the same network through the Windows firewall. Windows asks first.
+#[tauri::command(async)]
+fn phone_allow() -> Out<()> {
+    say(phone::allow())
 }
 
 #[tauri::command(async)]
@@ -980,10 +1002,11 @@ fn main() {
                 }
             };
             let db = Db::open(&dir)
-                .and_then(|d| {
+                .and_then(|mut d| {
                     d.empty_old_trash()?;
                     d.forget_addresses()?;
                     d.daily_backup()?;
+                    d.no_leftovers()?;
                     Ok(d)
                 })
                 .map_err(|e| format!("Your list couldn't be opened. {e} It is kept in {}.", dir.display()));
@@ -1037,7 +1060,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
-            mark_shipped, samples, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
+            mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, big_screen, monitors,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,

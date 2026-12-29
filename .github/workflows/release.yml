@@ -116,6 +116,8 @@ jobs:
           cat > start.md <<'END'
           A test version.
 
+          - Android: `OpenShip.apk`. It gets here a few minutes after the others.
+          - iPhone: nothing to install. Scan the code that OpenShip shows on the PC, and it opens in the browser.
           - Windows: `OpenShip-Setup.exe`. If Windows warns about an unknown publisher, press More info, then Run anyway.
           - Just looking: `OpenShip-Preview.html` opens in any browser.
           END

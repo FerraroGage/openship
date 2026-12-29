@@ -1,6 +1,6 @@
-//! Practice orders, to try packing with as if a real day were going on. They are made up from the sample parts, or from
-//! the person's own products. Their store is always "sample": no store is told, nothing is bought, and nothing real
-//! comes off the shelf (orders.rs and station.rs see to that).
+//! Orders that keep coming in Mockup mode, to try packing with as if a real day were going on. They are made up from the
+//! sample parts. Their store is always "sample": no store is told, nothing is bought, and nothing real comes off the
+//! shelf (orders.rs and station.rs see to that).
 
 use crate::db::{Db, Item};
 use crate::orders::{key, Address, FromStore, Is, Line, Order, Parcel, Samples, SAMPLES};
@@ -141,31 +141,29 @@ pub fn make(parts: &[Item], have: &[Vec<Line>], n: usize, from: i64, dice: &mut 
 }
 
 impl Db {
-    fn practice_from(&mut self, mine: bool) -> Result<Vec<Item>> {
-        let pick = |d: &Db| -> Result<Vec<Item>> { Ok(d.items()?.into_iter().filter(|i| i.deleted.is_none() && i.sample != mine).collect()) };
+    fn practice_from(&mut self) -> Result<Vec<Item>> {
+        let pick = |d: &Db| -> Result<Vec<Item>> { Ok(d.items()?.into_iter().filter(|i| i.deleted.is_none() && i.sample).collect()) };
         let mut parts = pick(self)?;
-        if parts.is_empty() && !mine {
+        if parts.is_empty() {
             self.add_samples(serde_json::from_str::<Samples>(SAMPLES)?.parts)?;
             parts = pick(self)?;
         }
         if parts.is_empty() {
-            bail!("{}", if mine { "You have no products of your own yet." } else { "The sample parts are in the trash. Put one back first." });
+            bail!("The sample parts are in the trash. Put one back first.");
         }
         Ok(parts)
     }
 
     /// Lets practice orders come in, the same way as real ones. Gives back the ones that will be cancelled.
-    pub fn practice(&mut self, n: usize, mine: bool, dice: &mut Dice) -> Result<Vec<String>> {
-        let parts = self.practice_from(mine)?;
+    pub fn practice(&mut self, n: usize, dice: &mut Dice) -> Result<Vec<String>> {
+        let parts = self.practice_from()?;
         let from: i64 = self.conn.query_row("SELECT COALESCE(MAX(CAST(SUBSTR(ext,10) AS INTEGER)),0) FROM orders WHERE store='sample' AND ext LIKE 'practice-%'", [], |r| r.get(0))?;
         let ids: Vec<i64> = parts.iter().map(|p| p.id).collect();
         let have: Vec<Vec<Line>> = self.on_table(&[])?.into_iter().rev().filter(|o| o.store == "sample" && o.lines.iter().all(|l| ids.contains(&l.item))).map(|o| o.lines).collect();
         let made = make(&parts, &have, n.clamp(1, 50), from + 1, dice);
         self.take_orders("sample", &made.iter().map(|m| m.0.clone()).collect::<Vec<_>>())?;
-        if !mine {
-            for (o, _) in made.iter().filter(|m| m.1 != Some(Odd::Weight)) {
-                self.guess_weight(&parts, &o.lines)?;
-            }
+        for (o, _) in made.iter().filter(|m| m.1 != Some(Odd::Weight)) {
+            self.guess_weight(&parts, &o.lines)?;
         }
         Ok(made.into_iter().filter(|m| m.1 == Some(Odd::Cancelled)).map(|m| m.0.ext).collect())
     }
@@ -191,15 +189,15 @@ impl Db {
 }
 
 /// How fast they keep coming, and which of the people who asked for that was the last.
-static FLOW: Mutex<(u64, String, bool)> = Mutex::new((0, String::new(), false));
+static FLOW: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 
-fn flow() -> std::sync::MutexGuard<'static, (u64, String, bool)> {
+fn flow() -> std::sync::MutexGuard<'static, (u64, String)> {
     FLOW.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn now() -> Value {
     let f = flow();
-    json!({ "pace": f.1, "mine": f.2 })
+    json!({ "pace": f.1 })
 }
 
 pub fn stop(app: &AppHandle) {
@@ -213,10 +211,13 @@ pub fn stop(app: &AppHandle) {
     }
 }
 
-fn send(app: &AppHandle, n: usize, mine: bool) -> Result<()> {
+fn send(app: &AppHandle, n: usize) -> Result<()> {
     let s = app.state::<App>();
+    if !s.with(|d| Ok(d.mockup()))? {
+        bail!("Made-up orders only come in Mockup mode.");
+    }
     let had = s.with(|d| Ok(d.items()?.len()))?;
-    let going = s.with(|d| d.practice(n, mine, &mut Dice::thrown()))?;
+    let going = s.with(|d| d.practice(n, &mut Dice::thrown()))?;
     if s.with(|d| Ok(d.items()?.len()))? != had {
         let _ = app.emit("items", ());
         s.photos.nudge();
@@ -249,22 +250,22 @@ fn every(pace: &str) -> Option<u64> {
 }
 
 #[tauri::command(async)]
-pub fn practice(app: AppHandle, n: usize, mine: bool) -> Out<()> {
-    say(send(&app, n, mine))
+pub fn practice(app: AppHandle, n: usize) -> Out<()> {
+    say(send(&app, n))
 }
 
 /// "slow", "normal" or "busy" keeps them coming, and anything else stops them. It is never kept, so it ends with the app.
 #[tauri::command(async)]
-pub fn practice_flow(app: AppHandle, pace: String, mine: bool) -> Out<Value> {
+pub fn practice_flow(app: AppHandle, pace: String) -> Out<Value> {
     let Some(secs) = every(&pace) else {
         stop(&app);
         return Ok(now());
     };
     // The first one comes at once, and says it when there is nothing to make them from.
-    say(send(&app, 1, mine))?;
+    say(send(&app, 1))?;
     let me = {
         let mut f = flow();
-        *f = (f.0 + 1, pace, mine);
+        *f = (f.0 + 1, pace);
         f.0
     };
     let _ = app.emit("practice", now());
@@ -279,7 +280,7 @@ pub fn practice_flow(app: AppHandle, pace: String, mine: bool) -> Out<Value> {
                 }
             }
             let waiting: i64 = app.state::<App>().with(|d| Ok(d.conn.query_row("SELECT COUNT(*) FROM orders WHERE store='sample' AND status='ready' AND packed=0", [], |r| r.get(0))?)).unwrap_or(ENOUGH);
-            if waiting >= ENOUGH || send(&app, 1, mine).is_err() {
+            if waiting >= ENOUGH || send(&app, 1).is_err() {
                 if flow().0 == me {
                     stop(&app);
                 }
@@ -298,7 +299,6 @@ pub fn practice_now() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::orders::Label;
 
     #[test]
     fn they_look_like_a_real_day() {
@@ -306,11 +306,11 @@ mod tests {
         let mut d = Db::open(t.path()).unwrap();
         let mut dice = Dice::new(7);
         // Without samples, only the parts are added and not a month of orders.
-        d.practice(1, false, &mut dice).unwrap();
+        d.practice(1, &mut dice).unwrap();
         assert_eq!((d.items().unwrap().len(), d.orders(None).unwrap().len()), (14, 1));
         let mut going = vec![];
         for _ in 0..3 {
-            going.extend(d.practice(20, false, &mut dice).unwrap());
+            going.extend(d.practice(20, &mut dice).unwrap());
         }
         let all = d.orders(None).unwrap();
         assert_eq!(all.len(), 61);
@@ -331,26 +331,5 @@ mod tests {
         assert_eq!(d.orders(None).unwrap().iter().filter(|o| o.status == "cancelled").count(), 1);
         d.samples(false).unwrap();
         assert_eq!((d.items().unwrap().len(), d.orders(None).unwrap().len(), d.conn.query_row("SELECT COUNT(*) FROM parcels", [], |r| r.get::<_, i64>(0)).unwrap()), (0, 0, 0));
-    }
-
-    #[test]
-    fn with_your_own_products_nothing_real_changes() {
-        let t = tempfile::tempdir().unwrap();
-        let mut d = Db::open(t.path()).unwrap();
-        assert!(d.practice(5, true, &mut Dice::new(1)).unwrap_err().to_string().contains("no products of your own"));
-        let mine = d.add(Item { name: "Drain pump".into(), part_no: "W1".into(), count: 6, price: "42.50".into(), weight: "20".into(), ..Default::default() }, "Added").unwrap();
-        d.practice(20, true, &mut Dice::new(1)).unwrap();
-        let all = d.orders(None).unwrap();
-        assert!(all.len() == 20 && all.iter().all(|o| o.store == "sample" && o.lines.iter().all(|l| l.item == mine.id)));
-        assert_eq!(d.items().unwrap().len(), 1);
-        // A guess never becomes the weight of a real box.
-        assert!(all.iter().all(|o| o.parcel.is_none()));
-        let ids: Vec<i64> = all.iter().map(|o| o.id).collect();
-        d.ship(&ids[..5]).unwrap();
-        d.labelled(ids[6], &Label { state: "bought".into(), tracking: "9400".into(), ..Default::default() }).unwrap();
-        assert_eq!(d.get(mine.id).unwrap().unwrap().count, 6);
-        assert!(d.untold().unwrap().is_empty());
-        d.samples(false).unwrap();
-        assert_eq!((d.items().unwrap().len(), d.orders(None).unwrap().len()), (1, 0));
     }
 }

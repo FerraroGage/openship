@@ -4,7 +4,7 @@
   const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`; };
   const real = what => { throw `The real app ${what} here.`; };
   let items, history, next, before;
-  const settings = { auto: '0' };
+  const settings = { auto: '0', mockup: '1' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
   const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
@@ -111,7 +111,7 @@
 
   // Packing: a short version of what the real one does, without the voice.
   const order = id => orders.find(o => o.id === id);
-  let quoted = [], waiting = [], flow = { pace: '', mine: false }, timer = 0;
+  let quoted = [], waiting = [], flow = { pace: '' }, timer = 0;
   const ears = {}, tell = e => ears.pack?.(e), news = (n, payload) => ears[n]?.({ payload: structuredClone(payload ?? (n === 'practice' ? flow : null)) });
   // Only the setup shows what a voice would do, and only when the address ends in #setup.
   const demo = location.hash === '#setup';
@@ -124,10 +124,10 @@
   const any = l => l[Math.random() * l.length | 0], WHO = ['Alma Ashworth', 'Dominic Carver', 'Greta Holloway', 'Farid Norwood', 'Odette Mercado', 'Wade Lindgren', 'Tamsin Oakes', 'Ulises Rutledge', 'Verna Pemberton', 'Bruno Jessup', 'Clarice Fontaine', 'Sanjay Birch'], TOWN = [['Bangor', 'ME', '04401'], ['Erie', 'PA', '16501'], ['Macon', 'GA', '31201'], ['Dayton', 'OH', '45402'], ['Fargo', 'ND', '58102'], ['Omaha', 'NE', '68102'], ['Waco', 'TX', '76701'], ['Reno', 'NV', '89501'], ['Eugene', 'OR', '97401']];
   const NO = { ebay: n => `00-00000-0${n}`, walmart: n => `200000000${n}`, amazon: n => `000-0000000-000${n}`, etsy: n => `300000${n}`, shopify: n => `#${n}` };
   let made = 0;
-  const practice = (n, mine) => {
-    if (!mine && !items.some(i => i.sample)) sampleParts();
-    const parts = items.filter(i => !i.deleted && i.sample !== mine);
-    if (!parts.length) throw mine ? 'You have no products of your own yet.' : 'The sample parts are in the trash. Put one back first.';
+  const practice = n => {
+    if (!items.some(i => i.sample)) sampleParts();
+    const parts = items.filter(i => !i.deleted && i.sample);
+    if (!parts.length) throw 'The sample parts are in the trash. Put one back first.';
     for (let k = 0; k < n; k++) {
       const no = ++made, odd = no % 6 === 4 ? ['stock', 'address', 'cancel', 'weight'][(no / 6 | 0) % 4] : '', line = (p, count, i = 0) => ({ ext: `${i}`, sku: p.sku || p.partNo || p.no, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place });
       const like = orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed && o.lines.every(l => parts.some(p => p.id === l.item))), low = [...parts].sort((a, b) => a.count - b.count)[0], have = parts.filter(p => p.count > 0);
@@ -162,11 +162,18 @@
     if (over) return go(Math.min(was, run.stops.length - 1));
     saying = here ? `Added. This group has ${run.stops[run.at].boxes.length} orders now.${all > here ? ` ${all - here} more later.` : ''}` : `Added. ${all} more later.`;
   };
-  const SAY = { add: ['add them', 'add it', 'add the new orders'], later: ['not now'], print: ['print labels', 'print label', 'print the labels'], next: ['next', 'next one', 'done'], skip: ['skip', 'skip this one'], back: ['back', 'go back'], pause: ['pause'], continue: ['continue', 'keep going'], repeat: ['repeat', 'say that again'] };
+  // The same words as in the real app: guide.js has them, and says what each one does.
+  const words_ = t => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const cmdOf = t => { const w = words_(t); for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.startsWith('Do(') && [a, ...more].some(x => words_(x) === w)) return does.slice(3, -1).toLowerCase(); };
   const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: false, listening: false, voice: false, starting: false, thinking: false, trouble: '', phone: null });
   const send = () => tell({ payload: structuredClone(view()) });
   const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
-  const read = () => { const s = run.stops[run.at], n = s.boxes.length; saying = `Group ${run.at + 1} of ${run.stops.length}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`; };
+  const read = () => { const s = run.stops[run.at], n = s.boxes.length, much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
+    if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}`; return; }
+    saying = `Group ${run.at + 1} of ${run.stops.length}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`;
+    if (much > 3) saying += ` ${s.things.map(t => t.partNo && `Part number ${t.partNo}.`).filter(Boolean).join(' ')}${s.parcel ? ` Each box weighs ${s.parcel.ounces} ounces.` : ''}`;
+    if (much > 4) saying += ` ${run.stops.filter(x => !x.done).reduce((a, x) => a + x.boxes.length, 0)} orders left, counting this one.`;
+  };
   const go = n => { run.at = n; run.mode = 'going'; run.stops[n].done = run.stops[n].skipped = false; run.stops[n].boxes.forEach(b => { Object.assign(order(b.id), { packed: false, packedAt: '' }); }); read(); };
   const start = ids => {
     waiting = [];
@@ -188,7 +195,7 @@
     else if (c === 'next' && s.labels === 'no' && was !== 'next') { sure = 'next'; saying = 'This one has no labels yet. To go on without them, say next again.'; }
     else if (c === 'next') { s.done = true; const at = second(); s.boxes.forEach(b => { Object.assign(order(b.id), { packed: true, packedAt: at }); }); onward(); }
     else if (c === 'print' && !s.parcel) saying = 'I don’t know what this box weighs. Type it in first.';
-    else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}. The preview has no printer.`; }
+    else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}.`; news('pretend-print', s.boxes.map(b => b.id)); }
     send();
   };
 
@@ -216,15 +223,15 @@
     export: () => real('saves a spreadsheet'),
     ebay: () => real('saves the file for eBay'),
     orders_now: () => orders,
-    practice: ({ n, mine }) => practice(n, mine),
+    practice: ({ n }) => practice(n),
     practice_now: () => flow,
-    practice_flow: ({ pace, mine }) => {
-      clearInterval(timer); flow = { pace: '', mine };
-      if (pace) { practice(1, mine); flow.pace = pace; timer = setInterval(() => { if (orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed).length >= 200) { clearInterval(timer); flow.pace = ''; news('practice'); } else practice(1, mine); }, { slow: 180, normal: 60, busy: 15 }[pace] * 1000); }
+    practice_flow: ({ pace }) => {
+      clearInterval(timer); flow = { pace: '' };
+      if (pace) { practice(1); flow.pace = pace; timer = setInterval(() => { if (orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed).length >= 200) { clearInterval(timer); flow.pace = ''; news('practice'); } else practice(1); }, { slow: 180, normal: 60, busy: 15 }[pace] * 1000); }
       return flow;
     },
     export_rows: () => real('saves a spreadsheet'),
-    samples: ({ on }) => { clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
+    mockup: ({ on }) => { settings.mockup = on ? '1' : '0'; clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
     // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
     // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
     photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico' })[store] || null,
@@ -239,14 +246,14 @@
     pick_rate: ({ quote, key }) => { if (quote !== shown?.id) throw 'That price is too old. Ask for it again.'; return quoteOf(quoted, shown.choices, key); },
     usps_prices: () => [], carriers_now: () => [{ id: 'usps', name: 'USPS', linked: false, woe: '' }], carrier_link: () => real('connects USPS'), address_decide: ({ id, take }) => { const o = order(id); if (take) Object.assign(o.to, o.check.other); o.check = null; },
     track_now: ({ id }) => { order(id).track.looked = utc(0); }, track_page: () => real('opens the carrier’s own page'), track_number: () => {},
-    buy: () => { for (const i of quoted) order(i).label.state = 'practice'; return { bought: quoted.length, why: '' }; },
-    reprint: () => {}, slips: () => {},
+    buy: () => { for (const i of quoted) order(i).label.state = 'practice'; news('pretend-print', quoted); return { bought: quoted.length, why: '' }; },
+    reprint: ({ ids }) => news('pretend-print', ids), slips: ({ ids }) => news('pretend-print', ids),
     stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),
     pack_view: view, pack_end: () => { run = null; waiting = []; send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.' }[what]; send(); },
     pack_type: ({ text }) => {
-      const t = text.toLowerCase().replace(/[^a-z ]/g, '').trim(), c = Object.keys(SAY).find(k => SAY[k].includes(t));
+      const c = cmdOf(text);
       heard.unshift({ text, did: c ? 'done' : 'nothing' });
       if (c) act(c); else send();
     },

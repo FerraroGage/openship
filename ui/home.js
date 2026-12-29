@@ -13,11 +13,11 @@ const ring = list => {
 };
 const partCell = (i, l) => `<div class="wh1">${listPhoto(i || { name: l.name }, 's')}<div><span class="nm1">${esc(i?.name || l.name)}</span><small>${[l || i ? `<b>${esc(i?.partNo || (l && partOf(l)) || i?.no || '')}</b>` : '', i?.place ? `<span>${esc(i.place)}</span>` : ''].join('')}</small></div></div>`;
 const bestTable = v => v.length ? `<table class="rep"><thead><tr><th>Part</th><th class="num">Sold</th><th class="num">Sales</th></tr></thead><tbody>${v.map(x => `<tr${x.i ? ` data-i="${x.i.id}"` : ''}><td>${partCell(x.i, x.l)}</td><td class="num">${x.n.toLocaleString()}</td><td class="num">${money(x.t)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">Nothing sold yet.</p>';
-const setUp = () => S.far ? [] : [
+const setUp = () => S.far || mockup() ? [] : [
   [!/^later/.test(pref('setup')), 'Go on with the setup', 'From where you left off', 'setup'],
   [S.stores.some(x => x.linked), 'Connect a store', 'So that orders come in by themselves', 'stores'],
   [!!from().street1, 'Fill in where you ship from', 'It goes on every label', 'set'],
-  [S.postage === 'live', 'Add postage', 'Until then, labels are for practice', 'stores'],
+  [S.postage === 'live', 'Add postage', 'To buy and print shipping labels', 'stores'],
   [S.voices?.ready, 'Get the voice files', 'For packing hands-free', 'pack'],
 ];
 const from = () => { try { return JSON.parse(S.settings.from || '{}'); } catch { return {}; } };
@@ -44,7 +44,7 @@ V.home = () => {
   const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), groups = new Set(wait.map(o => o.key)).size;
   const list = sold(30), v = perDay(30), low = S.items.filter(i => i.count <= +pref('lowAt')).sort((a, b) => a.count - b.count).slice(0, 5), todo = setUp().filter(x => !x[0]), now = S.orders.length ? doNow() : [], next = icon('box').replace(DRAW.box, '<path d="M9 5l7 7-7 7"/>');
   const hero = S.orders.length ? `<div><strong>${wait.length}</strong><p>${wait.length === 1 ? 'order' : 'orders'} to pack${groups && groups < wait.length ? `, in ${groups} groups` : ''}</p></div>${wait.length ? `<ul>${together(wait).slice(0, 4).map(g => `<li><b>${g.length}</b><span>${g[0].lines.map(l => esc(thing(l))).join(', ')}</span><span class="dim">${esc(partOf(g[0].lines[0] || {}))}</span></li>`).join('')}</ul>` : ''}<div class="acts" style="margin:0"><button class="btn go" data-packthese="all"${wait.length ? '' : ' disabled'}>Start packing</button><button class="btn q" data-view="orders">See orders</button></div>`
-    : `<div><h2 style="font-size:27px;letter-spacing:-.02em">Welcome to OpenShip</h2><p style="margin-top:6px;max-width:440px">Connect a store, or load sample parts and orders and try packing with your voice.</p></div><div class="acts" style="margin:0"><button class="btn go" data-samples="1">Use sample orders</button><button class="btn q" data-view="stores">Connect a store</button></div>`;
+    : `<div><h2 style="font-size:27px;letter-spacing:-.02em">Welcome to OpenShip</h2><p style="margin-top:6px;max-width:440px">Connect your store, and its orders come in by themselves, sorted and ready to pack.</p></div><div class="acts" style="margin:0"><button class="btn go" data-view="stores">Connect a store</button></div>`;
   const lowList = low.length ? `<div class="rows" style="margin:0">${low.map(i => `<button data-i="${i.id}">${partCell(i)}<b class="${i.count ? '' : 'back'}">${i.count || '<span class="say">None left</span>'}</b></button>`).join('')}</div>` : '<p class="dim">Nothing is running low.</p>';
   const setup = `<section class="panel span5"><div class="top" style="margin:0"><h2>To finish setting up</h2></div><div class="rows" style="margin-top:6px">${todo.map(([, t, w, go]) => `<button data-view="${go}"><span><b>${t}</b><br><span class="dim sm">${w}</span></span>${next}</button>`).join('')}</div></section>`, lows = `<section class="panel span5"><div class="top"><h2>Running low</h2></div>${lowList}</section>`;
   if (!S.orders.length) return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><section class="panel hero">${hero}</section>${todo.length ? setup : lows}</div></div>`;

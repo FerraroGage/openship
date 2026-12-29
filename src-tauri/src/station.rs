@@ -9,7 +9,7 @@ use crate::sound::{Shown, Want as Sounds};
 use crate::voice::{Ev, Voice};
 use crate::voices::{Places, Secrets, Tone};
 use crate::words::{self, Ask, Cmd, Heard};
-use crate::{helper, labels, orders, App};
+use crate::{afar, helper, labels, orders, App};
 use anyhow::{bail, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize)]
@@ -42,6 +42,8 @@ pub struct Station {
     /// The last command word caught while talking, so that the sentence it came in isn't acted on again.
     caught: Mutex<Option<(Cmd, Instant)>>,
     pub phone: Mutex<Option<crate::phone::Link>>,
+    /// The voice was turned on from a phone, so it goes off again when that phone is gone.
+    lent: AtomicBool,
     /// The microphone and the speakers in use, and what is wrong with them.
     mic: Mutex<Shown>,
     out: Mutex<Shown>,
@@ -90,11 +92,29 @@ fn on(s: &App, k: &str, usual: bool) -> bool {
     }
 }
 
+/// How much is read out, 1 to 5. Earlier versions only had a switch for part numbers.
+fn words(s: &App) -> u8 {
+    match setting(s, "words").parse() {
+        Ok(n @ 1..=5) => n,
+        _ if setting(s, "readParts") == "1" => 4,
+        _ => 3,
+    }
+}
+
+/// What was said wasn't for anybody, or wasn't understood. With few words it only shows on the screen.
+fn puzzled(app: &AppHandle) {
+    match words(&st(app)) {
+        1 | 2 => show(app),
+        3 => speak(app, "I didn't get that."),
+        _ => speak(app, "I didn't get that. Ask what can I say to hear the commands."),
+    }
+}
+
 /// What is read out follows Settings, in the middle of packing too.
 pub fn tune(s: &App) {
-    let (places, numbers) = (on(s, "readPlaces", true), on(s, "readParts", false));
+    let words = words(s);
     if let Some(r) = &mut *s.station.run.lock().unwrap() {
-        (r.no_places, r.part_numbers) = (!places, numbers);
+        r.words = words;
     }
 }
 
@@ -330,7 +350,11 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
         bail!("Order {} has no full address. Skip it, or put it on hold and ask the buyer.", o.no);
     }
     let id = next_quote(&s);
-    if ship::kind() == Kind::None || all.iter().any(|o| o.store == "sample") && ship::kind() == Kind::Live {
+    let made_up = all.iter().any(|o| o.store == "sample");
+    if ship::kind() == Kind::None && !made_up {
+        bail!("Connect your postage account first, under Stores.");
+    }
+    if made_up && ship::kind() != Kind::Test {
         // Sample orders never cost anything, whatever key is in.
         return Ok(Quote { id, practice: true, service: "practice".into(), rates: ids.iter().map(|i| (*i, String::new(), 0)).collect(), ..Default::default() });
     }
@@ -467,6 +491,11 @@ pub fn pages(s: &App, ids: &[i64]) -> Result<Vec<Vec<labels::Op>>> {
 /// The first time, each label comes as often as Settings say, with its packing slip. Another copy is just that.
 pub fn reprint(app: &AppHandle, ids: &[i64], first: bool) -> Result<()> {
     let s = st(app);
+    if s.with(|d| Ok(d.mockup()))? {
+        // In the made-up shop a label only comes out on the screen.
+        let _ = app.emit("pretend-print", ids);
+        return Ok(());
+    }
     let mut p = pages(&s, ids)?;
     if first {
         let slips = if on(&s, "slipToo", false) { ids.iter().map(|id| Ok(labels::slip(&s.with(|d| d.order(*id))?))).collect::<Result<Vec<_>>>()? } else { vec![] };
@@ -484,12 +513,12 @@ fn stack<T: Clone>(labels: Vec<T>, slips: Vec<T>, copies: usize) -> Vec<T> {
 /// Starts packing with these orders, or with everything that is ready.
 pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     let s = st(app);
-    let all = s.with(|d| d.orders(ids.as_deref()))?;
+    let all = s.with(|d| if ids.is_some() { d.orders(ids.as_deref()) } else { d.orders_shown() })?;
     let mut run = Run::new(&all);
     run.whole = ids.is_none();
     run.knows(s.with(|d| d.on_table(&[]))?.iter().map(|o| o.id));
     run.fast = setting(&s, "fast") == "1";
-    (run.no_places, run.part_numbers) = (!on(&s, "readPlaces", true), on(&s, "readParts", false));
+    run.words = words(&s);
     let first = run.start();
     let hidden = secrets(&s);
     if let Some(v) = &*s.station.voice.lock().unwrap() {
@@ -506,7 +535,10 @@ pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
 pub fn arrived(app: &AppHandle) {
     let s = st(app);
     let Some(ids) = s.station.run.lock().unwrap().as_ref().map(Run::ids) else { return };
-    let Ok(all) = s.with(|d| d.on_table(&ids)) else { return };
+    let Ok(mut all) = s.with(|d| d.on_table(&ids)) else { return };
+    // Orders from the other side of Mockup mode aren't news.
+    let made_up = s.with(|d| Ok(d.mockup())).unwrap_or_default();
+    all.retain(|o| (o.store == "sample") == made_up);
     let hidden = s.station.voice.lock().unwrap().is_some().then(|| secrets(&s));
     let (next, hot) = match &mut *s.station.run.lock().unwrap() {
         Some(r) => (r.arrived(&all), r.hot()),
@@ -564,7 +596,7 @@ pub fn scanned(app: &AppHandle, what: Scan, item: i64) {
     if let Some(v) = &*s.station.voice.lock().unwrap() {
         v.hush();
     }
-    let name = s.with(|d| d.items()).ok().and_then(|v| v.into_iter().find(|i| i.id == item)).map(|i| i.name).unwrap_or_default();
+    let name = s.with(|d| d.items_shown()).ok().and_then(|v| v.into_iter().find(|i| i.id == item)).map(|i| i.name).unwrap_or_default();
     let next = s.station.run.lock().unwrap().as_ref().map(|r| r.scanned(what, &name)).unwrap_or_default();
     carry_out(app, next);
 }
@@ -604,7 +636,7 @@ pub fn heard(app: &AppHandle, text: &str, keys: &[String], secs: f32, over: &str
             if over.is_empty() && (!paused || c == Cmd::Continue) {
                 chime(&s);
             }
-            command(app, c);
+            obey(app, c);
         }
         _ if paused => {}
         Heard::Ask(a) => {
@@ -612,7 +644,7 @@ pub fn heard(app: &AppHandle, text: &str, keys: &[String], secs: f32, over: &str
             if over.is_empty() {
                 chime(&s);
             }
-            ask(app, &a);
+            if by_phone(&s) { far(app, |r| r.ask(&a)) } else { ask(app, &a) }
         }
         Heard::Free(t) if helper::state().is_some() && setting(&s, "helperOff") != "1" => {
             note(app, &text, "helper");
@@ -620,13 +652,69 @@ pub fn heard(app: &AppHandle, text: &str, keys: &[String], secs: f32, over: &str
         }
         Heard::Free(_) => {
             note(app, &text, "nothing");
-            speak(app, "I didn't get that. Ask what can I say to hear the commands.");
+            puzzled(app);
         }
         Heard::Nothing => {
             note(app, &text, "nothing");
             show(app);
         }
     }
+}
+
+/// Was that said into a phone? Then it can't pay, unless somebody allowed that in Settings here.
+fn by_phone(s: &App) -> bool {
+    afar::lately() && setting(s, "phonePays") != "1"
+}
+
+/// Carries out what somebody said.
+fn obey(app: &AppHandle, c: Cmd) {
+    if !by_phone(&st(app)) {
+        return command(app, c);
+    }
+    if c == Cmd::Buy {
+        return speak(app, "Press Buy on the computer.");
+    }
+    far(app, |r| r.command(c));
+}
+
+/// Is there a voice that a phone can lend its microphone to?
+pub fn voice_here(app: &AppHandle) -> bool {
+    let s = st(app);
+    s.station.starting.load(SeqCst) || s.station.voice.lock().unwrap().is_some()
+}
+
+/// A phone lends its microphone and speaker, or takes them back.
+pub fn phone_voice(app: &AppHandle, who: String, name: String, on: bool) -> std::result::Result<(), String> {
+    let s = st(app);
+    let back = |app: &AppHandle| if st(app).station.lent.swap(false, SeqCst) { voice_off(app) };
+    if !on {
+        afar::end(Some(&who));
+        back(app);
+        return Ok(());
+    }
+    if !crate::voice::ready(&Places::of(&s.dir).files) {
+        return Err("Get the voice files on the PC first. They are on its Pack page.".into());
+    }
+    if !s.station.listens() {
+        crate::say(voice_on(app, true))?;
+        s.station.lent.store(true, SeqCst);
+    }
+    afar::begin(&who, &name);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Whoever is busy with sound sees the phone at once.
+        crate::sound::now(Duration::ZERO);
+        let mut gone = 0;
+        while afar::is(&who) {
+            std::thread::sleep(Duration::from_secs(1));
+            gone = if afar::here() { 0 } else { gone + 1 };
+            if gone > 4 {
+                afar::end(Some(&who));
+                back(&app);
+            }
+        }
+    });
+    Ok(())
 }
 
 /// Asks the helper beside everything else. Commands go on working, and one of them makes its answer moot.
@@ -650,8 +738,8 @@ fn think(app: &AppHandle, said: String) {
         }
         match r {
             Ok(helper::Reply::Say(t)) => speak(&app, &t),
-            Ok(helper::Reply::Ask(a)) => ask(&app, &a),
-            Ok(helper::Reply::Do(c)) => command(&app, c),
+            Ok(helper::Reply::Ask(a)) => if by_phone(&s) { far(&app, |r| r.ask(&a)) } else { ask(&app, &a) },
+            Ok(helper::Reply::Do(c)) => obey(&app, c),
             Ok(helper::Reply::Nothing) => show(&app),
             Err(e) => {
                 *s.station.trouble.lock().unwrap() = e.to_string();
@@ -725,7 +813,7 @@ pub fn voice_on(app: &AppHandle, listen: bool) -> Result<()> {
                     if let Some(c) = words::command(&k) {
                         *s.station.caught.lock().unwrap() = Some((c, Instant::now()));
                         note(&app, &k, "done");
-                        command(&app, c);
+                        obey(&app, c);
                     }
                 }
                 Ev::Heard { text, keys, secs, over, ended } => {
@@ -801,7 +889,7 @@ pub fn far_typed(app: &AppHandle, text: &str) -> bool {
     match heard {
         Heard::Do(c) => far(app, |r| r.command(c)),
         Heard::Ask(a) => far(app, |r| r.ask(&a)),
-        Heard::Free(_) => speak(app, "I didn't get that. Ask what can I say to hear the commands."),
+        Heard::Free(_) => puzzled(app),
         Heard::Nothing => show(app),
     }
     true

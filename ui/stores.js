@@ -17,13 +17,14 @@ const HELPERS = { grok: 'Grok', openai: 'ChatGPT', gemini: 'Gemini', local: 'A m
 const ok = t => `<span class="done"><span class="sayi">${icon('check')}${t}</span></span>`;
 
 V.stores = () => {
+  if (mockup() && !window.SAMPLE) return `<div class="page"><div class="head"><h1>Stores</h1></div><div class="accs">${mockupPanel()}<p class="dim sm" style="padding:0 4px">Your own stores stay connected, and their orders are back when you turn Mockup mode off.</p></div></div>`;
   const count = id => { const k = S.orders.filter(o => o.store === id).length; return k ? `, ${many(k, 'order')} here` : ''; };
   return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button></div><div class="accs">
     ${S.stores.map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<button class="btn" data-disconnect="${s.id}">Disconnect</button>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
     <section class="panel acc">${logo('etsy', true)}<div><h2>Etsy</h2><p class="dim">Can’t be connected directly yet. Get your orders as a file from Etsy, and open it here.</p></div><button class="btn" data-ordersfile>Open an order file</button></section>
     <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
-    ${practicePanel()}
+    ${mockup() ? mockupPanel() : ''}
     <p class="dim sm" style="padding:0 4px">Your keys stay in this computer’s own password store. Buyers’ addresses stay on this computer and are removed ${many(+pref('keepDays'), 'day')} after an order ships.</p></div></div>`;
 };
 D.connect = d => {

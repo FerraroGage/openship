@@ -492,7 +492,7 @@ fn mouth(booth: &Arc<Booth>, todo: &Receiver<Job>, wishes: Receiver<(String, Ton
             std::thread::sleep(Duration::from_millis(15));
         }
         // Rooms ring for a moment, and the sentence that holds the echo ends later still.
-        air.talk.lock().unwrap().1 = Some(Instant::now() + Duration::from_millis(700));
+        air.talk.lock().unwrap().1 = Some(Instant::now() + Duration::from_millis(700 + air.late.load(SeqCst) as u64));
         let _ = tell.send(Ev::Speaking(false));
     }
     Ok(())

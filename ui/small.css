@@ -2,6 +2,10 @@
    app and the preview. Up to 900 px there is a bar at the bottom and one thing on the screen at a time, and up to
    600 px rows of a table become cards. */
 nav>[data-view=more],.backbar,.goback{display:none}
+#mock{background:var(--mark);color:var(--onmark);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;display:flex;gap:16px;justify-content:center;align-items:center}#mock b{font-weight:700}#mock button{text-decoration:underline;font-weight:600;flex:none;min-height:30px;color:inherit}
+body:has(#mock){display:flex;flex-direction:column}body:has(#mock) #app{flex:1;height:auto;min-height:0}
+#getapp{background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 8px 6px 16px;display:flex;gap:4px 16px;align-items:center;font-size:15px}#getapp span{flex:1}#getapp a,#getapp button{min-height:44px;min-width:32px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:inherit}
+.talkbar{display:flex;align-items:center;gap:12px;margin-bottom:10px}.talkbar:empty{display:none}.talkbar .btn{flex:none}.talkbar .btn:only-child{flex:1;justify-content:center}.keep .talkbar{margin:12px 0 0}
 #link{background:var(--mark);color:var(--onmark);padding:calc(9px + env(safe-area-inset-top)) 16px 9px;font-weight:500;display:flex;gap:16px;justify-content:space-between;align-items:center}#link button{text-decoration:underline;font-weight:600;flex:none;min-height:30px}
 .far body,body.far{display:flex;flex-direction:column}.far #app{flex:1;height:auto;min-height:0}
 /* From afar the voice belongs to the PC, so only the box to type in is left. */

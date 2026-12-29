@@ -94,22 +94,44 @@ Press 'Cancel'
 Press 'Remove'
 'ok   shows eBay'
 
-# Made-up orders, packed from start to end with practice labels.
+# A shipping label, on the test page of the setup.
+Press 'Settings'
+Press 'Run the setup again'
+Press 'Label printer'
+Press 'Print a test page'
+$size = Get-Printed
+"     the shipping label came out at $size points"
+# The printer that makes PDFs has no 4 by 6 paper, so there it comes out on its Letter sheet.
+if ($size -notmatch '^(288x432|612x792) ?$') { throw 'The shipping label came out wrong.' }
+'ok   prints a shipping label'
+
+# The made-up shop, picked at the end of the setup, and packed with labels that only show on the screen.
+Press 'Start'
+Press 'Look around in a made-up shop'
 Press 'Home'
-Press 'Use sample orders'
 Press 'Start packing'
 $null = Find Text '4 orders, all the same'
 Write-Into 'Weight' '14{TAB}'
 Press 'Print labels*'
-$size = Get-Printed
-"     the shipping labels came out at $size points"
-# The printer that makes PDFs has no 4 by 6 paper, so there they come out on its Letter sheets, one label on each.
-if ($size -notmatch '^((288x432|612x792) ?){4}$') { throw 'The shipping labels came out wrong.' }
+$null = Find Text '4 pretend labels'
 $null = Find Text 'Practice labels printed'
 Press 'Next*'
 $null = Find Text '2 orders, all the same'
 Press 'Stop packing'
-'ok   packs and prints shipping labels'
+'ok   packs with made-up orders'
+Press 'Turn it off'
+Press 'Products'
+$null = Find Button 'Headlight switch'
+'ok   the own shop is back after Mockup mode'
+
+# The firewall lets phones on the same network in.
+Press 'Pack'
+Press 'Link a phone'
+Press 'My phone can*'
+$null = Find Text 'Windows lets your phone in now*'
+if (-not (netsh advfirewall firewall show rule name=OpenShip | Select-String 'LocalSubnet')) { throw 'There is no rule in the firewall.' }
+Press 'Done'
+'ok   lets phones through the firewall'
 
 # The same way the app updates itself: it starts the installer and closes, and the new version opens.
 Start-Process $setup -ArgumentList '/P', '/R', '/UPDATE'
