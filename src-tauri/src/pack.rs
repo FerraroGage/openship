@@ -88,6 +88,17 @@ pub struct Quote {
     pub named: Vec<(i64, String, String)>,
 }
 
+/// What a scanned code is for the group on the table.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scan {
+    Right,
+    /// Right, and nothing else in this box is left to check.
+    All,
+    Wrong,
+    Unknown,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
     Say(String),
@@ -695,6 +706,20 @@ impl Run {
             }
             _ => vec![],
         }
+    }
+
+    /// A code was scanned, to check that the right part goes in the box. The screens look up what it is.
+    pub fn scanned(&self, what: Scan, name: &str) -> Vec<Do> {
+        if self.stops.is_empty() || self.mode == Mode::Finished {
+            return vec![];
+        }
+        vec![Do::Say(match what {
+            Scan::Right => "Right part.".into(),
+            Scan::All => "That's everything.".into(),
+            Scan::Wrong if name.is_empty() => "Stop. That's another part.".into(),
+            Scan::Wrong => format!("Stop. That's another part, {}.", short(name)),
+            Scan::Unknown => "I don't know that code.".into(),
+        })]
     }
 
     /// A press on a group in the list. A press is as good as "continue".
@@ -1332,6 +1357,16 @@ mod tests {
         r.stops[0].things[1].count = 2;
         r.start();
         assert!(r.last.contains("One Washer Water Pump, and two Refrigerator Door Shelf Bins. Washer Water Pump in Aisle 2, bin C-01. Refrigerator Door Shelf Bins in Aisle 1"), "{}", r.last);
+    }
+
+    #[test]
+    fn a_scan_says_whether_it_is_right() {
+        let mut r = run();
+        assert_eq!(said(&r.scanned(Scan::Right, "")), "Right part.");
+        assert_eq!(said(&r.scanned(Scan::Wrong, "Washer drain pump (fits W10536347)")), "Stop. That's another part, Washer drain pump.");
+        assert_eq!(said(&r.scanned(Scan::Unknown, "")), "I don't know that code.");
+        r.mode = Mode::Finished;
+        assert_eq!(r.scanned(Scan::Wrong, "Belt"), vec![]);
     }
 
     #[test]

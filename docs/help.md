@@ -144,7 +144,7 @@ They stop coming when you press Stop, take the samples out or close the app, and
 ## Reports
 
 - **Money** compares with the same number of days before, once orders here go back that far. What is left counts only orders where every part has a cost. Costs are filled in under **Products**.
-- **Fees** are empty until you fill in your percentage for each store under **Settings, Stores**. Then you also see what is left after fees. Fixed fees for each order aren't in it.
+- **Fees** are empty until you fill in your percentage for each store under **Settings, Stores**. There is a place for a fixed fee on each order too, like 30 cents. Then you also see what is left after fees.
 - **What to order** goes by the last 90 days, or by all there is once that is 14 days. It takes off what waiting orders need. A part that sold once shows up only when it is out.
 - **Packing speed** runs from one **Next** to the following one. Breaks of more than 20 minutes don't count.
 - **Shipping** knows how long parcels take only for the ones it can follow.
@@ -152,6 +152,8 @@ They stop coming when you press Stop, take the samples out or close the app, and
 Press a part, type, brand, store or carrier to see its orders. As soon as you have a real order, sample orders are left out of all numbers.
 
 ## Second screen and phone
+
+**Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
 **Open big screen** puts the current group on your other monitor. **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
 

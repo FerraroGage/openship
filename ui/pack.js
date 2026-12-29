@@ -3,7 +3,26 @@
 const LABELS = { no: 'No labels yet', pricing: 'Getting the price…', asking: 'Waiting for your yes', buying: 'Buying labels…', printed: 'Labels printed', practice: 'Practice labels printed' };
 // The product behind a line on the packing list, when there is one.
 const itemOf = (s, t) => find(t.item) || find(S.orders.find(o => o.id === s.boxes[0]?.id)?.lines.find(l => l.name === t.name && l.options === t.options && l.sku === t.sku)?.item);
-const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map(t => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n">${t.count}</span>${photoOf(i || { name: t.name }, 'xl')}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span></div>${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
+// What was scanned for the group on the table: which parts were right, and the last one that wasn't.
+S.scan = { key: '', right: new Set(), bad: '', stop: -1 };
+const scanOf = s => { const k = S.pack?.run ? `${S.pack.run.at}|${s.key}` : ''; if (S.scan.key !== k) S.scan = { key: k, right: new Set(), bad: '', stop: -1 }; return S.scan; };
+const isPart = (s, t, code) => { const i = itemOf(s, t); return [t.partNo, t.sku, ...(i ? numbersOf(i) : [])].some(n => n && bare(n) === bare(code)); };
+const scan = async code => {
+  const r = S.pack.run, s = r.stops[r.at], now = scanOf(s), hits = s.things.map((t, i) => i).filter(i => isPart(s, s.things[i], code));
+  let what = 'unknown', item = 0;
+  now.bad = ''; now.stop = -1;
+  if (hits.length) { hits.forEach(i => now.right.add(i)); what = now.right.size === s.things.length ? 'all' : 'right'; }
+  else {
+    const i = exactly(code);
+    now.stop = r.stops.findIndex((x, n) => n !== r.at && !x.done && x.things.some(t => isPart(x, t, code)));
+    if (i || now.stop >= 0) { what = 'wrong'; item = i?.id || 0; now.bad = `That’s another part: ${i ? i.name : r.stops[now.stop].things.find(t => isPart(r.stops[now.stop], t, code)).name}. It doesn’t go in this box.`; }
+    else now.bad = `No part here has the code ${code}.`;
+  }
+  draw();
+  await invoke('pack_scan', { what, item });
+};
+const scanLine = s => { const n = scanOf(s); return n.bad ? `<p class="wrong" role="alert">${icon('close')}<span>${esc(n.bad)}</span>${n.stop >= 0 ? `<button class="btn" data-stop="${n.stop}">Go to its group</button>` : ''}</p>` : ''; };
+const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map((t, k) => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n${scanOf(s).right.has(k) ? ' ok' : ''}">${t.count}${scanOf(s).right.has(k) ? icon('check') : ''}</span>${photoOf(i || { name: t.name }, 'xl')}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span></div>${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
 const partsWeigh = s => { const o = S.orders.find(o => o.id === s.boxes[0]?.id), w = o && weighs(o).oz; return w ? `. The parts alone weigh ${weightShown(w)}` : ''; };
 const shopOfBox = b => shopOf(S.orders.find(o => o.id === b.id) || b);
 const title = s => s.boxes.length === 1 ? `Order ${esc(s.boxes[0].no)}` : `${s.boxes.length} orders, all the same`;
@@ -33,11 +52,11 @@ V.pack = () => {
   if (!r) {
     const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), n = new Set(wait.map(o => o.key)).size;
     return `<div class="page"><div class="head"><h1>Pack</h1><span class="grow"></span>${practiceBtn()}</div><div class="ready"><section class="panel hero"><div><strong>${wait.length}</strong><p>${wait.length === 1 ? 'order' : 'orders'} to pack${n && n < wait.length ? `, in ${n} groups` : ''}</p></div>${wait.length ? '<button class="btn go" data-packthese="all">Start packing</button>' : S.orders.length ? '<button class="btn" data-view="orders">See orders</button>' : '<button class="btn go" data-samples="1">Use sample orders</button>'}</section>${voiceCard()}${extras()}
-      <section class="panel" style="grid-column:span 2"><h2>What you can say</h2><div class="two2" style="margin-top:8px;gap:4px 24px">${[['Print labels', 'prints for the whole group'], ['Next one', 'marks it packed and goes on'], ['Skip this one', 'leaves it for the end'], ['Go back', 'to the one before'], ['Pause, then keep going', 'stops until you’re back'], ['Say that again', 'reads it out once more'], ['It weighs twelve ounces', 'sets the weight of the box'], ['Where are the drain pumps?', 'finds a part or an order'], ['How many are left?', 'counts what’s still to pack'], ['Pay for the labels', 'only works right after a price is read out']].map(([a, b]) => `<p><b>${a}</b> <span class="dim">${b}</span></p>`).join('')}</div></section></div></div>`;
+      <section class="panel" style="grid-column:span 2"><h2>What you can say</h2><div class="two2" style="margin-top:8px;gap:4px 24px">${[['Print labels', 'prints for the whole group'], ['Next one', 'marks it packed and goes on'], ['Skip this one', 'leaves it for the end'], ['Go back', 'to the one before'], ['Pause, then keep going', 'stops until you’re back'], ['Say that again', 'reads it out once more'], ['It weighs twelve ounces', 'sets the weight of the box'], ['Where are the drain pumps?', 'finds a part or an order'], ['How many are left?', 'counts what’s still to pack'], ['Or scan a part', 'checks that it’s the right one'], ['Pay for the labels', 'only works right after a price is read out']].map(([a, b]) => `<p><b>${a}</b> <span class="dim">${b}</span></p>`).join('')}</div></section></div></div>`;
   }
   const s = r.stops[r.at], left = sum(r.stops.filter(x => !x.done).map(x => x.boxes.length));
   const now = r.mode === 'finished' || !s ? `<section class="now"><div class="see"><h2 class="x">${left ? 'End of the list' : 'All packed'}</h2><p>${left ? `${many(r.stops.filter(x => !x.done).length, 'group')} left for later.` : 'Everything on this list is done.'}</p>${offer(p)}<div class="acts">${left ? '<button class="btn go" data-do="back">Go back to them</button>' : ''}<button class="btn${left ? '' : ' go'}" data-endpack>Finish</button></div></div></section>`
-    : `<section class="now"><div class="see"><div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}${r.quote?.service ? `, ${esc(r.quote.service)}` : ''}</span></div>${offer(p)}<h2 class="x">${title(s)}</h2>${things(s)}
+    : `<section class="now"><div class="see"><div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}${r.quote?.service ? `, ${esc(r.quote.service)}` : ''}</span></div>${offer(p)}<h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}
       <div class="split" style="justify-content:flex-start;flex-wrap:wrap"><label for="w">Weight</label><input id="w" data-weigh="${esc(s.key)}" inputmode="decimal" style="width:90px" value="${weightBox(s.parcel?.ounces)}"><span class="dim">${inGrams() ? 'grams' : 'ounces'}${s.parcel ? `, in a ${sizeBox(s.parcel.long)} × ${sizeBox(s.parcel.wide)} × ${sizeBox(s.parcel.high)} ${inCm() ? 'cm' : 'in'} box` : ` for each box${partsWeigh(s)}`}</span></div>
       <div class="boxes sm">${s.boxes.slice(0, 8).map(b => `<span class="at">${logo(shopOfBox(b))}<span>${esc(b.no)} <span class="dim">${esc(b.name)}</span></span></span>`).join('')}${s.boxes.length > 8 ? `<span class="dim">and ${s.boxes.length - 8} more</span>` : ''}</div></div>${cmds(p)}</section>`;
   return `<div class="col"><div class="head"><h1>Pack</h1><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${practiceBtn()}<button class="btn" data-screen="1">${icon('screen')}Big screen</button><button class="btn" data-phone>${icon('phone')}Phone</button><button class="btn" data-endpack>Stop packing</button></div>
@@ -67,6 +86,20 @@ document.addEventListener('submit', guard(async e => {
   e.preventDefault();
   if (e.target.id !== 'type') return;
   const text = $('#typed').value; $('#typed').value = '';
-  if (text.trim()) await invoke('pack_type', { text });
+  if (!text.trim()) return;
+  // One word with a digit in it may be a code from a scanner.
+  if (/^\S*\d\S*$/.test(text.trim()) && S.pack?.run?.mode !== 'finished' && (exactly(text) || S.pack.run.stops.some(s => s.things.some(t => isPart(s, t, text))))) await scan(text.trim());
+  else await invoke('pack_type', { text });
 }));
+{
+  // A scanner types a code much faster than a person does, and ends it with Enter.
+  let got = '', last = 0;
+  document.addEventListener('keydown', guard(async e => {
+    if (S.view !== 'pack' || !S.pack?.run || S.pack.run.mode === 'finished' || S.dialog || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select')) return;
+    if (e.timeStamp - last > 80) got = '';
+    last = e.timeStamp;
+    if (e.key.length === 1) { got += e.key; if (got.length > 1) e.preventDefault(); }
+    else if (e.key === 'Enter' && got.length > 3) { e.preventDefault(); e.stopPropagation(); const code = got.trim(); got = ''; await scan(code); }
+  }), true);
+}
 

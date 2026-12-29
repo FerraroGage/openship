@@ -53,6 +53,7 @@ const SETTINGS = [
   { key: 'syncMinutes', group: 'Stores', label: 'Look for new orders every', unit: 'minutes', type: 'number', min: 2, max: 1440, start: '10', words: 'sync' },
   { key: 'tell', group: 'Stores', label: 'Give stores the tracking number', help: 'As soon as a label is bought.', type: 'switch', start: '1' },
   ...['ebay', 'amazon', 'walmart', 'shopify', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', words: 'percent fee charge commission reports' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', words: 'fee charge fixed order reports cents' })),
   { key: 'keepDays', group: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
 
   { key: 'phoneStay', group: 'Phone', label: 'Keep the phone link on', help: 'It comes back by itself when OpenShip starts, until you turn the link off.', type: 'switch', start: '1', words: 'web app android tablet wifi' },

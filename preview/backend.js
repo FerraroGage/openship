@@ -242,7 +242,7 @@
     stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),
-    pack_view: view, pack_end: () => { run = null; waiting = []; send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); },
+    pack_view: view, pack_end: () => { run = null; waiting = []; send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.' }[what]; send(); },
     pack_type: ({ text }) => {
       const t = text.toLowerCase().replace(/[^a-z ]/g, '').trim(), c = Object.keys(SAY).find(k => SAY[k].includes(t));
       heard.unshift({ text, did: c ? 'done' : 'nothing' });

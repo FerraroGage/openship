@@ -28,7 +28,7 @@ pub const OPEN: &[&str] = &[
     // Orders
     "hold", "order_note", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
-    "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type",
+    "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
 ];
 
 /// What only the app's own window may do.
@@ -169,6 +169,10 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "pack_jump" => {
             let to = want(a, "to")?;
             station::far(app, |r| r.jump(to));
+            done
+        }
+        "pack_scan" => {
+            station::scanned(app, want(a, "what")?, want(a, "item")?);
             done
         }
         "pack_type" => {

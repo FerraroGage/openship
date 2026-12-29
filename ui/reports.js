@@ -80,12 +80,14 @@ const period = () => {
   return { from: +from, to: +to, days, name, was: [+back(from), +back(to)], than: n === 'year' ? 'the same days last year' : days === 1 ? 'the day before' : `the ${days} days before` };
 };
 const within = (from, to) => FACTS().all.filter(f => f.t >= from && f.t <= to);
-const feeOf = shop => { const v = parseFloat(pref(`fee_${shop}`)); return v >= 0 ? v : null; };
+const feePart = (k, shop) => { const v = parseFloat(pref(`${k}_${shop}`)); return v >= 0 ? v : null; };
+// What the store keeps of an order, in cents: a part of it, and a fixed amount. Nothing is known until one is filled in.
+const feeOf = (shop, total = 0) => { const p = feePart('fee', shop), each = feePart('each', shop) || null; return p == null && each == null ? null : total * (p || 0) / 100 + (each || 0); };
 const figuresOf = list => {
   const ok = list.filter(f => f.sold), known = ok.filter(f => f.cost != null);
   const s = { orders: ok.length, sales: 0, cost: 0, post: 0, left: 0, fees: 0, known: known.length };
   for (const f of ok) { s.sales += f.o.total; s.post += f.post; }
-  for (const f of known) { s.cost += f.cost; s.left += f.o.total - f.cost - f.post; s.fees += f.o.total * (feeOf(f.shop) || 0) / 100; }
+  for (const f of known) { s.cost += f.cost; s.left += f.o.total - f.cost - f.post; s.fees += feeOf(f.shop, f.o.total) || 0; }
   s.average = ok.length ? s.sales / ok.length : 0; s.after = s.left - s.fees;
   return s;
 };

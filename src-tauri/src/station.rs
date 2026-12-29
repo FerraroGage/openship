@@ -3,7 +3,7 @@
 
 use crate::carriers::{Carrier, Want};
 use crate::orders::Label;
-use crate::pack::{Do, Labels, Mode, Quote, Run};
+use crate::pack::{Do, Labels, Mode, Quote, Run, Scan};
 use crate::ship::{self, Bought, Kind};
 use crate::sound::{Shown, Want as Sounds};
 use crate::voice::{Ev, Voice};
@@ -554,6 +554,17 @@ pub fn command(app: &AppHandle, c: Cmd) {
 
 pub fn jump(app: &AppHandle, to: usize) {
     let next = st(app).station.run.lock().unwrap().as_mut().map(|r| r.jump(to)).unwrap_or_default();
+    carry_out(app, next);
+}
+
+pub fn scanned(app: &AppHandle, what: Scan, item: i64) {
+    let s = st(app);
+    // A second scan cuts off what is still being said about the first.
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.hush();
+    }
+    let name = s.with(|d| d.items()).ok().and_then(|v| v.into_iter().find(|i| i.id == item)).map(|i| i.name).unwrap_or_default();
+    let next = s.station.run.lock().unwrap().as_ref().map(|r| r.scanned(what, &name)).unwrap_or_default();
     carry_out(app, next);
 }
 

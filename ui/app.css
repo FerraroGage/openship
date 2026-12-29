@@ -123,6 +123,7 @@ th button+button{margin-left:11px}th button.on{color:var(--ink);font-weight:650}
 .now h2.x{font-size:clamp(30px,4vw,46px);line-height:1.05;letter-spacing:-.03em}
 .things li{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:4px 18px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .things .n{font-size:42px;font-weight:700;letter-spacing:-.04em;line-height:1;min-width:44px;text-align:center}.things .t{display:block;font-size:18px;line-height:1.25}.things strong{display:block;font-size:30px;line-height:1.15;letter-spacing:-.02em}
+.things .n.ok{color:var(--donet)}.things .n .i,.things .n svg{width:20px;height:20px;margin-left:4px}.wrong{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0 4px;padding:11px 13px;border:2px solid var(--back);border-radius:10px;font-weight:600}.wrong svg{color:var(--backt);flex:none}.wrong span{flex:1 1 200px}
 .things .p{background:var(--mark);color:var(--onmark);border-radius:8px;padding:6px 12px;font-weight:650;font-size:19px}
 .things.many li{padding:7px 0}.things.many .pic{width:56px;height:56px}.things.many .n{font-size:30px}.things.many strong{font-size:21px}.things.many .t{font-size:16px}.things.many .p{font-size:16px}
 .cmds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cmds .btn{flex-direction:column;align-items:flex-start;gap:1px;padding:9px 14px;min-height:58px;white-space:normal}.cmds small{font-weight:500;opacity:.75;font-size:14px}.cmds .btn.go,.cmds .btn:nth-child(6):last-child{grid-column:span 2}
