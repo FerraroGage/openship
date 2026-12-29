@@ -73,5 +73,7 @@ sees 'Connect to 10.0.2.2'; shot 9-ask; tap Connect; sees 'Orders from the PC'; 
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Orders from the PC'
 adb shell am force-stop $app; kill $pretend; sleep 1; adb shell am start -W -n $app/.Main; sees 'be found'; shot 9-lost
 adb shell cmd uimode night yes; sleep 3; adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'be found'; shot 9-night
-adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*(ERROR|Uncaught)" | grep -i -A3 "$app\|asset" && exit 1
+# The app must not have crashed, and its pages must not have had an error. The browser underneath grumbles about its own folders.
+adb logcat -d | grep -A2 'FATAL EXCEPTION' | grep "Process: $app" && exit 1
+adb logcat -d | grep -E 'chromium.*CONSOLE.*(Uncaught|Error)' && exit 1
 echo 'It works on Android.'
