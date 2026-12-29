@@ -24,6 +24,7 @@ export const wrong = touch => {
     if ((r.right > w + 1 || r.left < -1) && !slides(e) && !e.closest('.gone')) out.push(`off the screen: ${name(e)} ${Math.round(r.left)} to ${Math.round(r.right)}`);
     if (e.children.length === 0 && e.scrollWidth > e.clientWidth + 2 && e.clientWidth && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName) && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).textOverflow !== 'ellipsis') out.push(`cut off: ${name(e)}`);
     if (!touch) continue;
+    if (e.matches('input[type=search]') && r.width < 100) out.push(`only ${Math.round(r.width)} wide: ${name(e)}`);
     if (e.matches('button,a,select,input:not([type=checkbox],[type=radio],[type=range],[type=color])') && r.height < 43.5 && !e.closest('p,td.c-name') && !e.matches('.nm')) out.push(`only ${Math.round(r.height)} high: ${name(e)}`);
     if (e.matches('input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`letters of ${getComputedStyle(e).fontSize}: ${name(e)}`);
   }

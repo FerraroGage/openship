@@ -399,9 +399,11 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 .ohold{gap:6px}.ohold .head{flex-wrap:wrap;gap:6px 8px}.ohold .head>.tabs{order:1;flex:1 0 100%}#oq,#q{max-width:none}
 .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}.tabs::-webkit-scrollbar{display:none}.panel .tabs,.side .tabs,.dlg .tabs{margin-inline:0;padding-inline:0}
 .tabs button{min-height:44px;flex:none}.ohold .tabs button{padding:0 11px}.panel .tabs [aria-pressed=true],.side .tabs [aria-pressed=true]{background:var(--soft)}
-.ohold #oq{flex:1 1 0;order:2}.ohold [data-sync]{margin-left:auto}.otools{margin:8px -14px 0;padding-inline:14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.otools::-webkit-scrollbar{display:none}.otools select,.otools :is(#store,#service,#dueBy,#osort){width:auto;flex:none;padding:0 30px 0 12px}.otools .grow{display:none}.otools>label{display:none}.otools .ck{margin:0 4px;min-height:44px;flex:none;white-space:nowrap}.otools .ck label{padding:11px 0}
+.ohold #oq{flex:1 0 100%;order:2}.ohold [data-sync]{margin-left:auto}.otools{margin:8px -14px 0;padding-inline:14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.otools::-webkit-scrollbar{display:none}.otools select,.otools :is(#store,#service,#dueBy,#osort){width:auto;flex:none;padding:0 30px 0 12px}.otools .grow{display:none}.otools>label{display:none}.otools .ck{margin:0 4px;min-height:44px;flex:none;white-space:nowrap}.otools .ck label{padding:11px 0}
 .ck label{min-height:24px}td .ck,.ck>input+label{flex:1}
 :is(th,td).ck{width:52px}
+
+.ords .alike{min-height:36px}.alike button{min-height:44px;margin-block:-4px;position:relative}
 
 /* Products */
 .ptools{flex-wrap:wrap}.ptools #q{flex:1 0 100%}.ptools select{flex:1 1 28%;max-width:none!important}.ptools :is(.grow,#found){display:none}.ptools [data-by=sort]{flex:1 1 60%}
@@ -445,7 +447,7 @@ main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inlin
 /* Rows as cards */
 .ords,.ords tbody,.parts,.parts tbody{display:block}.ords thead,.parts thead{display:none}
 .pane.flat{background:none;border-radius:0}
-.ohold .sift{display:inline-flex;order:3;position:relative}.sift i{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:5px;background:var(--ship)}.otools:not(.shown){display:none}.otools.otools{flex-wrap:wrap;overflow:visible}.otools.otools select{flex:1 1 40%}.otools.otools #osort{flex-basis:50%}
+.ohold #oq{flex:1 1 0}.ohold .sift{display:inline-flex;order:3;position:relative}.sift i{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:5px;background:var(--ship)}.otools:not(.shown){display:none}.otools.otools{flex-wrap:wrap;overflow:visible}.otools.otools select{flex:1 1 40%}.otools.otools #osort{flex-basis:50%}
 .ords .ln.one .nm1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .olist.olist{background:var(--bg);border-radius:14px}
 .ords tr[data-o]{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:0 9px;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);grid-template-areas:"ck wh wh wh" "ck who due total";align-items:center}.ords tr[data-o]:last-child{border:0}
@@ -456,7 +458,7 @@ main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inlin
 .ords .cut i{display:none}.ords.ords td.no{grid-area:who;font-size:14.5px;min-width:0;white-space:nowrap}.ords.ords tr[data-o]>td.no{display:flex;align-items:baseline;gap:7px}.ords td.no .at{flex:none;height:auto}.ords td.no .at{gap:6px}.ords td.no b{font-weight:500}.ords .by{display:block;color:var(--dim);overflow:hidden;text-overflow:ellipsis}.ords td.no small{flex:none;padding:0;font-size:14px;color:var(--ink)}.ords .lg .all,.ords .md .all{display:none}.ords .lg .cut,.ords .md .cut{display:inline}
 .ords.ords tr[data-o]>:is(td.c3,td.c2,td.c4){display:none}.ords td:nth-child(6){grid-area:due;text-align:right;font-size:14.5px;color:var(--dim)}
 .ords td:last-child{grid-area:total;font-weight:600;min-width:54px;font-size:15px}.ords td:last-child small{font-weight:400}
-.ords tr.first{border:0}.ords tr.like{padding-block:7px}.ords tr.like:has(+.like){border:0}.ords.ords tr.like>td.ck{margin:-7px 0}.ords tr.gline{display:flex;padding-right:14px}.ords.ords tr.gline td{display:block;padding:0;border:0}.ords.ords tr.gline td.ck{width:52px;flex:none;order:0}.ords tr.gline td:last-child{flex:1;min-width:0;font-weight:400;font-size:14px}.ords .alike{min-height:36px;margin-bottom:-5px}.alike button{min-height:44px;margin-block:-4px;position:relative}.ords tr.gline.on{box-shadow:inset 3px 0 0 var(--ink);background:var(--soft)}
+.ords tr.first{border:0}.ords tr.like{padding-block:7px}.ords tr.like:has(+.like){border:0}.ords.ords tr.like>td.ck{margin:-7px 0}.ords tr.gline{display:flex;padding-right:14px}.ords.ords tr.gline td{display:block;padding:0;border:0}.ords.ords tr.gline td.ck{width:52px;flex:none;order:0}.ords tr.gline td:last-child{flex:1;min-width:0;font-weight:400;font-size:14px}.ords .alike{margin-bottom:-5px}.ords tr.gline.on{box-shadow:inset 3px 0 0 var(--ink);background:var(--soft)}
 .ords.ords :is(.first,.like) td.no{position:static}.ords tr:is(.first,.like){position:relative}.ords.ords :is(.first,.like) td.no::before{left:42px}
 .ords tr:has(td.empty),.ords td.empty,.parts tr:has(td.empty),.parts td.empty{display:block;background:var(--bg);border-radius:14px}
 .parts tr[data-i]{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:0 12px;background:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:8px;grid-template-areas:"pic name count" "pic no price" "pic place price"}
