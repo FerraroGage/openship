@@ -10,6 +10,7 @@ async function start() {
     if (!opened) openSetup();
     opened = true;
     draw();
+    news();
     await relink();
     S.pack = await invoke('pack_view');
     S.voices = await invoke('voices');
@@ -20,7 +21,12 @@ async function start() {
 }
 // Redrawing under someone's typing would be rude.
 const calm = () => !S.dialog && !S.setup && !(S.view !== 'pack' && document.activeElement?.matches('input:not([type=checkbox]),textarea'));
-listen('update-ready', e => { S.update = e.payload; if (calm()) draw(); });
+// A small note in the corner. It never covers the work, and the new version waits until the app is closed or restarted.
+const news = () => {
+  $('#news').innerHTML = S.update && S.told !== S.update ? `<div class="newsbox"><h3>OpenShip ${esc(S.update)} is ready</h3><p class="dim">Finish what you’re doing first. It goes in when you restart or close the app, and your list stays as it is.</p><div class="acts"><button class="btn go" data-install>Restart now</button><button class="btn" data-later>Later</button></div></div>` : '';
+};
+A.later = () => { S.told = S.update; news(); };
+listen('update-ready', e => { S.update = e.payload; news(); if (calm()) draw(); });
 // A phone changed something in the list.
 listen('items', async () => { await reload(); if (calm()) draw(); });
 listen('orders', async () => { await getOrders(); if (calm()) draw(); });

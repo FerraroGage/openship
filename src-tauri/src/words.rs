@@ -226,14 +226,15 @@ fn ask(s: &str) -> Option<Ask> {
     if has(&["how many are left", "how many left", "how many more", "how many orders", "how many groups", "how much is left", "whats left", "what is left"]) {
         return Some(Ask::HowMany);
     }
+    // Before "where is it", because "where is it going" starts the same.
+    if has(&["who is it for", "whos it for", "who is this for", "whos this for", "where is it going", "wheres it going", "where is this going", "who bought"]) {
+        return Some(Ask::Who);
+    }
     if has(&["where is it", "where are they", "wheres it", "where is that", "where are those", "where do i find", "wheres that", "what shelf", "which shelf"]) {
         return Some(Ask::Where);
     }
     if has(&["whats in it", "what is in it", "whats in this", "what goes in", "whats in the box", "what do i pack", "what am i packing", "read me the whole order", "read the order"]) {
         return Some(Ask::WhatsIn);
-    }
-    if has(&["who is it for", "whos it for", "who is this for", "whos this for", "where is it going", "wheres it going", "where is this going", "who bought"]) {
-        return Some(Ask::Who);
     }
     if has(&["how much is postage", "how much is shipping", "how much is the label", "how much are the labels", "whats the price", "what does it cost", "how much does it cost", "how much is it"]) {
         return Some(Ask::Price);
@@ -368,12 +369,35 @@ mod tests {
         }
     }
 
+    /// The guide in the app lists everything that can be said, so it has to be right and complete.
+    #[test]
+    fn the_guide_is_right() {
+        let js = include_str!("../../ui/guide.js");
+        let from = js.find("const GUIDE = ").unwrap() + 14;
+        let all: Vec<(String, Vec<(String, String, Vec<String>, String)>)> = serde_json::from_str(&js[from..from + js[from..].find("\n];").unwrap() + 2]).unwrap();
+        let mut told = std::collections::HashSet::new();
+        for (first, _, more, means) in all.into_iter().flat_map(|g| g.1) {
+            for s in more.iter().chain([&first]) {
+                assert!(format!("{:?}", u(s)).starts_with(&means), "{s} is {:?} and not {means}", u(s));
+                told.insert(plain(s));
+            }
+        }
+        // Left out: the same sounds written down differently, which only the listener needs.
+        let odd = ["by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind"];
+        for (_, ways) in COMMANDS {
+            for w in ways.iter().filter(|w| !w.split(' ').any(|x| odd.contains(&x))) {
+                assert!(told.contains(*w), "the guide doesn't have: {w}");
+            }
+        }
+    }
+
     #[test]
     fn answers_plain_questions() {
         for (s, a) in [
             ("How many are left?", Ask::HowMany),
             ("Where are they?", Ask::Where),
             ("Who's this for?", Ask::Who),
+            ("Where is it going?", Ask::Who),
             ("Go to order one zero four two", Ask::Order("1042".into())),
             ("Go to order 1042.", Ask::Order("1042".into())),
             ("open order S ten forty two", Ask::Order("1042".into())),

@@ -98,23 +98,27 @@ td button{font-weight:600}td button.nm{width:100%}td small{display:block;color:v
 #tip{position:fixed;background:var(--ink);color:var(--bg);border-radius:7px;padding:5px 9px;font-size:14px;pointer-events:none;z-index:9;transform:translate(-50%,-130%);white-space:nowrap}
 
 /* Orders */
-.ohold{gap:8px}#oq{width:260px}
+.ohold{gap:8px}#oq{flex:1 1 130px;max-width:260px}.ohold .head .btn{flex:none}
 .otools{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;margin-top:4px}.otools>label{color:var(--dim)}.otools select{width:auto;height:34px}.otools .ck{margin:0 0 0 8px}.btn.sq{width:38px;padding:0;flex:none}.otools .btn.sq{width:34px;min-height:34px}
 .olist{container-type:inline-size}
 th button+button{margin-left:11px}th button.on{color:var(--ink);font-weight:650}
-.ords td{vertical-align:top}.ords th{white-space:nowrap}.ords .nw1,.ords .at b{white-space:nowrap}.ords .cut{display:none}.ords .no .at{height:22px;vertical-align:top}.ords .num,.what .num,.rows .num{font-variant-numeric:normal}
-.ords .ck input{margin-top:2px}.ords tr td.c4{min-width:104px}.ords td.no small{padding-left:29px}
+.ords td{vertical-align:middle;padding-block:5px}.ords th{white-space:nowrap}.ords .nw1,.ords .at b{white-space:nowrap}.ords .cut{display:none}.ords .no .at{height:22px;vertical-align:top}.ords .num,.what .num,.rows .num{font-variant-numeric:normal}
+.ords .ck input{display:block}.ords td.wh{width:100%;max-width:0}.ords td.c4{white-space:nowrap}.ords td.num,.ords td.no{white-space:nowrap}.ords td.no small{padding-left:29px}
 .wh1{display:flex;gap:10px;align-items:flex-start}.wh1 .pic{margin:1px 0}.wh1>div{flex:1}.ln{display:block}.ln+.ln{margin-top:5px}.nm1{display:block;font-weight:400}.ln small>*,.wh1 small>*{white-space:nowrap}.ln small,.wh1 small{display:flex;flex-wrap:wrap;gap:0 10px;color:var(--dim);font-size:14px;line-height:1.35}.wh1 small b{font-weight:600;color:var(--ink)}
 @container (max-width:940px){.ords .c4,.ords .lg .all{display:none}.ords .lg .cut{display:inline}}
 @container (max-width:840px){.ords .c3{display:none}}
 @container (max-width:730px){.ords .c2{display:none}}
-@container (max-width:520px){.ords .pic{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
+@container (max-width:520px){.ords .pic,.alike>span{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
 .side{overflow:auto;padding:16px 18px}.side .sec{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .sums .split{padding:3px 0}.sums .tot{font-weight:650}
 .sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sizes label,.two2 label{font-size:14px;color:var(--dim);display:block;margin-bottom:3px}.two2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .bill{display:flex;align-items:baseline;justify-content:space-between;margin:12px 0 2px}.bill strong{font-size:28px;letter-spacing:-.03em}
 .what li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.what li:first-child{padding-top:0}.what li+li{border-top:1px solid var(--line)}.what small{display:block;color:var(--dim);font-size:14px}.what .n{font-size:20px;text-align:center}.what .pn{display:block;font-size:17px;letter-spacing:-.01em}.what .ln small{display:flex}
-.group td{background:var(--soft);font-weight:600;padding-block:7px}.group td .btn{min-height:32px;margin:-2px 0;padding:0 11px}
+/* Orders with the same things stand under the first one, held together by a thin line. */
+.ords .first td,.ords .like:has(+.like) td{border-bottom:0}.ords .like td{padding-block:3px}.ords .like:not(:has(+.like)) td{padding-bottom:8px}
+.ords :is(.first,.like) td.no{position:relative}.ords :is(.first,.like) td.no::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k3)}.ords .first td.no::before{top:9px;border-radius:2px 2px 0 0}.ords .like:not(:has(+.like)) td.no::before{bottom:9px;border-radius:0 0 2px 2px}
+.ln.one{display:flex;gap:10px;align-items:baseline;white-space:nowrap}.ln.one+.ln{margin-top:0}.ln.one .nm1{overflow:hidden;text-overflow:ellipsis}.ln.one b{font-size:14px;font-weight:600;flex:none}
+.cut i{font-style:normal}.by{display:none}.alike{display:flex;align-items:center;flex-wrap:wrap;gap:0 14px;font-size:14px;color:var(--dim);white-space:nowrap}.alike .link{font-size:14px}.sift{display:none}
 
 /* Packing */
 .pack{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;min-height:0}
@@ -164,6 +168,8 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 .vo .sq{display:grid;place-items:center;align-self:stretch;color:var(--dim)}.vo .sq:hover{color:var(--ink)}.vo .sq svg.i,.vo>svg.i{width:18px;height:18px}.vo .nm2{padding:7px 4px;overflow:hidden}.vo b{font-weight:600}.vo b,.vo small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vo small{color:var(--dim);font-size:13.5px}
 .vfind{grid-template-columns:104px minmax(0,1fr) 84px;margin-top:12px}.vfound{max-height:236px;overflow:auto}.vfound .btn{min-height:32px}.vcost{margin-top:8px}.vcost .ck{align-items:flex-start}.vcost input{margin-top:2px}
 
+#news{position:fixed;right:18px;bottom:18px;z-index:7}.newsbox{width:330px;max-width:calc(100vw - 28px);background:var(--bg);border:1px solid var(--ctl);border-radius:14px;padding:16px 18px;box-shadow:0 6px 24px rgb(0 0 0/.16)}.newsbox p{margin-top:4px}.newsbox .acts{margin-top:12px}
+.dlg #wq{width:100%;margin:12px 0 4px}.dlg h3+dl{margin-top:4px}#wrows h3{margin-top:18px}#wrows dl{margin:0}#wrows dl>div{display:grid;grid-template-columns:200px minmax(0,1fr);gap:2px 18px;padding:9px 0;border-top:1px solid var(--line)}#wrows dl>div:first-child{border:0}#wrows dt{font-weight:600}#wrows dd{margin:0}#wrows small{display:block;color:var(--dim);font-size:14px;line-height:1.4;margin-top:2px}
 #toast{position:fixed;left:0;right:0;bottom:16px;display:flex;justify-content:center;pointer-events:none;z-index:6}
 .toast{background:var(--ink);color:var(--bg);border-radius:10px;padding:11px 16px;display:flex;gap:16px;max-width:92%;pointer-events:auto}.toast button{flex:none;text-decoration:underline;font-weight:600;white-space:nowrap}
 .veil{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:4}
@@ -177,3 +183,5 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 .two:not(.tree2) .list :is(th,td):nth-child(3):not([colspan]){display:none}
 .home>*{grid-column:span 6}.home :is(.hero,.span5,.span7,.span8,.span12){grid-column:span 12!important}.cmds{grid-template-columns:repeat(3,minmax(0,1fr))}.cmds .btn:nth-child(6):last-child{grid-column:span 3}.cmds .btn:nth-child(7):last-child{grid-column:span 2}.flow em{font-size:13px}.setp{grid-template-columns:168px minmax(0,1fr)}.setrow{grid-template-columns:minmax(0,1fr) 236px}#oq{flex:0 1 150px}.ohold .head{flex-wrap:nowrap}.ohold .head>:is(.btn,.tabs,h1){flex:none}.ohold .tabs button{padding:0 8px}.otools select{width:106px;padding:0 20px 0 9px;background-position:right 7px center}.otools #store{width:104px}.otools #service{width:120px}.otools #dueBy{width:96px}.otools #osort{width:128px}.otools .ck{margin-left:2px}
 }
+/* The place goes under the part when there is no room beside it. */
+@media(max-width:1180px){.things li{grid-template-columns:auto auto minmax(0,1fr)}.things .p{grid-column:3;justify-self:start}}

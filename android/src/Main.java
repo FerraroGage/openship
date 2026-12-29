@@ -30,6 +30,16 @@ public class Main extends Activity {
     /** How it stands with the PC: "", trying, lost or off. */
     private volatile String link = "";
     private volatile boolean asking;
+    /** The new version that was already told about, so that it is said once. */
+    private String told = "";
+    private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable hourly = new Runnable() {
+        @Override
+        public void run() {
+            Updates.look(getApplicationContext());
+            clock.postDelayed(this, 60 * 60 * 1000L);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -80,6 +90,7 @@ public class Main extends Activity {
             @Override
             public void run() {
                 tell();
+                news();
             }
         };
         if (saved() == null) web.loadUrl(OWN + "index.html");
@@ -178,6 +189,26 @@ public class Main extends Activity {
         }).start();
     }
 
+    /** Says once that a new version is there. It waits until the app is left, or goes in right away if asked to. */
+    private void news() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                java.io.File f = Updates.ready;
+                if (f == null || !open || isFinishing() || told.equals(Updates.number)) return;
+                told = Updates.number;
+                new AlertDialog.Builder(Main.this).setTitle("A new version is ready")
+                        .setMessage("Finish what you're doing first. " + (android.os.Build.VERSION.SDK_INT >= 31 ? "It goes in when you leave the app." : "Then press Update now on the page Connect to my PC."))
+                        .setNegativeButton("Later", null).setPositiveButton("Update now", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                Updates.install(getApplicationContext());
+                            }
+                        }).show();
+            }
+        });
+    }
+
     /** One of the app's own pages. */
     private void own(String page) {
         root = null;
@@ -202,7 +233,7 @@ public class Main extends Activity {
     protected void onStart() {
         super.onStart();
         open = true;
-        Updates.look(getApplicationContext());
+        clock.post(hourly);
     }
 
     /** Leaving the app is a good moment to put a new version in. */
@@ -210,6 +241,7 @@ public class Main extends Activity {
     protected void onStop() {
         super.onStop();
         open = false;
+        clock.removeCallbacks(hourly);
         if (!isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
     }
 

@@ -106,9 +106,9 @@ async function typed(t) {
   else if (d.from === 'email') await setting('email', t.value.trim());
   else if (d.from) { const f = { country: 'US', ...from(), [d.from]: t.value.trim() }; await setting('from', JSON.stringify(f)); }
   else if (t.id === 'model') { S.helper.model = t.value; await call('helper_pick', { model: t.value }); }
-  else if (d.pick || d.pickall || t.id === 'all') {
+  else if (d.pick || t.id === 'all') {
     if (!S.picked.size && S.order && d.pick !== String(S.order)) S.picked.add(S.order);
-    for (const id of d.pick ? [+d.pick] : d.pickall ? nums(d.pickall) : seen().map(o => o.id)) t.checked ? S.picked.add(id) : S.picked.delete(id);
+    for (const id of d.pick ? [+d.pick] : seen().map(o => o.id)) t.checked ? S.picked.add(id) : S.picked.delete(id);
     S.order = 0; fresh(); draw();
   } else return false;
   return true;

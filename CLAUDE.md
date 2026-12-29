@@ -42,6 +42,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/main.rs` | Commands that the screens call |
 | `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
+| `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
 | `ui/practice.js` | The Practice panel, and the offer of new orders on the Pack page |
 | `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
 | `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it |
@@ -151,7 +152,6 @@ APK with the key, then push it as `signed/OpenShip.apk` on top of the same commi
 
 ## Still open
 
-- No licence is picked yet.
 - The online voices were only tried against the stand-ins, never with a real key.
 - Finding, locking and boosting microphones was only tried with pretend ones, and what Windows answers when it blocks them comes from its documentation.
 - On Windows the workflow has done all of this for real: the voice files, 72 of 72 spoken commands from recordings, photo and icon look-ups, installing, packing, printing to a PDF printer, updating, and the installer's window.

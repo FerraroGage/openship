@@ -983,7 +983,7 @@ fn main() {
                     }
                     let _ = s.with(|d| d.daily_backup());
                     let _ = s.with(|d| d.forget_addresses());
-                    std::thread::sleep(Duration::from_secs(6 * 3600));
+                    std::thread::sleep(Duration::from_secs(3600));
                 }
             });
             let app4 = app.handle().clone();

@@ -55,6 +55,7 @@ tap 'Make a key'; sleep 3; adb shell dumpsys activity activities | grep -m1 Resu
 adb shell am start -W -n $app/.Main; down
 # Android doesn't tell what a box for a secret is called.
 tap secret-box; adb shell input text test-key; adb shell input keyevent 66; sleep 1; adb shell input keyevent 111
+sees 'A new version is ready'; shot 8-news; tap Later
 sees 'is ready. It goes in when you leave'; shot 8-ready
 [ "$(number)" = versionCode=1 ] || { echo "It is $(number)"; exit 1; }
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow

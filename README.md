@@ -50,6 +50,8 @@ npx @tauri-apps/cli@2 build
 
 [CLAUDE.md](CLAUDE.md) says where everything is and how the tests work.
 
-## Credits
+## Licence
+
+[MIT](LICENSE). You can use, change and share it, and sell it too, as long as the licence text stays with it.
 
 The typeface, the voices and the word list are other people's work. See [NOTICES.md](NOTICES.md).

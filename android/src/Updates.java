@@ -35,6 +35,8 @@ final class Updates {
     private static final int MOST = 60 << 20;
     static volatile String says = "";
     static volatile File ready;
+    /** Which version is ready. */
+    static volatile String number = "";
     private static volatile boolean busy;
     static Runnable changed;
 
@@ -117,6 +119,7 @@ final class Updates {
             to.delete();
             throw new Told("The new version didn't download right. Try again.");
         }
+        number = "" + best;
         ready = to;
         return "Version " + best + " is ready. It goes in when you leave the app.";
     }

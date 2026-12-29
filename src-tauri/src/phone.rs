@@ -25,7 +25,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
     "app.css" "text/css; charset=utf-8", "products.css" "text/css; charset=utf-8", "parcels.css" "text/css; charset=utf-8", "reports.css" "text/css; charset=utf-8", "small.css" "text/css; charset=utf-8",
     "remote.js" "text/javascript; charset=utf-8", "colors.js" "text/javascript; charset=utf-8", "logo.js" "text/javascript; charset=utf-8",
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
-    "orders.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
+    "orders.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
     "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8",
     "sound.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
