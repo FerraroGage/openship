@@ -117,17 +117,19 @@ th button+button{margin-left:11px}th button.on{color:var(--ink);font-weight:650}
 @container (max-width:940px){.ords .c4,.ords .lg .all{display:none}.ords .lg .cut{display:inline}}
 @container (max-width:840px){.ords .c3{display:none}}
 @container (max-width:730px){.ords .c2{display:none}}
-@container (max-width:520px){.ords .pic,.alike>span{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
+@container (max-width:520px){.ords .pic{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
 .side{overflow:auto;padding:16px 18px}.side .sec{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .sums .split{padding:3px 0}.sums .tot{font-weight:650}
 .sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sizes label,.two2 label{font-size:14px;color:var(--dim);display:block;margin-bottom:3px}.two2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .bill{display:flex;align-items:baseline;justify-content:space-between;margin:12px 0 2px}.bill strong{font-size:28px;letter-spacing:-.03em}
 .what li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.what li:first-child{padding-top:0}.what li+li{border-top:1px solid var(--line)}.what small{display:block;color:var(--dim);font-size:14px}.what .n{font-size:20px;text-align:center}.what .pn{display:block;font-size:17px;letter-spacing:-.01em}.what .ln small{display:flex}
-/* Orders with the same things stand under the first one, held together by a thin line. */
+/* Orders with the same things stand under a thin line that picks them all, held together by a line down the side. */
+.gline{cursor:pointer}.ords .gline td{border-bottom:0;padding-block:5px 0}.gline:hover .t{color:var(--ink)}
+.alike{display:flex;align-items:center;gap:0 14px;font-size:14px;line-height:1.3;color:var(--dim);white-space:nowrap}.alike::after{content:"";flex:1;height:1px;background:var(--line)}.alike .t{font-weight:600}.alike .link{font-size:14px}.gline.on .t{color:var(--ink)}
 .ords .first td,.ords .like:has(+.like) td{border-bottom:0}.ords .like td{padding-block:3px}.ords .like:not(:has(+.like)) td{padding-bottom:8px}
-.ords :is(.first,.like) td.no{position:relative}.ords :is(.first,.like) td.no::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k3)}.ords .first td.no::before{top:9px;border-radius:2px 2px 0 0}.ords .like:not(:has(+.like)) td.no::before{bottom:9px;border-radius:0 0 2px 2px}
-.ln.one{display:flex;gap:10px;align-items:baseline;white-space:nowrap}.ln.one+.ln{margin-top:0}.ln.one .nm1{overflow:hidden;text-overflow:ellipsis}.ln.one b{font-size:14px;font-weight:600;flex:none}
-.cut i{font-style:normal}.by{display:none}.alike{display:flex;align-items:center;flex-wrap:wrap;gap:0 14px;font-size:14px;color:var(--dim);white-space:nowrap}.alike .link{font-size:14px}.sift{display:none}
+.ords :is(.first,.like) td.no{position:relative}.ords :is(.first,.like) td.no::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k3)}.ords tr.on:is(.first,.like) td.no::before{background:var(--ink)}.ords .first td.no::before{top:5px;border-radius:2px 2px 0 0}.ords .like:not(:has(+.like)) td.no::before{bottom:9px;border-radius:0 0 2px 2px}
+.cut i{font-style:normal}.ln.one{display:flex;gap:10px;align-items:baseline;white-space:nowrap}.ln.one+.ln{margin-top:0}.ln.one .nm1{overflow:hidden;text-overflow:ellipsis}.ln.one b{font-size:14px;font-weight:600;flex:none}
+.by{display:none}.sift{display:none}
 
 /* Packing */
 .pack{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;min-height:0}
@@ -449,12 +451,12 @@ main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inlin
 .ords tr[data-o]{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:0 9px;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);grid-template-areas:"ck wh wh wh" "ck who due total";align-items:center}.ords tr[data-o]:last-child{border:0}
 .ords.ords tr[data-o]>td{display:block;padding:0;border:0;width:auto}.ords tr.on{box-shadow:inset 3px 0 0 var(--ink)}.ords tr[data-o]:active{background:var(--soft)}
 .ords.ords tr[data-o]>td.ck{grid-area:ck;display:grid;place-items:center;width:auto;margin:-9px 0;align-self:stretch}.ords.ords td.wh{grid-area:wh;max-width:none}
-.ords .pic{display:grid}.ords .alike>span{display:inline}.ords .wh1{margin-bottom:3px}.ords .wh1 small{flex-wrap:nowrap;overflow:hidden}.ords .wh1 small>*:last-child{overflow:hidden;text-overflow:ellipsis}
+.ords .pic{display:grid}.ords .wh1{margin-bottom:3px}.ords .wh1 small{flex-wrap:nowrap;overflow:hidden}.ords .wh1 small>*:last-child{overflow:hidden;text-overflow:ellipsis}
 /* The order's number and who bought it share a line. */
 .ords .cut i{display:none}.ords.ords td.no{grid-area:who;font-size:14.5px;min-width:0;white-space:nowrap}.ords.ords tr[data-o]>td.no{display:flex;align-items:baseline;gap:7px}.ords td.no .at{flex:none;height:auto}.ords td.no .at{gap:6px}.ords td.no b{font-weight:500}.ords .by{display:block;color:var(--dim);overflow:hidden;text-overflow:ellipsis}.ords td.no small{flex:none;padding:0;font-size:14px;color:var(--ink)}.ords .lg .all,.ords .md .all{display:none}.ords .lg .cut,.ords .md .cut{display:inline}
 .ords.ords tr[data-o]>:is(td.c3,td.c2,td.c4){display:none}.ords td:nth-child(6){grid-area:due;text-align:right;font-size:14.5px;color:var(--dim)}
 .ords td:last-child{grid-area:total;font-weight:600;min-width:54px;font-size:15px}.ords td:last-child small{font-weight:400}
-.ords tr.first{border:0}.ords tr.like{padding-block:7px}.ords tr.like:has(+.like){border:0}.ords.ords tr.like>td.ck{margin:-7px 0}.ords .alike{padding-bottom:4px;gap:0 16px}.alike .link{min-height:34px;margin:-3px 0;padding:0 2px}
+.ords tr.first{border:0}.ords tr.like{padding-block:7px}.ords tr.like:has(+.like){border:0}.ords.ords tr.like>td.ck{margin:-7px 0}.ords tr.gline{display:flex;padding-right:14px}.ords.ords tr.gline td{display:block;padding:0;border:0}.ords.ords tr.gline td.ck{width:52px;flex:none;order:0}.ords tr.gline td:last-child{flex:1;min-width:0;font-weight:400;font-size:14px}.ords .alike{min-height:36px;margin-bottom:-5px}.alike button{min-height:36px}.ords tr.gline.on{box-shadow:inset 3px 0 0 var(--ink);background:var(--soft)}
 .ords.ords :is(.first,.like) td.no{position:static}.ords tr:is(.first,.like){position:relative}.ords.ords :is(.first,.like) td.no::before{left:42px}
 .ords tr:has(td.empty),.ords td.empty,.parts tr:has(td.empty),.parts td.empty{display:block;background:var(--bg);border-radius:14px}
 .parts tr[data-i]{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:0 12px;background:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:8px;grid-template-areas:"pic name count" "pic no price" "pic place price"}
@@ -1400,7 +1402,7 @@ const A = {
 };
 document.addEventListener('click', guard(async e => {
   if (e.target.closest('td.ck')) return;
-  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-behind]');
+  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind]');
   if (!t || t.disabled) return;
   const [k, v] = Object.entries(t.dataset)[0] || [];
   if (A[k]) await A[k](v, e);
@@ -1687,14 +1689,16 @@ const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><
 // With several parts, each gets one line. Where they are shows on hover, in the panel and on the Pack page.
 const shortLine = l => `<span class="ln one" title="${esc(placeOf(l))}"><span class="nm1">${esc(thing(l))}</span>${partOf(l) ? `<b>${esc(partOf(l))}</b>` : ''}</span>`;
 const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
-// `like` holds the rest of a group for the first of them, and is true for the others. Those say only what differs.
-const orow = (o, like) => { const w = weighs(o), more = like === true || Array.isArray(like), extra = o.packed && o.status === 'ready' ? 'Packed' : o.service === 'Standard' ? '' : o.service; return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}${more ? ' like' : like ? ' first' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
+// `like` is 'first' for the first order of a group, and 'more' for the others. Those say only what differs.
+const orow = (o, like) => { const w = weighs(o), more = like === 'more', extra = o.packed && o.status === 'ready' ? 'Packed' : o.service === 'Standard' ? '' : o.service; return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}${more ? ' like' : like ? ' first' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
   <td class="no"><span class="at">${logo(shopOf(o))}<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut"><i>…</i>${esc(o.no.slice(-6))}</span></b></span>${extra ? `<small>${esc(extra)}</small>` : ''}<span class="by">${esc(o.to.name)}</span></td>
-  <td class="wh">${Array.isArray(like) ? `<div class="alike"><span>${like.length - 1} more like it</span><button class="link" data-pickgroup="${like}">Pick all ${like.length}</button><button class="link" data-packthese="${like}">Pack all</button></div>` : ''}${more ? (o.note ? `<small class="nt">${esc(o.note)}</small>` : '') : `<div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.length > 1 ? o.lines.slice(0, 3).map(shortLine).join('') : o.lines.map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`}</td>
+  <td class="wh">${more ? (o.note ? `<small class="nt">${esc(o.note)}</small>` : '') : `<div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.length > 1 ? o.lines.slice(0, 3).map(shortLine).join('') : o.lines.map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`}</td>
   <td class="c4" title="${esc([o.to.city, o.to.state].filter(Boolean).join(', '))}">${esc(o.to.name)}</td>
   <td class="c3 nw1" title="${esc(clockTime(o.placed))}">${age(o.placed)}</td><td class="${o.status === 'shipped' ? 'pcell' : 'nw1'}">${o.status === 'shipped' ? parcelCell(o) : due(o)}</td>
   <td class="num c2">${w.oz ? `${w.sure ? '' : '<span class="dim" title="Added up from the parts">about</span> '}${weightShown(w.oz)}` : '<span class="dim">No weight</span>'}</td><td class="num c2">${units(o)}</td><td class="num">${money(o.total)}<small>${lab(o)}</small></td></tr>`; };
 const WIDE = 9;
+// The thin line on top of a group. Pressing it picks the whole group.
+const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
 const orows = () => {
   const list = seen(), shown = list.slice(0, 400);
   if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
@@ -1702,7 +1706,7 @@ const orows = () => {
   const groups = new Map();
   for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
   const body = pref('groupOrders') === '1' && S.tab === 'ready'
-    ? [...groups.values()].map(g => g.map((o, n) => orow(o, g.length < 2 ? '' : !n ? 'first' : n === 1 ? g.map(o => o.id) : true)).join('')).join('')
+    ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + g.map((o, n) => orow(o, g.length < 2 ? '' : n ? 'more' : 'first')).join('')).join('')
     : shown.map(o => orow(o)).join('');
   return body + (list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
 };

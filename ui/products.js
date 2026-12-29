@@ -539,7 +539,7 @@ const A = {
 };
 document.addEventListener('click', guard(async e => {
   if (e.target.closest('td.ck')) return;
-  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-behind]');
+  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind]');
   if (!t || t.disabled) return;
   const [k, v] = Object.entries(t.dataset)[0] || [];
   if (A[k]) await A[k](v, e);

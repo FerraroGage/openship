@@ -108,17 +108,19 @@ th button+button{margin-left:11px}th button.on{color:var(--ink);font-weight:650}
 @container (max-width:940px){.ords .c4,.ords .lg .all{display:none}.ords .lg .cut{display:inline}}
 @container (max-width:840px){.ords .c3{display:none}}
 @container (max-width:730px){.ords .c2{display:none}}
-@container (max-width:520px){.ords .pic,.alike>span{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
+@container (max-width:520px){.ords .pic{display:none}.ords .md .all{display:none}.ords .md .cut{display:inline}.ords.ords :is(th,td){padding-left:6px;padding-right:6px}.ords.ords :is(th,td).ck{width:38px;padding-left:14px}.ords.ords :is(th,td):last-child{padding-right:14px}th button+button{margin-left:8px}}
 .side{overflow:auto;padding:16px 18px}.side .sec{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .sums .split{padding:3px 0}.sums .tot{font-weight:650}
 .sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sizes label,.two2 label{font-size:14px;color:var(--dim);display:block;margin-bottom:3px}.two2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .bill{display:flex;align-items:baseline;justify-content:space-between;margin:12px 0 2px}.bill strong{font-size:28px;letter-spacing:-.03em}
 .what li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.what li:first-child{padding-top:0}.what li+li{border-top:1px solid var(--line)}.what small{display:block;color:var(--dim);font-size:14px}.what .n{font-size:20px;text-align:center}.what .pn{display:block;font-size:17px;letter-spacing:-.01em}.what .ln small{display:flex}
-/* Orders with the same things stand under the first one, held together by a thin line. */
+/* Orders with the same things stand under a thin line that picks them all, held together by a line down the side. */
+.gline{cursor:pointer}.ords .gline td{border-bottom:0;padding-block:5px 0}.gline:hover .t{color:var(--ink)}
+.alike{display:flex;align-items:center;gap:0 14px;font-size:14px;line-height:1.3;color:var(--dim);white-space:nowrap}.alike::after{content:"";flex:1;height:1px;background:var(--line)}.alike .t{font-weight:600}.alike .link{font-size:14px}.gline.on .t{color:var(--ink)}
 .ords .first td,.ords .like:has(+.like) td{border-bottom:0}.ords .like td{padding-block:3px}.ords .like:not(:has(+.like)) td{padding-bottom:8px}
-.ords :is(.first,.like) td.no{position:relative}.ords :is(.first,.like) td.no::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k3)}.ords .first td.no::before{top:9px;border-radius:2px 2px 0 0}.ords .like:not(:has(+.like)) td.no::before{bottom:9px;border-radius:0 0 2px 2px}
-.ln.one{display:flex;gap:10px;align-items:baseline;white-space:nowrap}.ln.one+.ln{margin-top:0}.ln.one .nm1{overflow:hidden;text-overflow:ellipsis}.ln.one b{font-size:14px;font-weight:600;flex:none}
-.cut i{font-style:normal}.by{display:none}.alike{display:flex;align-items:center;flex-wrap:wrap;gap:0 14px;font-size:14px;color:var(--dim);white-space:nowrap}.alike .link{font-size:14px}.sift{display:none}
+.ords :is(.first,.like) td.no{position:relative}.ords :is(.first,.like) td.no::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k3)}.ords tr.on:is(.first,.like) td.no::before{background:var(--ink)}.ords .first td.no::before{top:5px;border-radius:2px 2px 0 0}.ords .like:not(:has(+.like)) td.no::before{bottom:9px;border-radius:0 0 2px 2px}
+.cut i{font-style:normal}.ln.one{display:flex;gap:10px;align-items:baseline;white-space:nowrap}.ln.one+.ln{margin-top:0}.ln.one .nm1{overflow:hidden;text-overflow:ellipsis}.ln.one b{font-size:14px;font-weight:600;flex:none}
+.by{display:none}.sift{display:none}
 
 /* Packing */
 .pack{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;min-height:0}

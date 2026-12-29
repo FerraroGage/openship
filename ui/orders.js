@@ -73,14 +73,16 @@ const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><
 // With several parts, each gets one line. Where they are shows on hover, in the panel and on the Pack page.
 const shortLine = l => `<span class="ln one" title="${esc(placeOf(l))}"><span class="nm1">${esc(thing(l))}</span>${partOf(l) ? `<b>${esc(partOf(l))}</b>` : ''}</span>`;
 const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
-// `like` holds the rest of a group for the first of them, and is true for the others. Those say only what differs.
-const orow = (o, like) => { const w = weighs(o), more = like === true || Array.isArray(like), extra = o.packed && o.status === 'ready' ? 'Packed' : o.service === 'Standard' ? '' : o.service; return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}${more ? ' like' : like ? ' first' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
+// `like` is 'first' for the first order of a group, and 'more' for the others. Those say only what differs.
+const orow = (o, like) => { const w = weighs(o), more = like === 'more', extra = o.packed && o.status === 'ready' ? 'Packed' : o.service === 'Standard' ? '' : o.service; return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}${more ? ' like' : like ? ' first' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
   <td class="no"><span class="at">${logo(shopOf(o))}<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut"><i>…</i>${esc(o.no.slice(-6))}</span></b></span>${extra ? `<small>${esc(extra)}</small>` : ''}<span class="by">${esc(o.to.name)}</span></td>
-  <td class="wh">${Array.isArray(like) ? `<div class="alike"><span>${like.length - 1} more like it</span><button class="link" data-pickgroup="${like}">Pick all ${like.length}</button><button class="link" data-packthese="${like}">Pack all</button></div>` : ''}${more ? (o.note ? `<small class="nt">${esc(o.note)}</small>` : '') : `<div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.length > 1 ? o.lines.slice(0, 3).map(shortLine).join('') : o.lines.map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`}</td>
+  <td class="wh">${more ? (o.note ? `<small class="nt">${esc(o.note)}</small>` : '') : `<div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.length > 1 ? o.lines.slice(0, 3).map(shortLine).join('') : o.lines.map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div>`}</td>
   <td class="c4" title="${esc([o.to.city, o.to.state].filter(Boolean).join(', '))}">${esc(o.to.name)}</td>
   <td class="c3 nw1" title="${esc(clockTime(o.placed))}">${age(o.placed)}</td><td class="${o.status === 'shipped' ? 'pcell' : 'nw1'}">${o.status === 'shipped' ? parcelCell(o) : due(o)}</td>
   <td class="num c2">${w.oz ? `${w.sure ? '' : '<span class="dim" title="Added up from the parts">about</span> '}${weightShown(w.oz)}` : '<span class="dim">No weight</span>'}</td><td class="num c2">${units(o)}</td><td class="num">${money(o.total)}<small>${lab(o)}</small></td></tr>`; };
 const WIDE = 9;
+// The thin line on top of a group. Pressing it picks the whole group.
+const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
 const orows = () => {
   const list = seen(), shown = list.slice(0, 400);
   if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
@@ -88,7 +90,7 @@ const orows = () => {
   const groups = new Map();
   for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
   const body = pref('groupOrders') === '1' && S.tab === 'ready'
-    ? [...groups.values()].map(g => g.map((o, n) => orow(o, g.length < 2 ? '' : !n ? 'first' : n === 1 ? g.map(o => o.id) : true)).join('')).join('')
+    ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + g.map((o, n) => orow(o, g.length < 2 ? '' : n ? 'more' : 'first')).join('')).join('')
     : shown.map(o => orow(o)).join('');
   return body + (list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
 };

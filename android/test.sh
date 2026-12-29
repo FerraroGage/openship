@@ -36,7 +36,7 @@ sees() {
 }
 # The End key: on a slow phone a swipe can turn into a long press, which picks text.
 down() { for _ in 1 2; do adb shell input keyevent 123; sleep 1; done; }
-python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null" EXIT
+python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null || true" EXIT
 adb install -r "$1"
 adb shell am start -W -n $app/.Main
 
