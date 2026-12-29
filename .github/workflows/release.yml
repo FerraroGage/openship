@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, like 0.2.0. Leave empty to use the next one.
+        required: false
+  # Every change is built and tested too, but only the button above puts out a release.
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "android/**", ".github/workflows/android.yml"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  TAURI: "@tauri-apps/cli@2.13.1"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          python3 scripts/version.py >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            installer/target
+          key: windows-${{ hashFiles('src-tauri/Cargo.lock', 'installer/Cargo.lock') }}
+          restore-keys: windows-
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked
+        working-directory: installer
+      - uses: actions/cache@v6
+        with:
+          path: voice
+          key: voice-files-1
+      - name: Get the voice files and listen to every command
+        shell: bash
+        env:
+          OPENSHIP_VOICE: ${{ github.workspace }}/voice
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml gets_the_voice -- --ignored --nocapture
+          cargo test --locked --manifest-path src-tauri/Cargo.toml hears_what_it_says -- --ignored --nocapture
+      - name: Look up a real photo and the stores' icons
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml finds_real_photos -- --ignored --nocapture
+      - shell: bash
+        run: |
+          echo "{\"version\":\"$VERSION\"}" > release.json
+          npx --yes "$TAURI" build --bundles nsis --config release.json -- --locked
+          python scripts/installer.py "$VERSION" "src-tauri/target/release/bundle/nsis/OpenShip_${VERSION}_x64-setup.exe" OpenShip-Setup.exe
+      - run: node scripts/clash.mjs
+      - run: python scripts/preview.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            OpenShip-Setup.exe
+            OpenShip-Preview.html
+          if-no-files-found: error
+      - name: Install it, use it and update it
+        shell: pwsh
+        run: scripts/smoke.ps1
+      - name: Go through the installer's window
+        shell: pwsh
+        run: scripts/window.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: warn
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [version, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+      - run: |
+          cat > start.md <<'END'
+          A test version.
+
+          - Windows: `OpenShip-Setup.exe`. If Windows warns about an unknown publisher, press More info, then Run anyway.
+          - Just looking: `OpenShip-Preview.html` opens in any browser.
+          END
+          gh release create "v$VERSION" OpenShip-Setup.exe OpenShip-Preview.html \
+            --target "$GITHUB_SHA" --title "OpenShip ($VERSION)" --notes-file start.md

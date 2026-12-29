@@ -1,0 +1,107 @@
+// Opens the screens in Chromium at the sizes of phones, tablets and a computer, goes through all of them, takes
+// pictures, and names whatever is cut off, too small to press or too small to type in.
+// Usage: NODE_MODULES=<folder with playwright-core and @sparticuz/chromium> node scripts/look.mjs <address> <pictures> [only these sizes]
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+const need = createRequire(`${process.env.NODE_MODULES || '/home/user/shot/node_modules'}/x.js`);
+const get = async n => { const m = await import(pathToFileURL(need.resolve(n))); return m.default?.chromium ? m.default : m.default && !m.chromium ? m.default : m; };
+const { chromium } = await get('playwright-core'), chrome = await get('@sparticuz/chromium');
+export const browse = () => chromium.launch({ args: [...chrome.args.filter(a => !/single-process|no-zygote/.test(a)), '--no-proxy-server'], executablePath: process.env.CHROMIUM || undefined, headless: true }).catch(async () => chromium.launch({ args: [...chrome.args, '--no-proxy-server'], executablePath: await chrome.executablePath(), headless: true }));
+export const SIZES = { p390: [390, 844, true], p360: [360, 740, true], tablet: [820, 1100, true], wide: [1280, 800, false] };
+
+// Runs in the page.
+export const wrong = touch => {
+  const out = [], w = innerWidth, seen = e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return r.width && r.height && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0; };
+  const name = e => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''} “${(e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 40)}”`;
+  const slides = e => { for (let p = e; p && p !== document.body; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1 && p.id !== 'main') return true; };
+  if (document.scrollingElement.scrollWidth > w + 1) out.push(`the page is ${document.scrollingElement.scrollWidth} wide`);
+  const m = document.querySelector('#main');
+  if (m && m.scrollWidth > m.clientWidth + 1) out.push(`main is ${m.scrollWidth} wide in ${m.clientWidth}`);
+  for (const e of document.querySelectorAll('#app *,#dlg *,#strip *,#toast *')) {
+    if (!seen(e) || e.closest('.gone') || e.closest('svg') && e.tagName !== 'svg') continue;
+    const r = e.getBoundingClientRect();
+    if ((r.right > w + 1 || r.left < -1) && !slides(e) && !e.closest('.gone')) out.push(`off the screen: ${name(e)} ${Math.round(r.left)} to ${Math.round(r.right)}`);
+    if (e.children.length === 0 && e.scrollWidth > e.clientWidth + 2 && e.clientWidth && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName) && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).textOverflow !== 'ellipsis') out.push(`cut off: ${name(e)}`);
+    if (!touch) continue;
+    if (e.matches('button,a,select,input:not([type=checkbox],[type=radio],[type=range],[type=color])') && r.height < 43.5 && !e.closest('p,td.c-name') && !e.matches('.nm')) out.push(`only ${Math.round(r.height)} high: ${name(e)}`);
+    if (e.matches('input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`letters of ${getComputedStyle(e).fontSize}: ${name(e)}`);
+  }
+  return [...new Set(out)].slice(0, 12);
+};
+
+export async function tour(p, out, tag, touch, far) {
+  const bad = [], nap = ms => p.waitForTimeout(ms), pic = async (n, full) => {
+    await nap(120);
+    if (full) {
+      // The page scrolls inside itself, so the window is made as tall as what is in it.
+      const v = p.viewportSize(), h = await p.evaluate(() => { const m = document.querySelector('#main'); return innerHeight + Math.max(0, m.scrollHeight - m.clientHeight); });
+      await p.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+      await p.setViewportSize({ width: v.width, height: Math.min(h, 5000) }); await nap(60);
+      await p.screenshot({ path: `${out}/${tag}-${n}-full.png` });
+      await p.setViewportSize(v); await nap(40);
+    } else await p.screenshot({ path: `${out}/${tag}-${n}.png` });
+    for (const w of await p.evaluate(wrong, touch)) bad.push(`${tag} ${n}: ${w}`);
+  };
+  const click = async q => { await p.locator(q).first().click({ timeout: 5000 }); await nap(120); };
+  const small = await p.evaluate(() => SMALL.matches), view = async v => { if (small && ['reports', 'stores', 'set'].includes(v)) await click('nav [data-view=more]'); await click(small && ['reports', 'stores', 'set'].includes(v) ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
+  await view('home'); await pic('home'); if (small) await pic('home', true);
+  await view('orders'); await pic('orders');
+  await p.evaluate(() => { document.querySelector('#main').scrollTop = 600; });
+  await click('tr[data-o] td.wh'); await pic('order'); if (small) await pic('order', true);
+  if (small) { await p.goBack(); await nap(200); if (await p.evaluate(() => S.order || S.view !== 'orders')) bad.push(`${tag}: Back from an order didn't lead to the list`); } else await click('.side [data-none]');
+  await click('.ords [data-pick]'); await p.locator('.ords [data-pick]').nth(2).click(); await pic('picking');
+  if (small) { await click('[data-peek]'); await pic('picked'); await click('[data-goback]'); await click('.pickbar [data-none]'); } else await click('.side [data-none]');
+  await view('items'); await pic('items'); await click('.parts tr[data-i] .c-partNo'); await pic('item'); if (small) await pic('item', true);
+  await click('#side [data-big]'); await pic('part'); if (small) await pic('part', true);
+  await click('[data-leave]'); if (small) await click('[data-goback]');
+  await click('.head [data-new]'); await pic('new'); await click('[data-more-numbers]'); await click('[data-cancel]');
+  await click('[data-view=places]'); await pic('places'); await p.locator('.tree [data-place]').nth(2).click(); await pic('place'); await click('[data-rename]'); await pic('rename'); await click('#dlg [data-shut]'); if (small) await click('[data-goback]');
+  await click('.head [data-view=items]'); await click('.parts tr[data-i] .c-partNo');
+  if (await p.locator('[data-sell]').count()) await click('[data-sell]'); else { if (small) await click('[data-goback]'); await click('[data-view=ebay]'); }
+  await pic('ebay'); await click('[data-unsell]');
+  if (small) { await click('nav [data-view=more]'); await pic('more'); }
+  await view('reports'); await pic('reports'); if (small) await pic('reports', true);
+  await view('stores'); await pic('stores');
+  await view('set'); await pic('settings'); if (small) await pic('settings', true);
+  await click('[data-scheme]'); await pic('scheme'); await click('#dlg [data-shut]');
+  await view('pack'); await pic('ready');
+  if (!await p.locator('[data-packthese]').count()) return bad;
+  await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);
+  await click('[data-do=print]'); await nap(600); await pic('printed');
+  await click('[data-do=next]'); await nap(300); if (await p.evaluate(() => S.pack.run.at === 0)) await click('[data-do=next]'); await nap(300); await pic('next');
+  if (await p.evaluate(() => S.pack.run.at !== 1)) bad.push(`${tag}: Next didn't lead to the next group`);
+  // Back opens it again, so the list is whole for the next size.
+  await click('[data-do=back]'); await nap(300);
+  if (await p.evaluate(() => S.pack.run.at !== 0 || S.pack.run.stops[0].done)) bad.push(`${tag}: Back didn't open the group again`);
+  await click('[data-endpack]');
+  return bad;
+}
+
+export async function open(b, address, [width, height, touch], dark, first, then) {
+  const x = await b.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, colorScheme: dark ? 'dark' : 'light', ...(touch ? { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36' } : {}) });
+  const p = await x.newPage(), errors = [];
+  p.setDefaultTimeout(8000);
+  p.on('pageerror', e => errors.push(`error: ${e.message}`)); p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  await first?.(p);
+  await p.goto(then || address); await p.waitForSelector('nav [data-view=home]'); await p.waitForTimeout(400);
+  return { x, p, errors };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [address, out, only] = process.argv.slice(2);
+  fs.mkdirSync(out, { recursive: true });
+  const b = await browse(); let n = 0;
+  for (const [tag, size] of Object.entries(SIZES)) for (const dark of [false, true]) {
+    if (only && !`${tag}${dark ? '-dark' : ''}`.match(only)) continue;
+    const { x, p, errors } = await open(b, address, size, dark);
+    let bad;
+    try { bad = await tour(p, out, `${tag}${dark ? '-dark' : ''}`, size[2]); } catch (e) { bad = [`${tag}: ${e.message.split('\n').slice(0, 4).join(' ')}`]; await p.screenshot({ path: `${out}/${tag}-stopped.png` }); }
+    for (const w of [...bad, ...errors]) { n++; console.log('FAIL', w); }
+    console.log('done', tag, dark ? 'dark' : 'light');
+    await x.close();
+  }
+  await b.close();
+  console.log(n ? `${n} things to look at` : 'ALL GOOD');
+  process.exit(n ? 1 : 0);
+}

@@ -1,0 +1,174 @@
+# Setting up OpenShip
+
+You can try everything first with sample orders and practice labels. No account is needed for that. **Practice**, further down, lets new orders come in like on a real day.
+
+Accounts and keys have to belong to an adult, because every store below asks for that.
+
+## Shopify
+
+The quickest one, about five minutes.
+
+1. Open the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in as the owner of the shop.
+2. Press **Create app** and give it any name.
+3. Add these access scopes and press **Release**: `read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders`
+4. Press **Install app** and pick your shop. The app and the shop have to be in the same organization.
+5. Open **Settings**, and copy the Client ID and Client secret into OpenShip with your myshopify.com name.
+
+Shopify shows an app the last 60 days of orders.
+
+## Walmart
+
+You need a seller account that Walmart has approved. Sign in to the [Developer Portal](https://developer.walmart.com), and copy the Client ID and Client secret into OpenShip.
+
+## eBay
+
+1. Sign in at [developer.ebay.com](https://developer.ebay.com/my/keys) and open **Application Keys**. Under **Production**, make a keyset.
+2. eBay asks how you deal with deleted accounts before it turns the keys on. The answer is yours to give. This app keeps a buyer's name and address on your own computer until 30 days after the order ships, and the rest of the order after that.
+3. Copy the **App ID** and **Cert ID** into OpenShip.
+4. Next to the App ID, open **User Tokens**. Under **Get a Token from eBay via Your Application**, add a redirect URL. Leave the accepted and declined addresses as they are. Copy the **RuName** into OpenShip.
+5. Press **Sign in to eBay**, sign in and press **Agree**. Copy the whole address of the page you end on and paste it into OpenShip. Be quick, because it only works for a few minutes.
+
+If you linked eBay in the first version, disconnect it and connect it again, so that eBay lets the app send tracking numbers.
+
+## Amazon
+
+Amazon has to approve you first, and that can take a while. You need a Professional selling plan.
+
+1. In Seller Central, open **Apps and Services**, then **Develop Apps**.
+2. Register as a private developer, and ask for the roles for orders and for shipping to customers.
+3. Once approved, add an app client, authorize it for your own shop, and copy the Client ID, Client secret and refresh token into OpenShip.
+
+Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
+
+## Postage
+
+Shipping labels are bought through your own [Shippo](https://goshippo.com) account. The free plan has 30 labels a month, and more cost a few cents each on top of the postage.
+
+- Without a key, the app prints practice labels.
+- A key that starts with `shippo_test_` gives test labels. They cost nothing and can't be mailed.
+- A key that starts with `shippo_live_` buys real postage. The app reads out the price and buys nothing until you say yes, unless you set a limit under **Settings**.
+
+Fill in where you ship from under **Settings** first.
+
+**Get the price** shows what every carrier asks, with the days it takes, and marks the cheapest and the quickest. The app picks USPS unless another carrier is cheaper by more than 50 cents. Press another one to change it. Which carrier is preferred, and how much more it may cost, is under **Settings**.
+
+## Where a parcel is
+
+Shipped orders show whether the parcel is on its way, out for delivery, delivered, or has a problem. The app looks by itself every few hours and stops when it has arrived, or after 45 days. **Where is it** looks right away, and the button next to it opens the carrier's own page. On the **Shipped** tab you can show only the ones with a problem, or the ones that haven't moved for 5 days.
+
+If you sent something without a label from here, mark it as shipped and type in its tracking number. The app follows USPS numbers when USPS is connected and the parcel was sent with your own USPS account. For the others it opens the carrier's page.
+
+## USPS directly
+
+You don't need this to buy USPS labels. It shows USPS's own prices next to the others.
+
+1. Open [Getting Started](https://developers.usps.com/getting-started) at USPS, and make a free USPS Business Account.
+2. Under **My Apps**, add an app and accept its terms.
+3. Copy the **Consumer Key** and **Consumer Secret** into OpenShip, under **Stores**.
+
+USPS can also check addresses before you buy a label. It asks for a paid licence for that, so it is off until you turn it on under **Settings**. When USPS writes an address another way, you see both and pick one.
+
+[What each shipping company gives a small seller](shipping.md) has the details.
+
+## Voice
+
+Press **Download** on the Pack page once. It gets about 630 MB, and after that everything you say stays on this computer.
+
+| Say | What happens |
+|---|---|
+| Print labels | Prints for the whole group, or reads out the price first |
+| Pay for the labels | Buys, right after a price was read out |
+| Next one | Marks the group as packed and goes on |
+| Skip this one | Leaves it for the end |
+| Go back | Opens the group before |
+| Pause, keep going | Stops and starts again. While paused, only "keep going" works |
+| Say that again | Reads it out once more |
+| It weighs twelve ounces | Sets the weight |
+| Where are the mugs? | Finds a product or an order |
+| How many are left? | Counts what is still to pack |
+| What does UPS cost? | Says what that carrier asks, and buys nothing |
+| Add them | Puts new orders that came in on the list |
+| Not now | Leaves them for another time |
+| Use USPS | Changes this group to that carrier and reads out the new price |
+
+A command only counts when it is all you say. "Skip this one" skips, and "did you skip lunch" does nothing. Two or three words are heard better than one.
+
+A headset works best. With speakers, the app leaves its own voice out of what it hears.
+
+### Microphone and speakers
+
+The first time you open OpenShip, a short setup goes through this with you. **Settings, Updates and data, Run the setup again** opens it once more.
+
+Under **Settings**, **Voice**, every microphone has a bar that shows what it hears right now.
+
+- **Find my microphone** listens with all of them while you say one sentence, and picks the one that hears you best. It says why. A quiet microphone can win too, because OpenShip turns it up.
+- **Lock this microphone** means that no other one is ever used. When it is unplugged, OpenShip says so and waits, and goes on by itself when it is back. Without the lock, another microphone steps in when yours is gone or gives no sound for eight seconds, and yours takes over again when it is back.
+- **Microphone boost** is automatic. Pick a fixed amount if that suits your microphone better.
+- **Speakers**: press one to use it, and it says a sentence. When they are unplugged, OpenShip reads out on others and says so.
+
+All of this counts right away, also in the middle of packing, and so do another voice, its speed and the volume. OpenShip remembers what you picked after a restart, also when Windows changes its own choice.
+
+**Try it out**, at the end of the Voice settings, shows what OpenShip hears, what it would do, and how long it took from your last word. It never touches an order.
+
+If no microphone hears anything, Windows may keep desktop apps away from it. OpenShip then says so and has a button that opens the right page. Turn on **Let desktop apps access your microphone** there.
+
+### Other voices
+
+Under **Settings**, **Voice**, press the arrow next to a voice to listen, and press its name to pick it. There are four ways to get more.
+
+- **Get more voices** downloads eight that sound more like a person, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
+- **Add from a file** takes any [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en) in English. Download its `.onnx` and `.onnx.json` files into one folder, and pick the `.onnx` file. Its MODEL_CARD says what it may be used for, and some are not for business.
+- **Use Fish Audio** plays voices from [Fish Audio](https://fish.audio) with your own [key](https://fish.audio/app/api-keys). Search by name, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
+- **Other services** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
+
+Prices and terms are from December 2026. Look at each site before you count on them.
+
+With an online voice, what to pack is sent to that service to be read out. A sentence with a buyer's name, address or order number is never sent. A voice on your computer says it. The same voice steps in when an online one takes longer than about a second to begin. After three times in a row it takes over for five minutes, and the Pack page says so.
+
+Sentences are kept on your computer, up to 200 MB, so that the same words start at once the next time and aren't paid for twice. Those about a buyer are not kept.
+
+The quick voices are Supertonic 3 (MIT license) and the eight others are Kokoro (Apache 2.0). Both may be used for business. The list of how words sound comes from Misaki (Apache 2.0).
+
+## New orders while you pack
+
+When orders come in during packing, the Pack page says how many, and how many match the group on the table. The voice says it once. Say **add them** or press the button, and they go on the list: matching ones into the group, as long as it has no labels yet, and the rest at the end. If a price was already read out, it is dropped, and you ask for a new one. Say **not now** to leave them under Orders.
+
+When a buyer cancels, the order leaves the list, and the voice tells you not to send it.
+
+## Practice
+
+Under **Stores**, in **Sample orders**, you can have made-up orders sent to you: one, five, a rush of 20, or one every so often until you press **Stop**. They are made from the sample parts or from your own products. Now and then one has a problem, such as a part that is out, a missing address, no weight, or a buyer who cancels. They never cost anything, no store hears of them, and your own counts stay as they are. **Take them out** removes them all.
+
+They stop coming when you press Stop, take the samples out or close the app, and when 200 are waiting.
+
+## Reports
+
+- **Money** compares with the same number of days before, once orders here go back that far. What is left counts only orders where every part has a cost. Costs are filled in under **Products**.
+- **Fees** are empty until you fill in your percentage for each store under **Settings, Stores**. Then you also see what is left after fees. Fixed fees for each order aren't in it.
+- **What to order** goes by the last 90 days, or by all there is once that is 14 days. It takes off what waiting orders need. A part that sold once shows up only when it is out.
+- **Packing speed** runs from one **Next** to the following one. Breaks of more than 20 minutes don't count.
+- **Shipping** knows how long parcels take only for the ones it can follow.
+
+Press a part, type, brand, store or carrier to see its orders. As soon as you have a real order, sample orders are left out of all numbers.
+
+## Second screen and phone
+
+**Open big screen** puts the current group on your other monitor. **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
+
+The code opens a simple packing page. From there, **Open the whole app** shows all of OpenShip in the phone's browser. The address under the code does the same on a tablet or on another computer. To keep it on a phone's home screen, use **Add to Home screen** in the browser's menu. On Android you can also use the OpenShip app: scan the code and press **Open in the OpenShip app**. It remembers your PC.
+
+The real work stays on the PC, so OpenShip has to be open there. From another device you can look at everything, pack, print a label again, change products, counts and places, put orders on hold and write notes. Buying labels, connecting stores, importing, updates and most settings are only on the PC. Colors and sorting are kept on each device.
+
+The link inside your network isn't encrypted. That is why buyers' streets, ZIP codes and phone numbers stay on the PC. **Settings, Phone** can let them through, but then someone else on the same Wi-Fi could read them. Names and towns are shown.
+
+The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, scan the code once more.
+
+The browser preview and the Android app's first page show a made-up shop. Nothing there is saved.
+
+## The helper
+
+The app understands its commands and plain questions by itself. For the rest you can add Grok, ChatGPT or Gemini with your own key, or a small model on your own computer through [Ollama](https://ollama.com/download) or LM Studio. A model of 1 to 3 GB is plenty. Commands never wait for it.
+
+## Your data
+
+Everything is on your computer: `%APPDATA%\io.github.ferrarogage.openship`. Keys are in your system's password store.

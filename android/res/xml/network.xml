@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The PC is reached without encryption. Android can't name a whole network here, so Pc.java and Main.java see to
+         it that only addresses inside the own network are ever asked. GitHub is always asked over https. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

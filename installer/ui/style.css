@@ -1,0 +1,61 @@
+/* The same look as the app (ui/app.css), only larger and calmer. */
+@font-face{font-family:"Schibsted Grotesk";src:url(font.woff2) format("woff2");font-weight:400 900}
+:root{color-scheme:light;--bg:#fff;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--soft:#f4f4f2;--ctl:#8b8a84;--btn:#161616;--onbtn:#fff;--way:#125cb3;--mark:#ffd84d}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1b;--ink:#f3f2ee;--dim:#b2b1ad;--line:#3a3a38;--soft:#292928;--ctl:#85847f;--btn:#f3f2ee;--onbtn:#161616;--way:#79b4ff}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:grid;grid-template-columns:330px minmax(0,1fr);background:var(--bg);color:var(--ink);font:16px/1.45 "Schibsted Grotesk","Segoe UI",system-ui,sans-serif;cursor:default;user-select:none;-webkit-user-select:none}
+h1,p,ul{margin:0;padding:0}
+h1{font-size:44px;line-height:1.02;font-weight:750;letter-spacing:-.035em}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--way);outline-offset:2px}
+main:focus{outline:0}
+
+#stage{background:var(--mark);height:100%}
+#box{display:block;width:330px;height:480px;forced-color-adjust:none}
+#hit{cursor:pointer}
+
+#side{display:flex;flex-direction:column;height:100%}
+header{display:flex;justify-content:flex-end;flex:none}
+header button{width:46px;height:34px;display:grid;place-items:center}
+header button:hover{background:var(--soft)}
+header button:focus-visible{outline-offset:-3px}
+header svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.3}
+.busy header #shut{visibility:hidden}
+
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 38px 38px;min-height:0;gap:0}
+main.in>*{animation:in .32s cubic-bezier(.2,.7,.3,1) backwards}
+main.in>:nth-child(2){animation-delay:.04s}main.in>:nth-child(3){animation-delay:.08s}main.in>:nth-child(n+4){animation-delay:.12s}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.lead{font-size:18px;line-height:1.4;margin-top:14px;text-wrap:pretty}
+.dim{color:var(--dim)}.sm{font-size:14.5px}
+.acts{display:flex;gap:10px;margin-top:26px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:1px solid var(--ctl);border-radius:11px;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.go{background:var(--btn);border-color:var(--btn);color:var(--onbtn);padding:0 28px;font-size:17px}
+.btn:active{transform:translateY(1px)}
+.btn.low{min-height:38px;padding:0 13px;border-radius:9px;font-size:15px}
+.btn svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
+[aria-expanded=true] svg{transform:rotate(180deg)}
+.foot{margin-top:18px}
+
+.opts{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.opts label.t{display:block;font-size:14.5px;color:var(--dim);margin-bottom:5px}
+.row{display:flex;gap:8px;margin-bottom:8px}
+input:not([type]){flex:1;height:38px;border:1px solid var(--ctl);border-radius:9px;background:var(--bg);padding:0 11px;font-size:15px;user-select:text;-webkit-user-select:text}
+input[readonly]{border-color:var(--line);color:var(--dim)}
+.ck{display:flex;gap:10px;align-items:center;min-height:31px;width:fit-content}
+.ck input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--ink)}
+.old{margin-top:18px;align-items:flex-start;line-height:1.35}.old input{margin-top:2px}
+/* With the options open there is less room, so the name gets smaller. */
+.open h1{font-size:30px}.open .lead{display:none}.open .acts{margin-top:14px}.open .foot{display:none}.open .old{margin-top:8px}
+
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:30px}
+.bar i{display:block;height:100%;border-radius:5px;background:var(--ink);transform-origin:0 50%;transition:transform .25s linear}
+.under{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:16px}
+.under b{font-weight:600;font-variant-numeric:tabular-nums}
+.note{background:var(--mark);color:#161616;border-radius:11px;padding:12px 14px;margin-top:20px;font-weight:500}
+.say{font-size:15px;margin-top:10px;font-weight:500}
+
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}#box g{transition:opacity .3s!important}}

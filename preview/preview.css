@@ -1,0 +1,6 @@
+/* The strip on top. Everything about phones is in ui/small.css, the same as for the web app and the Android app. */
+body{display:flex;flex-direction:column}#app{flex:1;height:auto;min-height:0}
+#strip{background:var(--ink);color:var(--bg);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;font-size:14px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+#strip a{color:inherit;font-weight:600;min-height:44px;margin-block:-7px;display:inline-flex;align-items:center}
+#strip a.go{background:var(--mark);color:var(--onmark);border-radius:9px;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;text-decoration:none;margin-left:auto}
+@media(max-width:600px){#strip .long{display:none}#strip{flex-wrap:nowrap;justify-content:space-between}#strip a{flex:none}}

@@ -1,0 +1,345 @@
+//! What a phone, a tablet or another computer may do over the link (phone.rs). Every command of the app stands in
+//! one of the two lists here. A new command goes into LEFT unless there is a reason to let it out.
+//!
+//! The rules: nothing that spends money or could, nothing with keys, accounts, files or settings of this computer.
+//! Streets, ZIP codes and phone numbers of buyers stay here, because the link isn't encrypted. A setting lets them out.
+
+use crate::orders::{Order, Parcel};
+use crate::phone::{self, Desk};
+use crate::words::Cmd;
+use crate::{db, icons, photos, station, web, App};
+use anyhow::Result;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Listener, Manager};
+
+/// The answer to everything that isn't allowed from afar. The screens there say the same.
+pub const NO: &str = "Do this on the PC.";
+
+/// What another device may ask for. Each has its line in `answer`.
+pub const OPEN: &[&str] = &[
+    // Looking
+    "start", "items", "orders_now", "history", "stores_now", "photo", "icon", "pack_view",
+    // Products
+    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find",
+    // Orders
+    "hold", "order_note", "parcel", "reprint",
+    // Packing. None of these buys: `station::far` sees to that.
+    "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type",
+];
+
+/// What only the app's own window may do.
+#[cfg_attr(not(test), allow(dead_code))]
+pub const LEFT: &[&str] = &[
+    // Money
+    "price", "buy", "postage", "postage_link", "postage_unlink", "pick_rate", "usps_prices",
+    // Carriers and parcels
+    "track_now", "track_page", "track_number", "address_decide", "carriers_now", "carrier_link", "carrier_unlink",
+    // Stores, and what they are told
+    "store_link", "store_unlink", "ebay_begin", "ebay_finish", "ebay_send", "sync", "mark_shipped",
+    // Practice orders
+    "practice", "practice_flow", "practice_now",
+    // Files and pictures from this computer
+    "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
+    // Paper, other than another copy of a label
+    "printers", "print", "preview", "slips",
+    // The voice and the helper
+    "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
+    // The app itself
+    "set", "samples", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "phone_on", "phone_off",
+];
+
+/// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
+const LOOKS: &[&str] = &[
+    "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    // For the reports
+    "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
+];
+
+fn looks(all: HashMap<String, String>) -> HashMap<String, String> {
+    all.into_iter().filter(|(k, _)| LOOKS.contains(&k.as_str())).collect()
+}
+
+/// Orders as another device sees them.
+fn veiled(mut all: Vec<Order>, addresses: bool) -> Vec<Order> {
+    if !addresses {
+        for o in &mut all {
+            for part in [&mut o.to.street1, &mut o.to.street2, &mut o.to.zip, &mut o.to.phone] {
+                part.clear();
+            }
+        }
+    }
+    all
+}
+
+/// The packing list without the link's own address, and without the numbers that a label is bought with.
+fn bare_view(mut v: Value) -> Value {
+    if let Some(o) = v.as_object_mut() {
+        for k in ["phone", "mic", "speakers"] {
+            o.remove(k);
+        }
+    }
+    if let Some(r) = v.pointer_mut("/run/quote/rates").and_then(Value::as_array_mut) {
+        r.iter_mut().for_each(|x| *x = Value::Null);
+    }
+    v
+}
+
+fn want<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
+    serde_json::from_value(args.get(name).cloned().unwrap_or_default()).map_err(|_| "The PC didn't understand that.".into())
+}
+
+/// Puts what was changed on the other device into the item as it is now, so that a screen that is a little behind
+/// can't put an old count back.
+fn mixed(now: &db::Item, change: &Map<String, Value>) -> Result<db::Item, String> {
+    let mut v = json!(now);
+    for (k, x) in change {
+        if !matches!(k.as_str(), "id" | "no" | "deleted" | "photo" | "sample") && v.get(k).is_some() {
+            v[k] = x.clone();
+        }
+    }
+    serde_json::from_value(v).map_err(|_| "The PC didn't understand that.".into())
+}
+
+fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
+    if !OPEN.contains(&name) {
+        return Err(NO.into());
+    }
+    let s = app.state::<App>();
+    let addresses = || s.with(|d| d.settings()).is_ok_and(|v| v.get("phoneAddresses").is_some_and(|x| x == "1"));
+    let items = |s: &App| {
+        s.photos.nudge();
+        let _ = app.emit("items", ());
+    };
+    let done = Ok(Value::Null);
+    match name {
+        "start" => {
+            let v = crate::start(app.clone(), s)?;
+            Ok(json!({ "items": v.items, "orders": veiled(v.orders, addresses_of(&v.settings)), "settings": looks(v.settings), "version": v.version, "update": null }))
+        }
+        "items" => crate::items(s).map(|v| json!(v)),
+        "orders_now" => crate::orders_now(s.clone()).map(|v| json!(veiled(v, addresses()))),
+        "history" => crate::history(s, want(a, "id")?).map(|v| json!(v)),
+        // What went wrong at a store can hold an answer from it, so only that something did.
+        "stores_now" => Ok(json!(crate::stores_now(s).into_iter().map(|x| json!({ "id": x.id, "name": x.name, "linked": x.linked, "woe": if x.woe.is_empty() { "" } else { "Something needs you here. Look at it on the PC." } })).collect::<Vec<_>>())),
+        "photo" => crate::say(photos::show(&s, want(a, "id")?)).map(|v| json!(v)),
+        "icon" => Ok(json!(icons::icon(&s.dir, &want::<String>(a, "store")?))),
+        "pack_view" => Ok(bare_view(station::view(&s))),
+
+        "add" => {
+            let i = crate::say(s.with(|d| d.add(want(a, "item").map_err(anyhow::Error::msg)?, "Added")))?;
+            items(&s);
+            Ok(json!(i))
+        }
+        "save" => {
+            let (id, change) = (want::<i64>(a, "id")?, want::<Map<String, Value>>(a, "change")?);
+            let i = crate::say(s.with(|d| {
+                let now = d.get(id)?.ok_or_else(|| anyhow::anyhow!("This item is gone."))?;
+                d.save(mixed(&now, &change).map_err(anyhow::Error::msg)?)
+            }))?;
+            items(&s);
+            Ok(json!(i))
+        }
+        "raise" => crate::raise(s.clone(), want(a, "id")?, want(a, "by")?).map(|()| items(&s)).and(done),
+        "trash" => crate::trash(s.clone(), want(a, "id")?, want(a, "away")?).map(|()| items(&s)).and(done),
+        "undo" => crate::undo(s.clone()).map(|()| items(&s)).and(done),
+        "rename_place" => crate::rename_place(s.clone(), want(a, "from")?, want(a, "to")?).map(|()| items(&s)).and(done),
+        "photo_find" => crate::photo_find(app.clone(), want(a, "id")?).map(|v| json!(v)),
+
+        "hold" => crate::hold(app.clone(), s, want(a, "ids")?, want(a, "hold")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "reprint" => crate::reprint(app.clone(), want(a, "ids")?).and(done),
+
+        "pack_start" => crate::pack_start(app.clone(), want(a, "ids")?).and(done),
+        "pack_end" => {
+            crate::pack_end(app.clone());
+            done
+        }
+        "pack_do" => match want::<Cmd>(a, "what")? {
+            Cmd::Buy => Err(NO.into()),
+            c => {
+                station::far(app, |r| r.command(c));
+                done
+            }
+        },
+        "pack_jump" => {
+            let to = want(a, "to")?;
+            station::far(app, |r| r.jump(to));
+            done
+        }
+        "pack_type" => {
+            let text: String = want(a, "text")?;
+            if station::far_typed(app, &text.chars().take(300).collect::<String>()) { done } else { Err(NO.into()) }
+        }
+        _ => Err(NO.into()),
+    }
+}
+
+fn addresses_of(settings: &HashMap<String, String>) -> bool {
+    settings.get("phoneAddresses").is_some_and(|x| x == "1")
+}
+
+struct Here(AppHandle);
+
+impl Desk for Here {
+    fn see(&self) -> Value {
+        station::phone_view(&self.0.state::<App>())
+    }
+    fn act(&self, what: &str) {
+        // A phone can do everything except pay.
+        if let Some(c) = serde_json::from_value::<Cmd>(json!(what)).ok().filter(|c| *c != Cmd::Buy) {
+            station::far(&self.0, |r| r.command(c));
+        }
+    }
+    fn call(&self, name: &str, args: Value) -> Result<Value, String> {
+        answer(&self.0, name, &args)
+    }
+    fn mark(&self) -> u64 {
+        self.0.state::<App>().with(|d| Ok(d.conn.total_changes())).unwrap_or(0)
+    }
+}
+
+/// Turns the link on, or gives back the one that is on already. The key stays the same until the link is turned off,
+/// so a phone that was linked once finds this computer again.
+pub fn on(app: &AppHandle) -> Result<String> {
+    let s = app.state::<App>();
+    let mut held = s.station.phone.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(l) = held.as_ref().filter(|l| phone::here() == Some(l.ip)) {
+        return Ok(l.url.clone());
+    }
+    *held = None;
+    let kept = web::keys::get("phone").ok().flatten().and_then(|v| Some(v["key"].as_str()?.to_string())).filter(|k| k.len() == 32);
+    let key = match kept {
+        Some(k) => k,
+        None => phone::new_key()?,
+    };
+    let l = phone::start(Arc::new(Here(app.clone())), &key)?;
+    // Without a password store the link still works, only not after a restart.
+    let _ = web::keys::put("phone", &json!({ "key": key }));
+    hear(app);
+    *NEWS.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.news.clone());
+    let url = l.url.clone();
+    *held = Some(l);
+    drop(held);
+    station::show(app);
+    Ok(url)
+}
+
+/// Turns it off for good. Whoever has the old address is out.
+pub fn off(app: &AppHandle) {
+    *app.state::<App>().station.phone.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let _ = web::keys::clear("phone");
+    station::show(app);
+}
+
+/// Was the link on when the app was last closed? Then it comes back, as soon as there is a network.
+pub fn again(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let s = app.state::<App>();
+        if !s.with(|d| d.settings()).is_ok_and(|v| v.get("phoneStay").is_none_or(|x| x == "1")) || !web::keys::get("phone").is_ok_and(|k| k.is_some()) || on(&app).is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(20));
+    });
+}
+
+/// Where the news goes while the link is on.
+static NEWS: Mutex<Option<Arc<phone::News>>> = Mutex::new(None);
+
+/// Passes on what happens here. What isn't named stays here.
+fn hear(app: &AppHandle) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        for name in ["pack", "orders", "items", "photo", "saved"] {
+            app.listen_any(name, move |e| {
+                let what: Value = match name {
+                    "pack" => bare_view(serde_json::from_str(e.payload()).unwrap_or_default()),
+                    "photo" => serde_json::from_str(e.payload()).unwrap_or_default(),
+                    // Where on this computer it was saved is nobody's business.
+                    "saved" => json!("in Downloads on the PC"),
+                    _ => Value::Null,
+                };
+                if let Some(n) = &*NEWS.lock().unwrap_or_else(|e| e.into_inner()) {
+                    n.tell(name, what);
+                }
+            });
+        }
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::orders::Address;
+
+    /// The commands that main.rs hands to the screens.
+    fn commands() -> Vec<String> {
+        let all = include_str!("main.rs").split("generate_handler![").nth(1).unwrap().split(']').next().unwrap();
+        all.split(',').map(|c| c.trim().rsplit("::").next().unwrap().to_string()).filter(|c| !c.is_empty()).collect()
+    }
+
+    #[test]
+    fn every_command_is_let_out_or_left_here_on_purpose() {
+        let all = commands();
+        assert!(all.len() > 60);
+        for c in &all {
+            let (a, b) = (OPEN.contains(&c.as_str()), LEFT.contains(&c.as_str()));
+            assert!(a || b, "{c} is new. Put it in LEFT in remote.rs, or in OPEN when a phone may do it.");
+            assert!(!(a && b), "{c} is in both lists.");
+        }
+        for c in OPEN.iter().chain(LEFT) {
+            assert!(all.iter().any(|a| a == c), "{c} isn't a command any more.");
+        }
+        // Whatever is let out is also answered, and the other way round.
+        let here = include_str!("remote.rs").split("mod tests").next().unwrap().split("match name {").nth(1).unwrap();
+        for c in OPEN {
+            assert!(here.contains(&format!("\"{c}\" =>")), "{c} has no answer.");
+        }
+        for c in LEFT {
+            assert!(!here.contains(&format!("\"{c}\" =>")), "{c} has an answer.");
+        }
+    }
+
+    #[test]
+    fn what_must_stay_here_stays_here() {
+        for c in ["buy", "price", "postage_link", "store_link", "store_unlink", "helper_link", "export", "import", "backups", "restore", "install_update", "print", "open_page", "samples", "phone_on", "phone_off", "set", "nonsense", "", "Buy", "buy "] {
+            assert!(!OPEN.contains(&c), "{c}");
+        }
+    }
+
+    #[test]
+    fn streets_and_phone_numbers_stay_here() {
+        let o = Order { no: "1".into(), to: Address { name: "Ann Example".into(), company: "Example Co".into(), street1: "12 Long Street".into(), street2: "Unit 9".into(), city: "Boise".into(), state: "ID".into(), zip: "83702".into(), country: "US".into(), phone: "5550100".into() }, ..Default::default() };
+        let out = json!(veiled(vec![o.clone()], false)).to_string();
+        for w in ["12 Long Street", "Unit 9", "83702", "5550100"] {
+            assert!(!out.contains(w), "{w}");
+        }
+        assert!(out.contains("Ann Example") && out.contains("Boise"));
+        assert!(json!(veiled(vec![o], true)).to_string().contains("12 Long Street"));
+        assert!(!addresses_of(&HashMap::new()) && !addresses_of(&HashMap::from([("phoneAddresses".into(), "0".into())])));
+        assert!(addresses_of(&HashMap::from([("phoneAddresses".into(), "1".into())])));
+    }
+
+    #[test]
+    fn only_looks_go_out() {
+        let all = [("from", "{\"street1\":\"1 Shop Way\"}"), ("email", "shop@example.com"), ("limitEach", "900"), ("since_ebay", "x"), ("shipPrinter", "Zebra"), ("mic", "x"), ("colors", "{}"), ("clock", "24")];
+        let mut out: Vec<String> = looks(all.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()).into_keys().collect();
+        out.sort();
+        assert_eq!(out, ["clock", "colors"]);
+        let v = bare_view(json!({ "phone": "http://1.2.3.4/key/", "saying": "x", "run": { "quote": { "total": 540, "rates": [[1, "rate-abc", 540]] } } }));
+        assert!(!v.to_string().contains("key") && !v.to_string().contains("rate-abc"));
+        assert_eq!(v["run"]["quote"]["rates"].as_array().unwrap().len(), 1);
+        assert_eq!(bare_view(Value::Null), Value::Null);
+    }
+
+    #[test]
+    fn an_old_screen_only_changes_what_was_changed_on_it() {
+        let now = db::Item { id: 4, no: "WH-1004".into(), name: "Pump".into(), count: 2, photo: "w1".into(), place: "A1".into(), ..Default::default() };
+        let i = mixed(&now, json!({ "place": "B2", "id": 9, "photo": "none", "sample": true, "onEbay": true, "other": 1 }).as_object().unwrap()).unwrap();
+        assert_eq!((i.id, i.count, i.place.as_str(), i.photo.as_str(), i.sample, i.on_ebay), (4, 2, "B2", "w1", false, true));
+        assert!(mixed(&now, json!({ "count": "many" }).as_object().unwrap()).is_err());
+    }
+}

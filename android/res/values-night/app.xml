@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="day">false</bool>
+    <color name="ground">#111110</color>
+    <color name="bar">#1c1c1b</color>
+    <color name="tabs">#1c1c1b</color>
+</resources>

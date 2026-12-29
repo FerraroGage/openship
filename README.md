@@ -1,0 +1,50 @@
+# OpenShip
+
+A Windows app that brings in orders from your stores, tells you what to pack, and prints the shipping labels. You can run the packing with your voice.
+
+![The packing page](docs/pack.png)
+
+## What it does
+
+- Brings in orders from Shopify, eBay, Walmart and Amazon, or from an order file.
+- Puts orders with the same things in them into one group, so you pack them together.
+- Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
+- Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.
+- Shows a big packing view on a second screen, and works from a phone on the same Wi-Fi.
+- Keeps parts with their part numbers, places, counts and costs, and shows what to reorder.
+
+Listening and reading aloud run on your PC. An AI helper is optional and only gets questions the app doesn't understand by itself.
+
+## Get it
+
+Download `OpenShip-Setup.exe` from the [releases page](../../releases/latest). Windows warns about an unknown publisher, because the app isn't signed. If you trust it, press **More info**, then **Run anyway**.
+
+The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 630 MB download. After that, press **Use sample orders** to try everything with made-up orders and practice labels. They cost nothing.
+
+`OpenShip-Preview.html` on the same page shows the screens in any browser, without installing anything.
+
+## Setting up
+
+[docs/help.md](docs/help.md) goes through the stores, postage, the voice, the phone and the printer.
+
+## Known problems
+
+- This is an early version. It has been tested with pretend stores, pretend postage and recorded voices, and not yet with a real shop.
+- Amazon has to approve you before it can be connected. Etsy works with order files only.
+- Windows only. The Android app shows the screens of your PC.
+
+## Building it
+
+You need [Rust](https://rustup.rs) and Node.
+
+```sh
+cd src-tauri
+cargo test
+npx @tauri-apps/cli@2 build
+```
+
+[CLAUDE.md](CLAUDE.md) says where everything is and how the tests work.
+
+## Credits
+
+The typeface, the voices and the word list are other people's work. See [NOTICES.md](NOTICES.md).

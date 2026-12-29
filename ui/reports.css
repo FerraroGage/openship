@@ -1,0 +1,30 @@
+/* Reports, and the small pieces of them that Home shows */
+.span6{grid-column:span 6!important}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:16px 18px}.tiles strong{display:block;font-size:25px;letter-spacing:-.025em;line-height:1.15;white-space:nowrap}.tiles strong.txt{font-size:18px;line-height:29px;letter-spacing:0}.tiles span{display:block}.tiles small{display:block;color:var(--dim);font-size:14px}
+.tiles.two3{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.home .tiles.two3 strong{font-size:29px}
+.stand p+p{margin-top:3px}.stand .lead{font-size:20px;font-weight:650;letter-spacing:-.01em;line-height:1.3}.stand .sm{margin-top:8px!important}
+.most{margin:-4px 0 12px}.days i{background:var(--k2)}.days.thin{gap:1px}
+.top .tabs.small{margin:-6px -8px -6px 0;flex-wrap:nowrap}.tabs.small button{min-height:34px;padding:0 10px;font-size:14.5px}.panel .tabs.small [aria-pressed=true]{background:var(--soft)}
+.own2{display:flex;align-items:center;gap:8px}.own2 input{width:158px}
+.split.wrap{flex-wrap:wrap}.split.foot{margin-top:12px}.cover{display:flex;align-items:center;gap:8px;white-space:nowrap}.cover select{width:112px}
+.rep{table-layout:auto}.rep th{white-space:nowrap}.rep th.num{text-align:right}.rep td{vertical-align:middle}.rep td.num{font-variant-numeric:normal;white-space:nowrap}
+tr[data-behind]{cursor:pointer}tr[data-behind]:hover{background:var(--soft)}
+.nmb{font-weight:500}.nmb.wh1{width:100%;align-items:center}.nmb.wh1>span:last-child{flex:1}.nmb.wh1 b{font-weight:600}
+.hb button{display:block;width:100%;padding:7px 8px;margin:0 -8px;width:calc(100% + 16px);border-radius:8px}.hb button:hover{background:var(--soft)}.hb li{padding:0}.hb .split b{font-weight:600}.hb u{margin:5px 0 3px}
+.heat{display:grid;grid-template-columns:38px repeat(12,minmax(0,1fr));gap:3px;align-items:center}.heat span{font-size:14px;color:var(--dim)}.heat i{display:block;height:26px;border-radius:4px;background:var(--soft);overflow:hidden}.heat i u{display:block;height:100%;background:var(--k0)}.heat i:hover{outline:2px solid var(--ink)}.heat em{font-style:normal;font-size:13px;color:var(--dim);white-space:nowrap;overflow:visible;width:0}
+.behind{max-height:min(46vh,420px);overflow:auto;padding-right:8px}
+.donow{margin-top:6px}.donow b{font-weight:700;margin-right:2px}
+.offer{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.offer span{flex:1 1 200px}.offer .btn{color:var(--ink)}.offer .btn.go{color:var(--onbtn)}
+.practice{display:block!important}.practice .acc{padding:0}.practice .rowp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.practice .rowp>span:first-child{flex:0 0 104px;color:var(--dim)}
+.stack.fill{align-content:stretch}.home.home .stack>*{grid-column:1/-1!important}
+@media(max-width:1080px){.home .span6{grid-column:span 12!important}}
+@media(max-width:900px){.nmb{min-height:44px}.tabs.small button{min-height:44px}.top .tabs.small{margin:-8px -8px -8px 0}.own2 input{height:46px}}
+/* On a phone what needs doing comes right after what is to pack. */
+@media(max-width:900px){.stack.fill{display:contents}.stack.fill>*{order:-1}.stack.fill>.hero{order:-3}.stack.fill>.o-now{order:-2}}
+@media(max-width:600px){
+.tiles,.tiles.two3{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles strong{font-size:22px}.own2{order:2;flex:1 0 100%}.own2 input{flex:1;width:auto}
+.rep.four :is(th,td):nth-child(3),.rep.order :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(6)),.rep.store :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(7)){display:none}
+.rep.rep :is(th,td):nth-child(4):nth-last-child(2){display:table-cell}.rep.three :is(th,td):nth-child(2){display:none}.rep.store th{white-space:normal}
+.heat{grid-template-columns:32px repeat(12,minmax(0,1fr));gap:2px}.heat i{height:24px}.heat em{font-size:12px}.practice .rowp>span:first-child{flex:1 0 100%}
+.offer span{flex:1 0 100%}.offer .btn{flex:1 0 auto}.top:has(.tabs.small){flex-wrap:wrap}.cover select{height:46px}
+}

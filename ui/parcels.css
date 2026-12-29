@@ -1,0 +1,14 @@
+.rates{margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rates button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:8px 12px 8px 34px;position:relative}
+.rates button+button{border-top:1px solid var(--line)}.rates button:hover{background:var(--soft)}
+.rates button::before{content:"";position:absolute;left:12px;top:50%;width:12px;height:12px;margin-top:-7px;border-radius:50%;border:1px solid var(--ctl);box-sizing:content-box}
+.rates [aria-pressed=true]{background:var(--soft);font-weight:600}.rates [aria-pressed=true]::before{border:4px solid var(--ink);width:6px;height:6px}
+.rates .svc{display:block;line-height:1.3}.rates small{display:block;color:var(--dim);font-size:14px;font-weight:400}.rates small b{color:var(--ink);font-weight:600}
+.rates+.link{margin-top:8px}
+.own{margin-top:12px}.own .split{padding:2px 0}
+.side .dup{margin-top:16px}
+.place{font-size:17px;font-weight:600}
+.parcelno{flex-wrap:nowrap}.parcelno .btn{flex:none}
+.pcount{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:-2px 0 -4px}.pcount strong{display:block;font-size:23px;line-height:1.15;letter-spacing:-.02em}.pcount em{font-style:normal;font-size:14px;color:var(--dim)}.pcount button:hover em{color:var(--ink)}
+.ords td.pcell{min-width:104px}.pcell .say,.pcell small span{white-space:nowrap}.otools #parcel{width:auto}
+@media(max-width:1080px){.otools #parcel{width:134px}}

@@ -1,0 +1,40 @@
+/* Microphones and speakers, in Settings and in the setup */
+.devs{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:10px}
+.dev{display:grid;grid-template-columns:20px minmax(0,1fr) 150px;gap:12px;align-items:center;padding:7px 14px;min-height:50px}.dev+.dev{border-top:1px solid var(--line)}.dev:hover{background:var(--soft)}.dev:focus-visible{outline-offset:-3px}
+.dev .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--ctl)}.dev[aria-pressed=true]{background:var(--soft)}.dev[aria-pressed=true] .dot{border:6px solid var(--ink)}
+.dev b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dev small{display:block;color:var(--dim);font-size:14px;line-height:1.3}.dev small:empty{display:none}.dev.gone b{color:var(--dim)}
+.lv{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.lv u{display:block;height:100%;background:var(--done);transform:scaleX(0);transform-origin:0 50%;transition:transform .1s linear}
+#outs .dev{grid-template-columns:20px minmax(0,1fr) 20px}
+#mic-woe .warn,#out-woe .warn{margin-top:10px}#findbox .acts{align-items:center}.hintline{flex:1 1 200px}
+.sayit{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px}.line{font-size:21px;font-weight:650;letter-spacing:-.01em;line-height:1.25;margin-top:4px}
+.setrows.in{margin-top:12px;border-top:0}.setblock .setrows.in{margin-top:6px}
+.tries{margin:12px 0 8px;border-top:1px solid var(--line)}.tries li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center}.tries li.none{display:block}.tries span{display:flex;gap:6px;color:var(--dim)}.tries .did span:not(.num){color:var(--donet);font-weight:600}.tries svg.i{width:17px;height:17px;align-self:center}.tries b{font-weight:600;overflow-wrap:anywhere}
+.pack .warn .link{margin-left:4px}.voicebar+.warn,.warn+.warn{margin-top:10px}
+
+/* The first setup */
+.setting #app{visibility:hidden}
+#setup{position:fixed;inset:0;z-index:3;background:var(--ground);overflow:auto}
+body:has(#strip) #setup{top:var(--strip,35px)}
+.hello{min-height:100%;max-width:960px;margin:0 auto;padding:32px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,430px);gap:56px;align-items:center}
+.bigbox{display:grid;place-items:center;padding-top:60px}.bigbox #logo{width:210px;height:224px}
+.helloside h1{font-size:40px;letter-spacing:-.03em}.helloside>p{font-size:17px;margin:12px 0 26px;color:var(--dim)}.helloside label{font-weight:600;display:block;margin-bottom:6px}.helloside input{height:44px}.helloside .btn{min-height:46px;padding:0 20px;font-size:16px}.helloside .acts{margin-top:18px}
+.wiz{height:100%;max-width:1080px;margin:0 auto;padding:24px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px}
+.wiz aside{display:flex;flex-direction:column;gap:20px;padding-top:4px}.brand{display:flex;gap:11px;align-items:center;font-size:20px;letter-spacing:-.02em;padding-left:10px}
+#setup #logo .side,#setup #logo .lid{fill:var(--ink)}
+#rail{display:grid;gap:2px}#rail button{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:40px;padding:0 10px;border-radius:10px;color:var(--dim);font-weight:500}#rail button:hover{color:var(--ink)}#rail [aria-current]{background:var(--bg);color:var(--ink);font-weight:650}#rail i{font-style:normal;font-variant-numeric:tabular-nums;text-align:center}#rail svg.i{width:18px;height:18px;margin-left:2px;color:var(--donet)}
+.gotline{margin-top:auto;padding:0 10px 6px}.gotline .bar{background:var(--line);height:6px}
+.wiz .panel{padding:0;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;overflow:hidden}
+.sbody{overflow:auto;padding:26px 30px}.sbody .count{margin-bottom:4px}.sbody h1{font-size:30px;letter-spacing:-.025em;margin-bottom:12px}.sbody>p{max-width:620px}.foot{margin-top:14px}.pickmode{margin-left:-12px}.pickmode.tabs [aria-pressed=true]{background:var(--soft)}
+.wiz footer{display:flex;align-items:center;gap:8px 10px;padding:14px 20px;border-top:1px solid var(--line)}.wiz footer .btn{min-height:42px;padding:0 17px}.wiz footer .link{margin-left:8px}
+.good{display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-weight:600;color:var(--donet)}.good svg.i{flex:none}
+.yes{display:flex;gap:14px;align-items:center;font-size:22px;font-weight:650;letter-spacing:-.01em;margin-top:18px;line-height:1.25}.yes svg.i{width:40px;height:40px;color:var(--donet)}
+.wait{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:10px}#benchbox{margin-top:14px}#benchbox>.line{font-size:34px;margin:18px 0 8px;letter-spacing:-.02em}
+.sbody .last{align-items:center;margin-top:24px}.sbody .last .btn{min-height:48px;padding:0 20px;font-size:16px}.sbody .last .link{margin-left:6px}.sbody .set{margin-top:16px}
+.setting #toast{bottom:92px}.sbody .setrow.switch{grid-template-columns:minmax(0,1fr) 24px}
+@media(prefers-reduced-motion:no-preference){
+#setup.new .sbody>*,#setup.new .helloside{animation:come .32s cubic-bezier(.2,.7,.3,1) both}#setup.new .sbody>:nth-child(n+3){animation-delay:.05s}#setup.new .sbody>:nth-child(n+4){animation-delay:.1s}
+@keyframes come{from{opacity:0;transform:translateY(10px)}}
+.yes svg.i path{stroke-dasharray:24;animation:tick .45s .1s ease-out both}@keyframes tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+}
+@media(max-width:1080px){.dev{grid-template-columns:20px minmax(0,1fr) 120px}.hello{gap:36px}.wiz{grid-template-columns:186px minmax(0,1fr);padding:16px;gap:14px}.sbody{padding:20px 24px}}
+@media(max-width:900px){.hello{grid-template-columns:1fr;gap:20px;padding:20px;align-content:center}.bigbox{padding-top:40px}.bigbox #logo{width:120px;height:128px}.wiz{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#rail,.gotline{display:none}.sbody{padding:18px 16px}.wiz footer{flex-wrap:wrap;padding:10px 12px}.dev{grid-template-columns:20px minmax(0,1fr) 80px}.tries li{grid-template-columns:minmax(0,1fr) auto}.tries li b{grid-column:1/-1}}

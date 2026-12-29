@@ -1,0 +1,15 @@
+/* Read from across a room, so everything grows with the screen. */
+body{background:var(--bg)}
+main{height:100%;padding:3vh 3.5vw;display:flex;flex-direction:column;gap:2vh}
+.where{display:flex;justify-content:space-between;font-size:max(2.6vh,18px);color:var(--dim);font-weight:500}
+h1{font-size:max(8vh,34px);letter-spacing:-.035em;line-height:1}
+.things{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.things li{padding:2vh 0;gap:1vh 3vw;grid-template-columns:auto auto minmax(0,1fr) auto}.things .n{font-size:max(15vh,56px);min-width:1.1em;line-height:.9}
+.things img{width:max(20vh,90px);height:max(20vh,90px);object-fit:contain;background:#fff;border-radius:1.4vh}.things i{width:0}.things.pics i{width:max(20vh,90px)}.things.many.pics i{width:max(10vh,54px)}
+.things .t{font-size:max(3.8vh,20px);font-weight:500;line-height:1.15;display:block}
+.things strong{font-size:max(7vh,30px);line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere}.things span.dim{font-size:max(3vh,18px)}
+.things .p{font-size:max(4.6vh,22px);padding:.8vh 1.4vw;border-radius:1.2vh}
+.things.many .n{font-size:max(8vh,40px)}.things.many img{width:max(10vh,54px);height:max(10vh,54px)}.things.many .t{font-size:max(2.6vh,16px)}.things.many strong{font-size:max(4.2vh,22px)}.things.many .p{font-size:max(3.2vh,18px)}.things.many li{padding:1vh 0}
+.say{color:var(--ink);font-weight:500;font-size:max(3vh,18px);min-height:2.8em;border-top:1px solid var(--line);padding-top:2vh}
+.warn{font-size:max(4vh,24px);padding:1.6vh 1.6vw;border-radius:1.4vh}
+.hint{display:flex;flex-wrap:wrap;gap:.6vh 2.4vw;color:var(--dim);font-size:max(2.4vh,16px)}

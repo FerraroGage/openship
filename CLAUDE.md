@@ -1,0 +1,152 @@
+# OpenShip
+
+Desktop app for packing and shipping orders from several stores, with a hands-free voice mode. Windows
+only for now; it still builds on Linux, which is handy for testing. Tauri 2: Rust in `src-tauri`, plain HTML, CSS and JavaScript in `ui`. No framework and
+no build step for the screens.
+
+## What matters most
+
+1. **Speed.** Commands run on this computer with no AI in between. An AI helper gets only what the plain
+   rules don't understand, and nothing ever waits for it.
+2. **No wrong move.** A command counts only when it is everything that was said. Buying needs its own
+   words, right after a price was read out. Neither the quick word spotter, the helper nor a phone can buy, whatever limits are set.
+3. **Easy to understand.** Short, plain words. No gradients, no glass, no emoji icons, no invented numbers.
+
+No keys, no real orders and no real addresses go into this repository. The signing key of the Android app stays outside it.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `src-tauri/src/words.rs` | What counts as a command. New wording goes in `COMMANDS` |
+| `src-tauri/src/pack.rs` | The packing list: groups, what is read out, what each command does. No I/O, so easy to test |
+| `src-tauri/src/voice.rs` | Voice files, listening, writing down speech, reading aloud |
+| `src-tauri/src/sound.rs` | Microphones and speakers: which there are, which one counts (`choose`), the lock, stepping in, bringing quiet ones up (`Boost`), and finding the best one (`judge`) |
+| `src-tauri/src/bench.rs` | “Try it out”, level bars, the finder's command, the test sentence and the test page. While it is on, nothing that is heard reaches an order |
+| `src-tauri/src/voices.rs` | Every kind of voice, evening out how loud they are, sentences kept on disk, which sentences may go online, and who steps in |
+| `src-tauri/src/online.rs` | Fish Audio, ElevenLabs and Cartesia |
+| `src-tauri/src/aloud.rs`, `sounds.bz2` | How numbers, part numbers and places are said, and what each word sounds like (from Misaki, Apache 2.0) |
+| `src-tauri/src/station.rs` | Joins the list to voice, postage, helper and phone |
+| `src-tauri/src/orders.rs` | Orders in the database. `key()` decides which orders are "the same" |
+| `src-tauri/src/stores.rs`, `ebay.rs` | Shopify, Walmart, Amazon, and eBay |
+| `src-tauri/src/carriers.rs` | USPS, UPS, FedEx and DHL: the rule that picks a price, the choices, tracking pages, and the `Service` trait. No I/O |
+| `src-tauri/src/ship.rs`, `usps.rs` | Prices, labels and tracking through Shippo. USPS itself: prices to compare, tracking, address check |
+| `src-tauri/src/parcels.rs` | Keeps where parcels are and which addresses are in doubt, and looks for parcels in the background |
+| `src-tauri/src/helper.rs` | Grok, ChatGPT, Gemini, or a local model. `RULES` is its prompt |
+| `src-tauri/src/photos.rs`, `icons.rs` | Product photos and the stores' own icons, looked up on the web and kept on the computer |
+| `src-tauri/src/sample.json` | The made-up shop: real part numbers, made-up orders |
+| `src-tauri/src/practice.rs` | Practice orders that come in like real ones. Always store `sample`, so nothing is bought, told or taken off the shelf. Every sixth one has something wrong, in turn: stock, address, cancelled, weight |
+| `src-tauri/src/phone.rs` | The little server for phones and other computers on the same network: key, addresses, files, news |
+| `src-tauri/src/remote.rs` | What they may do. Every command stands in `OPEN` or `LEFT`, and a test fails until a new one does |
+| `src-tauri/src/labels.rs`, `printer.rs` | Drawing labels and slips, and printing them |
+| `src-tauri/src/main.rs` | Commands that the screens call |
+| `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
+| `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
+| `ui/practice.js` | The Practice panel, and the offer of new orders on the Pack page |
+| `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
+| `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it |
+| `ui/voices.js` | The list of voices in Settings and the ways to add one |
+| `ui/sound.js` | Microphones, speakers and “Try it out”, in Settings and in the setup |
+| `ui/setup.js`, `setup.css` | The first setup. One entry in `STEPS` for each step. The setting `setup` keeps how far someone came. The preview shows it with `#setup` at the end of the address |
+| `ui/colors.js` | Color schemes. Five colors are picked, the shades are worked out |
+| `ui/parts-art.js` | Drawings for parts without a photo |
+| `ui/remote.js` | Stands in for Tauri in a browser over the link, and takes away what only the PC does |
+| `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
+| `ui/table.*` | The big second screen |
+| `preview/backend.js` | Stands in for Rust, for the preview that opens in a browser |
+| `android` | The Android app: the made-up shop from `scripts/preview.py phone`, the page to connect with, and then the PC's own screens. Raise `android/number` for each release. The package name, the key and the tag `android-<number>` stay, because installed copies update by them |
+| `installer` | Our own installer window for Windows, a small program of its own around the setup that Tauri makes (see below) |
+| `src-tauri/icons` | Made by `scripts/icons.py`, with thicker lines in the small sizes. The picture itself is `icons-src/icon.svg` |
+
+## Orders that change while packing
+
+`station::arrived` goes after anything that brings in or changes orders. `Run::arrived` in `pack.rs` offers new ones and
+takes out cancelled ones. Rules: a group with labels never grows, adding or losing a box drops the price that was read
+out, the offer is said once, and never in the middle of a sentence or while a price waits for its yes.
+
+The list is at schema version 5 (`packed_at` on orders). Reports work out packing speed from it.
+
+All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
+that only one file needs inside a block, as `reports.js` does.
+
+## Working on it
+
+```sh
+cd src-tauri
+cargo test                      # quick, no network
+cargo build                     # debug build, which can use the stand-ins below
+npx @tauri-apps/cli@2 dev       # run it
+python3 scripts/preview.py      # from the top folder: makes OpenShip-Preview.html
+```
+
+On Linux you need Tauri's packages and `libasound2-dev`.
+
+The voice tests need the voice files:
+
+```sh
+OPENSHIP_VOICE=/some/folder cargo test gets_the_voice -- --ignored       # downloads them there, 630 MB
+OPENSHIP_VOICE=/some/folder cargo test gets_more_voices -- --ignored     # the extra ones, 350 MB
+OPENSHIP_VOICE=/some/folder cargo test hears_what -- --ignored --nocapture
+OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   # each voice, written down again and timed
+```
+
+`talks_to_the_stand_ins` tries the online voices against `scripts/standins.py`. Never use a real key in a test.
+The full Kokoro is faster than its smaller int8 version, which took about three times as long here.
+OpenAI is left out on purpose: its speech models end on January 6, 2027.
+
+**The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
+`webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from
+`scripts/standins.py`, buys, packs, links a phone, opens the big screen, and leaves pictures in `/tmp/out`.
+A pretend microphone or pair of speakers is a folder under `OPENSHIP_MIC` or `OPENSHIP_SPEAKER`. Rename it to start with a dot, and it is
+unplugged. `pretend` in sound.rs says what else can be in it.
+Set `OPENSHIP_VOICE`, and `CLIPS` to a folder with recordings of the commands, to do the packing by voice.
+
+**The web app:** `python3 scripts/remote.py /tmp/out` does the same from a phone's side. It opens the link in Chromium at four
+sizes, goes through every screen, packs, and checks that nothing can be bought and no street goes out. It needs
+`playwright-core` and `@sparticuz/chromium` in `NODE_MODULES`. `node scripts/look.mjs file://…/OpenShip-Preview.html /tmp/out`
+goes through the preview in the same way and names what is cut off or too small to press.
+
+**The Android app:** `android/build.sh <number> <out.apk>`, with `KEY` and `PASS` to sign it. The workflow tries it on a pretend phone.
+
+Never test with a `shippo_live_` key against the real Shippo, because that spends money.
+
+## The installer
+
+`OpenShip-Setup.exe` is the program in `installer/` with Tauri's plain NSIS setup inside. It is not part of the app's workspace,
+so run cargo from its own folder. `src/plan.rs` has no Windows in it and holds the tests, `src/win.rs` does the work on
+Windows, `src/pretend.rs` stands in for it elsewhere, and `ui/` is the page (`box.js` is the animation).
+
+- **With any switch (`/S`, `/P`, `/R`, `/UPDATE`, `/D=`) there is no window**, and the plain setup gets the switches as they were
+  typed. The app updates itself that way, so don't change it. Without WebView2 the plain setup opens too, because it can get it.
+- The progress is real: the plain setup first unpacks into its temporary folder (85 percent) and then writes into the app's folder
+  (15 percent), and both are counted. The whole size comes from the `installer.nsi` that Tauri leaves behind.
+- Nothing asks for an administrator, nothing is closed without asking, and "Test 1" goes only when that box is ticked. Its list stays.
+- It isn't signed. Leave the Windows warning alone and don't try to get around it.
+
+```sh
+cd installer && cargo test
+PRETEND=old,open cargo run                                   # the real window on Linux; words are in pretend.rs
+cargo clippy --target x86_64-pc-windows-gnu --all-targets    # checks the Windows part, needs mingw
+node scripts/setup.mjs /tmp/out                              # from the top folder: pictures of every step
+python scripts/installer.py 0.3.0 <plain setup.exe> OpenShip-Setup.exe   # the finished file
+```
+
+On Windows the workflow goes through the window with `scripts/window.ps1` and keeps its pictures, and some of the app, as `pictures`.
+
+## Releasing
+
+Run the **Release** workflow (Actions, Release, Run workflow). It builds and tests on Windows and puts out the next version. Installed copies look for new releases by themselves, but GitHub only shows them
+when the repository is public. While it is private, get each version from the releases page by hand.
+
+The Android app goes out in two steps, because its signing key isn't on GitHub: push to `android-build` to build and try it, sign the
+APK with the key, then push it as `signed/OpenShip.apk` on top of the same commit to `android-signed`.
+
+## Still open
+
+- The online voices were only tried against the stand-ins, never with a real key.
+- Finding, locking and boosting microphones was only tried with pretend ones, and what Windows answers when it blocks them comes from its documentation.
+- Never tried with a real store, real postage, a real label printer or a real microphone. Start there.
+- USPS directly was only tried with a stand-in. The shape of its answers for prices and tracking 3.2 still has to be checked with a real key. See `docs/shipping.md`.
+- Amazon access has to be asked for and approved. Order files work until then.
+- Windows shows a warning on install, because the app isn't signed.
+- No Mac version, and no Etsy connection beyond order files.

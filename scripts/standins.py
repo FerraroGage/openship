@@ -1,0 +1,181 @@
+"""Pretends to be Shopify, eBay, Walmart, Amazon, Shippo, USPS, a product list, the stores' websites and an AI helper, so that the whole app can be
+tried without any account and without paying for anything. Run it, then start a debug build with
+OPENSHIP_WEB=http://127.0.0.1:9911 and OPENSHIP_EBAY=http://127.0.0.1:9911/ebay. Everything it was asked for
+is listed at /log."""
+import json, re, struct, sys, threading, time, zlib
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+import standins_voice
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
+log, bought, lock = [], {}, threading.Lock()
+at = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+BIN, KIT = ("WPW10321304", "Refrigerator Door Shelf Bin", 14.0), ("279838", "Dryer Heating Element Kit", 9.5)
+# Short name, company, service, price and days.
+RATES = [("a", "USPS", "Ground Advantage", "5.40", 4), ("b", "UPS", "2nd Day Air", "18.10", 2), ("c", "UPS", "Ground Saver", "5.15", 5), ("d", "FedEx", "Home Delivery", "8.35", 3), ("e", "USPS", "Priority Mail", "8.95", 2)]
+looks = {}
+HERE = f"http://127.0.0.1:{PORT}"
+
+
+def shopify(n, thing, count=1):
+    sku, name, price = thing
+    return {"id": f"gid://shopify/Order/{n}", "name": f"#{n}", "createdAt": at(n % 40), "cancelledAt": None, "displayFinancialStatus": "PAID", "displayFulfillmentStatus": "UNFULFILLED",
+            "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
+            "shippingAddress": {"name": f"Shopper {n}", "address1": f"{n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
+            "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
+
+
+def walmart(n, thing):
+    sku, name, price = thing
+    line = lambda k: {"lineNumber": k, "item": {"productName": name, "sku": sku}, "charges": {"charge": [{"chargeType": "PRODUCT", "chargeAmount": {"amount": price}}]}, "orderLineQuantity": {"amount": "1"}, "orderLineStatuses": {"orderLineStatus": [{"status": "Created"}]}}
+    return {"purchaseOrderId": str(n), "customerOrderId": f"2000{n}", "orderDate": int(time.time() * 1000) - 7200000, "orderLines": {"orderLine": [line("1"), line("2")]},
+            "shippingInfo": {"phone": "5550100", "estimatedShipDate": int(time.time() * 1000) + 86400000, "methodCode": "Standard", "postalAddress": {"name": "Wal Shopper", "address1": "5 Example St", "city": "Tulsa", "state": "OK", "postalCode": "74103", "country": "USA"}}}
+
+
+def png(w, h):
+    rows = b"".join(b"\0" + bytes(0 if (x // 12 + y // 12) % 7 == 0 or x < 4 or y < 4 else 255 for x in range(w)) for y in range(h))
+    part = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
+
+
+def drawing(name, size=600):
+    """A flat picture that is different for each name."""
+    n = zlib.crc32(name.encode())
+    ink, paper = bytes([n & 127, n >> 8 & 127, n >> 16 & 127]), b"\xf4\xf4\xf2"
+    a, b = size // 5, size // 2 + n % (size // 4)
+    plain, across = paper * size, paper * a + ink * (size - 2 * a) + paper * a
+    rows = b"".join(b"\0" + (across if a < y < b else plain) for y in range(size))
+    part = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
+
+
+class Web(BaseHTTPRequestHandler):
+    # Connections stay open, like the real ones.
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a): pass
+
+    def give(self, v, code=200, kind="application/json"):
+        b = v if isinstance(v, bytes) else json.dumps(v).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self): self.answer("GET")
+    def do_POST(self): self.answer("POST")
+
+    def answer(self, how):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        u = urlparse(self.path)
+        path, q = unquote(u.path), parse_qs(u.query)
+        body = json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
+        if path == "/log":
+            return self.give(log)
+        with lock:
+            log.append([how, path, u.query, body])
+        if path.endswith(("/access_token", "/v3/token", "/o2/token", "/oauth2/token")):
+            return self.give({"error": "invalid_client"}, 401) if body.get("client_secret") == "wrong" else self.give({"access_token": "pass", "expires_in": 3600})
+        who, path = path[1:].split("/", 1)
+        if who == "none":
+            return self.give([])
+        getattr(self, who)(how, "/" + path, q, body)
+
+    def pictures(self, how, path, q, b):
+        self.give(drawing(path), kind="image/png")
+
+    def upc(self, how, path, q, b):
+        """The free product list. It knows the two parts, and answers with a wrong one first."""
+        code, want = q.get("upc", [""])[0], q.get("s", [""])[0].upper()
+        known = [(BIN, "045901893924", "Whirlpool"), (KIT, "888000000012", "Whirlpool")]
+        hit = [x for x in known if x[1] == code or x[0][0] == want]
+        if not hit:
+            return self.give({"code": "NOT_FOUND"}, 404)
+        one = lambda sku, name, upc, brand: {"title": f"{brand} {sku} {name}", "model": sku, "brand": brand, "upc": upc, "ean": "0" + upc, "asin": "", "images": [f"{HERE}/pictures/list-{sku}.png"]}
+        self.give({"code": "OK", "total": 2, "items": [one("999999", "Something Else", "111111111117", "Other")] + [one(t[0], t[1], c, m) for t, c, m in hit]})
+
+    def icons(self, how, path, q, b):
+        """/icons/<store>/ is a store's website. eBay's names its icon on the page, the others have it in the usual place."""
+        store, _, rest = path[1:].partition("/")
+        if store == "ebay" and rest == "":
+            return self.give(f'<html><head><link rel="icon" sizes="128x128" href="{HERE}/icons/ebay.png"></head></html>'.encode(), kind="text/html")
+        if store.endswith(".png") or store != "ebay" and rest == "apple-touch-icon.png":
+            return self.give(drawing(store.removesuffix(".png"), 120), kind="image/png")
+        self.give({}, 404)
+
+    def shopify(self, how, path, q, b):
+        if "orders(" in b["query"]:
+            return self.give({"data": {"orders": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [shopify(1001, BIN), shopify(1002, BIN), shopify(1003, KIT, 2)]}}})
+        if "fulfillmentOrders" in b["query"]:
+            return self.give({"data": {"order": {"fulfillmentOrders": {"nodes": [{"id": "gid://shopify/FulfillmentOrder/1", "status": "OPEN"}]}}}})
+        self.give({"data": {"fulfillmentCreate": {"fulfillment": {"id": "1"}, "userErrors": []}}})
+
+    def walmart(self, how, path, q, b):
+        self.give({"list": {"meta": {}, "elements": {"order": [walmart(77, BIN)]}}} if how == "GET" else {})
+
+    def amazon(self, how, path, q, b):
+        self.give({"orders": [{"orderId": "112-0000001-0000001", "createdTime": at(5), "recipient": {"deliveryAddress": {"name": "Ama Shopper", "addressLine1": "8 Example St", "city": "Reno", "stateOrRegion": "NV", "postalCode": "89501", "countryCode": "US"}}, "proceeds": {"grandTotal": {"amount": "14.00"}}, "fulfillment": {"fulfillmentStatus": "UNSHIPPED", "shipByWindow": {"latestDateTime": at(-20)}},
+                               "orderItems": [{"orderItemId": "7", "quantityOrdered": 1, "product": {"title": BIN[1], "sellerSku": BIN[0]}, "proceeds": {"proceedsTotal": {"amount": "14.00"}}}]}]} if how == "GET" else {})
+
+    def ebay(self, how, path, q, b):
+        if "/buy/browse/" in path:
+            # A search on eBay brings up other parts too.
+            want = q["q"][0]
+            sale = lambda title, name: {"itemId": "v1|1|0", "title": title, "image": {"imageUrl": f"{HERE}/pictures/{name}.png"}}
+            return self.give({"total": 2, "itemSummaries": [sale("Genuine 1111111 Other Part", "wrong")] + ([sale(f"New {want} for Whirlpool", f"ebay-{want}")] if want in (BIN[0], KIT[0]) else [])})
+        self.give({"orders": [{"orderId": "03-10001-20002", "creationDate": at(7), "orderPaymentStatus": "PAID", "orderFulfillmentStatus": "NOT_STARTED", "cancelStatus": {"cancelState": "NONE_REQUESTED"}, "pricingSummary": {"total": {"value": "14.0"}},
+                               "fulfillmentStartInstructions": [{"shippingStep": {"shipTo": {"fullName": "Bay Shopper", "contactAddress": {"addressLine1": "9 Example St", "city": "Duluth", "stateOrProvince": "MN", "postalCode": "55802", "countryCode": "US"}}}}],
+                               "lineItems": [{"lineItemId": "5", "title": BIN[1], "sku": BIN[0], "quantity": 1, "lineItemCost": {"value": "14.0"}}]}]} if how == "GET" else {})
+
+    def shippo(self, how, path, q, b):
+        if path.startswith("/label"):
+            return self.give(png(812, 1218), kind="image/png")
+        if path.startswith("/shipments"):
+            time.sleep(.25)
+            n = b["address_to"]["street1"].split()[0]
+            rate = lambda k, by, name, cost, days: {"object_id": f"rate-{n}-{k}", "currency": "USD", "provider": by, "servicelevel": {"name": name}, "amount": cost, "estimated_days": days}
+            # UPS is a little cheaper, but not by enough to be picked over USPS.
+            return self.give({"rates": [rate(*r) for r in RATES], "messages": []}, 201)
+        if path.startswith("/tracks/"):
+            # The first look finds it on its way, and the next one that it couldn't be delivered.
+            _, _, who, number = path.split("/")
+            looks[number] = looks.get(number, 0) + 1
+            code, text, act = ("package_departed", "Your shipment has departed from the origin facility.", False) if looks[number] == 1 else ("delivery_attempted", "The carrier tried to deliver it, and nobody was there.", True)
+            return self.give({"carrier": who, "tracking_number": number, "eta": at(-48), "tracking_status": {"status": "TRANSIT", "status_details": text, "status_date": at(3), "substatus": {"code": code, "text": text, "action_required": act}, "location": {"city": "Spokane", "state": "WA", "zip": "99201", "country": "US"}}, "tracking_history": [], "messages": []})
+        if path.startswith("/transactions"):
+            if how == "GET":
+                return self.give({"results": [t for r, t in bought.items() if r == q.get("rate", [""])[0]]})
+            time.sleep(.3)
+            r = b["rate"]
+            with lock:
+                if r in bought:
+                    log.append(["TWICE", r, "", {}])
+                bought[r] = {"object_id": f"t-{r}", "status": "SUCCESS", "rate": {"object_id": r, "provider": next(x[1] for x in RATES if x[0] == r[-1])}, "tracking_number": f"9400{len(bought):08d}", "label_url": f"{HERE}/shippo/label.png"}
+            return self.give(bought[r], 201)
+        self.give({"results": []})
+
+    def usps(self, how, path, q, b):
+        """Prices, parcels and addresses. It knows 1003 Example St under another ZIP code, and everything else as it is."""
+        if path.startswith("/prices/"):
+            one = lambda k, what, price: {"totalBasePrice": price, "totalPrice": price, "rates": [{"mailClass": k, "description": what, "priceType": b["priceType"], "price": price}], "extraServices": []}
+            return self.give({"rateOptions": [one("PRIORITY_MAIL", "Priority Mail Flat Rate Envelope", 9.10), one("USPS_GROUND_ADVANTAGE", "USPS Ground Advantage Machinable Single-piece", 6.05), one("PRIORITY_MAIL", "Priority Mail Machinable Single-piece", 9.85)]})
+        if path.startswith("/tracking/"):
+            return self.give([{"trackingNumber": t["trackingNumber"], "statusCategory": "Out for Delivery", "status": "Out for Delivery", "deliveryDateExpectation": {"expectedDeliveryDate": at(0)[:10]}, "trackingEvents": [{"eventType": "Out for Delivery", "eventTimestamp": at(1), "eventCity": "BOISE", "eventState": "ID", "eventZIP": "83702"}]} for t in b])
+        get = lambda k: q.get(k, [""])[0]
+        self.give({"firm": None, "address": {"streetAddress": get("streetAddress").upper(), "secondaryAddress": get("secondaryAddress").upper() or None, "city": get("city").upper(), "state": get("state"), "ZIPCode": "83704" if get("streetAddress").startswith("1003 ") else get("ZIPCode"), "ZIPPlus4": "1234"}, "additionalInfo": {"DPVConfirmation": "Y"}, "corrections": [{"code": "", "text": ""}], "matches": [{"code": "31", "text": "Single Response - exact match"}]})
+    # Voices, in a file of their own.
+    def fish(self, how, path, q, b): standins_voice.answer("fish", self, how, path, q, b)
+    def eleven(self, how, path, q, b): standins_voice.answer("eleven", self, how, path, q, b)
+    def cartesia(self, how, path, q, b): standins_voice.answer("cartesia", self, how, path, q, b)
+
+    def ai(self, how, path, q, b):
+        if how == "GET":
+            return self.give({"data": [{"id": "big-thinker"}, {"id": "tiny-instruct:1b"}]})
+        said = b["messages"][-1]["content"].rsplit("They said: ", 1)[1].lower()
+        self.give({"choices": [{"message": {"content": "Sure! " + json.dumps({"do": "say", "value": "", "say": "Yes, use the padded one."} if "envelope" in said else {"do": "ignore"})}}]})
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", PORT), Web).serve_forever()

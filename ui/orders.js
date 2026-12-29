@@ -1,0 +1,210 @@
+'use strict';
+// Orders: a list on the left, and on the right everything needed to ship what is picked.
+const thing = l => `${l.count > 1 ? `${l.count} × ` : ''}${l.name}${l.options ? `, ${l.options}` : ''}`;
+const units = o => sum(o.lines.map(l => l.count));
+const partOf = l => l.partNo || find(l.item)?.partNo || l.sku || '';
+const placeOf = l => l.place || find(l.item)?.place || '';
+// What an order weighs: what was typed for its box, or what the parts in it add up to.
+const weighs = o => {
+  if (o.parcel?.ounces) return { oz: o.parcel.ounces, sure: true };
+  const each = o.lines.map(l => (parseFloat(find(l.item)?.weight) || 0) * l.count);
+  return { oz: each.length && each.every(Boolean) ? sum(each) : 0, sure: false };
+};
+// What the parts cost, in cents, or null when that isn't known for every one of them.
+const costOf = o => o.lines.length && o.lines.every(l => +find(l.item)?.cost > 0) ? sum(o.lines.map(l => cents(find(l.item).cost) * l.count)) : null;
+const profitOf = o => { const c = costOf(o); return c == null ? null : o.total - c - (o.label.state === 'bought' ? o.label.cost : 0); };
+
+// Ways to sort: name, words, what to compare, how it starts, and how to call both ways round in Settings.
+const SORTS = [
+  ['due', 'Ship by', o => o.due && Date.parse(o.due), '', 'Ship by, soonest first', 'Ship by, latest first'],
+  ['placed', 'Placed', o => Date.parse(o.placed), 'down', 'Placed, oldest first', 'Placed, newest first'],
+  ['total', 'Total', o => o.total, 'down', 'Total, smallest first', 'Total, largest first'],
+  ['buyer', 'Buyer', o => o.to.name, '', 'Buyer, A to Z', 'Buyer, Z to A'],
+  ['part', 'Part number', o => partOf(o.lines[0] || {}), '', 'Part number, A to Z', 'Part number, Z to A'],
+  ['place', 'Place', o => placeOf(o.lines[0] || {}), '', 'Place, A to Z', 'Place, Z to A'],
+  ['store', 'Store', o => STORE[shopOf(o)] || shopOf(o), '', 'Store, A to Z', 'Store, Z to A'],
+  ['weight', 'Weight', o => weighs(o).oz, '', 'Weight, lightest first', 'Weight, heaviest first'],
+  ['no', 'Order number', o => o.no, '', 'Order number, lowest first', 'Order number, highest first'],
+  ['name', 'Part name', o => o.lines[0]?.name, '', 'Part name, A to Z', 'Part name, Z to A'],
+  ['items', 'Number of items', units, 'down', 'Items, fewest first', 'Items, most first'],
+];
+const sortNow = () => { const [k, way] = pref('orderSort').split('-'); return { by: SORTS.find(s => s[0] === k) || SORTS[1], down: way === 'down' }; };
+const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+const sorted = list => {
+  const { by, down } = sortNow(), v = new Map(list.map(o => [o, by[2](o)])), none = x => x == null || x === '' || Number.isNaN(x) || (by[0] === 'weight' && !x);
+  // What isn't known goes last, whichever way round.
+  return [...list].sort((a, b) => { const x = v.get(a), y = v.get(b); return none(x) - none(y) || (none(x) ? 0 : (typeof x === 'number' ? x - y : compare(x, y)) * (down ? -1 : 1)) || b.id - a.id; });
+};
+
+Object.assign(S, { service: '', dueBy: '' });
+const hoursLeft = o => o.due ? (new Date(o.due) - Date.now()) / 36e5 : NaN;
+const urgent = o => o.status !== 'ready' && o.status !== 'hold' ? '' : hoursLeft(o) < 0 ? 'late' : hoursLeft(o) < 24 ? 'today' : '';
+const passes = o => parcelOk(o) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : !!urgent(o)));
+const ordersIn = tab => S.orders.filter(o => o.status === tab && passes(o));
+const numbers = i => i ? [i.no, i.partNo, i.sku, i.upc, i.asin, i.alt, i.replaces] : [];
+const seen = () => {
+  const words = S.oq.toLowerCase().split(/\s+/).filter(Boolean), whole = squash(S.oq), items = new Map(S.items.map(i => [i.id, i]));
+  const list = ordersIn(S.tab).filter(o => {
+    if (!words.length) return true;
+    const parts = o.lines.map(l => items.get(l.item)), nos = [...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
+    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
+    const flat = nos.toLowerCase().replace(/[-. ]/g, '');
+    // Numbers are found with or without their dashes, even when typed with spaces.
+    return words.every(w => all.includes(w) || flat.includes(squash(w) || w)) || (whole && flat.includes(whole));
+  });
+  return sorted(list);
+};
+// Matching orders stand together, the biggest group first.
+const together = list => {
+  const g = new Map();
+  for (const o of list) g.set(o.key, [...(g.get(o.key) || []), o]);
+  return [...g.values()].sort((a, b) => b.length - a.length);
+};
+const chosen = () => S.picked.size ? S.orders.filter(o => S.picked.has(o.id)) : S.orders.filter(o => o.id === S.order);
+const due = o => {
+  if (o.status === 'cancelled' || !o.due) return '';
+  const u = urgent(o);
+  return u === 'late' ? '<span class="back"><span class="say">Late</span></span>' : u === 'today' ? '<span class="ship"><span class="say">Today</span></span>' : nice(new Date(o.due));
+};
+const lab = o => o.label.state === 'practice' ? '<span class="sale"><span class="say">Practice label</span></span>' : o.label.state === 'bought' ? `<span class="done"><span class="say">${esc(o.label.carrier || 'Label')}</span></span>` : o.label.state === 'buying' ? '<span class="ship"><span class="say">Check label</span></span>' : '';
+const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><small>${[partOf(l) && `<b>${esc(partOf(l))}</b>`, `<span>${esc(placeOf(l)) || 'No place yet'}</span>`].filter(Boolean).join('')}</small></span>`;
+const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
+const orow = o => { const w = weighs(o); return `<tr data-o="${o.id}" class="${S.picked.has(o.id) || (!S.picked.size && S.order === o.id) ? 'on' : ''}"><td class="ck"><input type="checkbox" data-pick="${o.id}" aria-label="Pick order ${esc(o.no)}"${S.picked.has(o.id) ? ' checked' : ''}></td>
+  <td class="no"><span class="at">${logo(shopOf(o))}<b class="${o.no.length > 13 ? 'lg md' : o.no.length > 9 ? 'md' : ''}" title="${esc(o.no)}"><span class="all">${esc(o.no)}</span><span class="cut">…${esc(o.no.slice(-6))}</span></b></span><small>${esc(o.packed && o.status === 'ready' ? 'Packed' : o.service)}</small></td>
+  <td class="wh"><div class="wh1">${o.lines[0] ? listPhoto(find(o.lines[0].item) || { name: o.lines[0].name }, 's') : ''}<div>${o.lines.slice(0, 3).map(lineOf).join('') || 'Nothing'}${o.lines.length > 3 ? `<small>and ${o.lines.length - 3} more</small>` : ''}${o.note ? `<small class="nt">${esc(o.note)}</small>` : ''}</div></div></td>
+  <td class="c4">${esc(o.to.name)}<small>${esc([o.to.city, o.to.state].filter(Boolean).join(', '))}</small></td>
+  <td class="c3 nw1" title="${esc(clockTime(o.placed))}">${age(o.placed)}</td><td class="${o.status === 'shipped' ? 'pcell' : 'nw1'}">${o.status === 'shipped' ? parcelCell(o) : due(o)}</td>
+  <td class="num c2">${w.oz ? `${w.sure ? '' : '<span class="dim" title="Added up from the parts">about</span> '}${weightShown(w.oz)}` : '<span class="dim">No weight</span>'}</td><td class="num c2">${units(o)}</td><td class="num">${money(o.total)}<small>${lab(o)}</small></td></tr>`; };
+const WIDE = 9;
+const orows = () => {
+  const list = seen(), shown = list.slice(0, 400);
+  if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
+  // Matching orders stand where their first one would.
+  const groups = new Map();
+  for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
+  const body = pref('groupOrders') === '1' && S.tab === 'ready'
+    ? [...groups.values()].map(g => (g.length > 1 ? `<tr class="group"><td class="ck"><input type="checkbox" data-pickall="${g.map(o => o.id)}" aria-label="Pick all ${g.length}"${g.every(o => S.picked.has(o.id)) ? ' checked' : ''}></td><td colspan="${WIDE - 1}"><div class="split"><span>${g.length} orders with the same things</span><button class="btn" data-packthese="${g.map(o => o.id)}">Pack</button></div></td></tr>` : '') + g.map(orow).join('')).join('')
+    : shown.map(orow).join('');
+  return body + (list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
+};
+// One heading can hold a few things to sort by. A second press turns the order around.
+const ohead = (cls, ...cols) => { const { by, down } = sortNow(), on = cols.some(([k]) => k === by[0]); return `<th class="${cls}"${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${cols.map(([k, t]) => `<button data-osort="${k}"${k === by[0] ? ' class="on"' : ''}>${t}${k === by[0] ? (down ? ' ↓' : ' ↑') : ''}</button>`).join('')}</th>`; };
+const pickOne = (id, label, all, list) => `<select id="${id}" aria-label="${label}"><option value="">${all}</option>${list.map(([k, t]) => `<option value="${esc(k)}"${k === S[id] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+const tools = () => {
+  const { by, down } = sortNow(), shops = [...new Set(S.orders.map(shopOf))], ways = [...new Set(S.orders.map(o => o.service).filter(Boolean))].sort();
+  return `<div class="otools"><label for="osort">Sort by</label><select id="osort">${SORTS.map(([k, t]) => `<option value="${k}"${k === by[0] ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn sq" data-osort="${by[0]}" aria-label="Turn the order around" title="Turn the order around">${icon(down ? 'down' : 'up')}</button>
+    ${S.tab === 'ready' ? `<span class="ck"><input type="checkbox" id="ogroup"${pref('groupOrders') === '1' ? ' checked' : ''}><label for="ogroup">Group matching orders</label></span>` : ''}<span class="grow"></span>
+    ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}</div>`;
+};
+
+const usual = () => ({ ounces: '', long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') });
+const box = p => `${inGrams() ? `<div style="margin-bottom:8px" class="sizes"><div><label for="oz">Grams</label><input id="oz" data-w="oz" inputmode="decimal" value="${weightBox(p.ounces)}"></div></div>` : `<div class="two2"><div><label for="lb">Pounds</label><input id="lb" data-w="lb" inputmode="decimal" value="${p.ounces ? Math.floor(p.ounces / 16) || '' : ''}"></div><div><label for="oz">Ounces</label><input id="oz" data-w="oz" inputmode="decimal" value="${p.ounces ? +(p.ounces % 16).toFixed(1) || '' : ''}"></div></div>`}
+  <div class="sizes">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="b-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="b-${k}" data-w="${k}" inputmode="decimal" value="${esc(sizeBox(p[k]))}"></div>`).join('')}</div>`;
+const parcelNow = () => {
+  const n = id => parseFloat($(id)?.value) || 0, size = k => sizeTyped($(`#b-${k}`).value);
+  return { ounces: inGrams() ? weightTyped($('#oz').value) : +(n('#lb') * 16 + n('#oz')).toFixed(2), long: size('long'), wide: size('wide'), high: size('high') };
+};
+const POST = { none: 'No postage account yet, so these are practice labels.', test: 'Your Shippo key is a test key, so these labels are for practice.', live: '' };
+
+// Parts that these orders need more of than there are.
+const needed = list => { const m = new Map(); for (const o of list) for (const l of o.lines) if (l.item) m.set(l.item, (m.get(l.item) || 0) + l.count); return m; };
+// The same for everything that waits. Practice orders and real ones never count toward each other.
+let allNeed = {};
+const waitingNeed = made => {
+  if (allNeed.orders !== S.orders) allNeed = { orders: S.orders, of: [false, true].map(m => needed(S.orders.filter(o => (o.status === 'ready' || o.status === 'hold') && (o.store === 'sample') === m))) };
+  return allNeed.of[+made];
+};
+// True when there isn't enough of something in it for all the orders that wait.
+const isShort = o => ['ready', 'hold'].includes(o.status) && o.lines.some(l => { const i = find(l.item); return i && waitingNeed(o.store === 'sample').get(l.item) > i.count; });
+const lineCard = (l, need, waiting, made) => {
+  const i = find(l.item), pn = partOf(l), left = i && i.count - (need.get(l.item) || 0), all = i && waiting && waitingNeed(made).get(i.id);
+  const stock = !i ? 'Not in your products' : !waiting ? `${i.count.toLocaleString()} in stock` : left < 0 ? '' : `${left.toLocaleString()} left after ${need.get(l.item) > l.count ? 'these' : 'this'}`;
+  return `<li>${photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span></li>`;
+};
+const paper = list => {
+  const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), post = sum(list.filter(o => o.label.state === 'bought').map(o => o.label.cost)), none = !list.some(o => o.label.state === 'bought');
+  const row = (t, v, c = '') => `<div class="split${c}"><span>${t}</span><span class="num">${v}</span></div>`;
+  if (!paid) return '';
+  return `<div class="sums">${row('Paid', money(paid), ' tot')}${cost == null ? '' : row('Cost of the parts', money(-cost)) + (none ? row('Postage', 'Not bought yet') : row('Postage', money(-post))) + (list.some(o => o.refunded || o.status === 'cancelled') ? '' : row(none ? 'Before fees and postage' : 'Before fees', money(paid - cost - post), ' tot'))}</div>`;
+};
+function shipPanel(list) {
+  const one = list.length === 1 && list[0], keys = [...new Set(list.map(o => o.key))], waiting = list.every(o => o.status === 'ready'), labelled = list.filter(o => o.label.state === 'bought' || o.label.state === 'practice');
+  const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
+  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.via && one.store === 'sample' ? ' sample' : ''}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">Placed ${esc(clockTime(one.placed))}</p>` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
+  const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
+  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip, list[0].store === 'sample')).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}`;
+  const adds = weighs(open[0] || list[0]), late = one && urgent(one);
+  const buy = !waiting ? '' : !open.length ? '' : `${doubts(open)}<div class="sec"><h3>Box</h3>${keys.length === 1
+      ? `<p class="dim sm" style="margin:2px 0 8px">${!open[0].parcel && adds.oz ? `The parts weigh ${weightShown(adds.oz)} without the box.` : 'Remembered for everything with the same things in it.'}</p>${box(open[0].parcel || usual())}`
+      : lacks.length ? `<p class="dim sm">${lacks.length} of these still need a weight. Pick one group at a time to fill it in.</p>` : '<p class="dim sm">Every box has its weight.</p>'}</div>
+    <div class="sec"><h3>Label</h3>${POST[S.postage] ? `<p class="dim sm" style="margin-top:2px">${POST[S.postage]}</p>` : ''}
+      <div class="tabs" style="margin:8px 0 0"><button data-fast="0" aria-pressed="${pref('fast') !== '1'}">Cheapest</button><button data-fast="1" aria-pressed="${pref('fast') === '1'}">Fastest</button></div>
+      ${q ? (q.practice ? '' : `<div class="bill"><span>${esc(q.service)}</span><strong>${money(q.total)}</strong></div><p class="dim sm">For ${many(q.rates.length, 'label')}</p>${rateList(q)}`) : ''}
+      <div class="acts">${q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : S.postage === 'none' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
+  const a = one && one.to, l = one && one.label;
+  return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div><button class="btn sq" data-none aria-label="Close">${icon('close')}</button></div>
+    <div class="sec">${what}</div>
+    ${l && l.state === 'bought' ? `<div class="sec"><h3>Label</h3><p>${esc(l.service)}, ${money(l.cost)}</p><p class="text">${esc(l.tracking)}</p><p class="dim sm">${l.told ? `${STORE[shopOf(one)] || 'The store'} has the tracking number.` : ['sample', 'file'].includes(one.store) ? 'Give the buyer this number on the site they bought from.' : `Telling ${STORE[one.store]} soon.`}</p></div>` : ''}
+    ${one ? parcelPart(one) : ''}
+    ${buy}
+    <div class="sec">${paper(list)}</div>
+    ${one ? `<div class="sec"><h3>Ship to</h3><p class="text">${[a.name, a.company, a.street1, a.street2, [[a.city, a.state].filter(Boolean).join(', '), a.zip].filter(Boolean).join(' '), a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).map(esc).join('<br>')}</p>${a.street1 ? '' : S.far ? '<p class="dim sm">The street and the phone number stay on the PC.</p>' : one.status === 'shipped' ? `<p class="dim sm">No address any more. It is removed ${many(+pref('keepDays'), 'day')} after shipping.</p>` : ''}${toShip && !S.far && !(a.street1 && a.city && a.zip) ? `<p class="warn sm" style="margin-top:8px">The ${a.street1 ? a.city ? 'ZIP code' : 'city' : 'street'} is missing. Ask the buyer before you ship it.</p>` : ''}</div>` : ''}
+    <div class="sec"><div class="acts" style="margin:0">${waiting ? `<button class="btn" data-packthese="${ids}">Pack ${one ? 'this' : 'these'}</button>` : ''}${labelled.length ? `<button class="btn" data-again="${labelled.map(o => o.id)}">Print again</button>` : ''}<button class="btn" data-slips="${ids}">Packing slip${one ? '' : 's'}</button>
+      ${waiting ? `<button class="btn" data-hold="${ids}">Put on hold</button><button class="btn" data-sent="${ids}">Mark as shipped</button>` : list.every(o => o.status === 'hold') ? `<button class="btn" data-unhold="${ids}">Take off hold</button>` : ''}</div>
+      ${one ? `<div style="margin-top:14px"><label for="note" class="dim sm">Note to yourself</label><input id="note" data-note="${one.id}" value="${esc(one.note)}" autocomplete="off"></div>` : ''}</div>`;
+}
+
+V.orders = () => {
+  const list = chosen();
+  if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves, or try things out with sample orders first.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-samples="1">Use sample orders</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
+  return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${ordersIn(k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
+    <input id="oq" type="search" placeholder="Search" title="Order, buyer, part, or any number on a part" aria-label="Search orders" value="${esc(S.oq)}" autocomplete="off" spellcheck="false"><button class="btn" data-sync${S.busy ? ' disabled' : ''}>${S.busy ? 'Looking…' : 'Get new orders'}</button></div>${tools()}</div>
+    <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('', ['no', 'Order'], ['store', 'Store'])}${ohead('', ['name', 'Part'], ['part', 'Number'], ['place', 'Place'])}${ohead('c4', ['buyer', 'Buyer'])}${ohead('c3', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th>Parcel</th>' : ohead('', ['due', 'Ship by'])}${ohead('num c2', ['weight', 'Weight'])}${ohead('num c2', ['items', 'Items'])}${ohead('num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
+};
+
+async function getOrders() { S.orders = await call('orders_now'); for (const id of [...S.picked]) if (!S.orders.some(o => o.id === id)) S.picked.delete(id); if (S.order && !S.orders.some(o => o.id === S.order)) S.order = 0; }
+const again = async () => { await getOrders(); draw(); };
+const fresh = () => { S.quote = null; S.allRates = false; S.pricing = false; };
+const sortOrders = async (k, down) => { const done = setting('orderSort', k + (down ? '-down' : '')); draw(); await done; };
+const nums = v => String(v).split(',').map(Number);
+Object.assign(A, {
+  tab(t) { S.tab = t; S.picked.clear(); S.order = 0; fresh(); draw(); },
+  o(id) { S.picked.clear(); S.order = +id; fresh(); draw(); },
+  none() { S.picked.clear(); S.order = 0; fresh(); draw(); },
+  async samples(on) { await call('samples', { on: on === '1' }); S.tab = 'ready'; await again(); await reload(); draw(); if (on === '1') say(`${many(S.orders.filter(o => o.store === 'sample').length, 'made-up order')} and the parts for them are in. Take them out again under Stores.`); },
+  async ordersfile() { const n = await call('import_orders'); if (n == null) return; S.view = 'orders'; S.tab = 'ready'; await again(); say(n ? `${many(n, 'new order')} to ship.` : 'Nothing new in that file.'); },
+  async sync() {
+    if (!S.stores.some(x => x.linked)) { S.view = 'stores'; draw(); return say('Connect a store first.'); }
+    S.busy = true; draw();
+    try { const n = await invoke('sync'); say(n ? `${many(n, 'new order')}.` : 'Nothing new.'); } finally { S.busy = false; S.stores = await call('stores_now'); await again(); }
+  },
+  async hold(ids) { await call('hold', { ids: nums(ids), hold: true }); A.none(); await again(); say('On hold.'); },
+  async unhold(ids) { await call('hold', { ids: nums(ids), hold: false }); A.none(); await again(); },
+  async sent(ids) { const n = nums(ids).length; await call('mark_shipped', { ids: nums(ids) }); A.none(); await reload(); await again(); say(`${many(n, 'order')} marked as shipped here. The store wasn’t told.`); },
+  async again(ids) { await call('reprint', { ids: nums(ids) }); say('Printing again.'); },
+  async slips(ids) { await call('slips', { ids: nums(ids) }); say('Printing.'); },
+  async fast(v) { fresh(); await setting('fast', v); draw(); },
+  async osort(k) { const { by, down } = sortNow(); await sortOrders(k, k === by[0] ? !down : SORTS.find(s => s[0] === k)[3] === 'down'); },
+  nofilter() { Object.assign(S, { store: '', service: '', dueBy: '', parcel: '' }); draw(); },
+  async price() {
+    const list = chosen().filter(o => !['bought', 'practice'].includes(o.label.state));
+    if (new Set(list.map(o => o.key)).size === 1) {
+      const p = parcelNow();
+      if (!p.ounces) { $('#oz').focus(); return say('Type what the box weighs first.'); }
+      await call('parcel', { key: list[0].key, parcel: p });
+      await getOrders();
+    }
+    S.pricing = true; S.quote = null; quiet(); draw();
+    try {
+      const q = await invoke('price', { ids: list.map(o => o.id), fast: pref('fast') === '1' });
+      S.pricing = false;
+      if (q.practice) return await A.pay(q.id);
+      S.quote = q; draw(); ownPrices(q, list.map(o => o.id));
+    } catch (e) { S.pricing = false; await again(); throw e; }
+  },
+  async pay(id) {
+    S.quote = null; S.pricing = true; draw();
+    try { const b = await invoke('buy', { quote: +id }); say(b.why || (b.bought ? `Printing ${many(b.bought, 'label')}.` : 'No labels were bought.')); }
+    finally { S.pricing = false; await reload(); await again(); }
+  },
+});

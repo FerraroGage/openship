@@ -1,0 +1,268 @@
+'use strict';
+// Stands in for the Rust half of the app, so that the screens work in a browser. Nothing is saved.
+(() => {
+  const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`; };
+  const real = what => { throw `The real app ${what} here.`; };
+  let items, history, next, before;
+  const settings = { auto: '0' };
+  let orders = [], run = null, saying = '', heard = [], sure = '';
+  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
+  const add = (i, what) => {
+    const id = next++;
+    items.unshift({ ...empty, ...i, id, no: `WH-${1000 + id}`, deleted: null });
+    history[id] = [{ at: now(), what }];
+    return items[0];
+  };
+  const stamp = h => { const d = new Date(Date.now() - h * 36e5), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`; };
+  const utc = h => new Date(Date.now() - h * 36e5).toISOString();
+  // Where a sample parcel would be, going by how long ago it left. One is stuck and one needs a look.
+  const tracked = (n, gone, city, state) => {
+    const t = (state_, what, place, h, due = '') => ({ state: state_, what, place, at: h == null ? '' : utc(h), due, looked: utc(1) }), day = h => utc(h).slice(0, 10);
+    if (gone < 14) return t('label', '', '', null, day(gone - 96));
+    if (gone < 40) return t('moving', 'Accepted at the post office', 'Boise, ID', gone - 5, day(gone - 96));
+    if (gone < 80) return n % 2 ? t('moving', 'Departed the regional facility', 'Salt Lake City, UT', 9, day(-26)) : t('out', 'Out for delivery', `${city}, ${state}`, 3, day(0));
+    if (n % 19 === 7) return t('problem', 'Nobody was there to take it. A notice was left.', `${city}, ${state}`, gone - 90);
+    if (n % 23 === 5) return t('moving', 'Arrived at the regional facility', 'Denver, CO', gone - 20);
+    return t('delivered', 'Delivered', `${city}, ${state}`, gone - 78);
+  };
+  // Made-up prices that only follow the weight.
+  const PRICES = [['USPS', 'USPS Ground Advantage', 480, 7, 4], ['UPS', 'UPS Ground Saver', 462, 7, 5], ['UPS', 'UPS Ground', 830, 9, 3], ['FedEx', 'FedEx Home Delivery', 815, 10, 3], ['USPS', 'USPS Priority Mail', 790, 14, 2], ['UPS', 'UPS 2nd Day Air', 1760, 22, 2], ['FedEx', 'FedEx 2Day', 1910, 24, 2]];
+  const priced = ids => {
+    const v = PRICES.map(([c, service, base, oz, days]) => ({ key: service, carrier: c.toLowerCase(), service, days, cheapest: false, quickest: false, total: ids.reduce((a, id) => a + base + Math.round(oz * (order(id).parcel?.ounces || 16)), 0) })).sort((a, b) => a.total - b.total || (b.carrier === 'usps') - (a.carrier === 'usps'));
+    v[0].cheapest = true;
+    v.filter(c => c.days === Math.min(...v.map(c => c.days)))[0].quickest = true;
+    return v;
+  };
+  let quotes = 0, shown = null;
+  const quoteOf = (ids, choices, key) => { const c = choices.find(c => c.key === key); quoted = ids; return shown = { id: ++quotes, practice: false, allowed: false, total: c.total, service: c.service, picked: key, rates: ids.map(id => [id, '', 0]), choices }; };
+  // The same rule as in carriers.rs.
+  const best = (v, fast) => {
+    const p = settings.prefer ?? 'usps', up = +(settings.preferUpTo ?? 50), soon = Math.min(...v.map(c => c.days)), fit = v.filter(c => !fast || c.days === soon), mine = fit.find(c => c.carrier === p);
+    return (mine && mine.total <= fit[0].total + up * quoted.length ? mine : fit[0]).key;
+  };
+  // The sample parts and orders are the ones that the real app has.
+  const sampleParts = () => window.SAMPLE.parts.map(({ madeUp, ...p }) => add({ ...p, count: +p.count, sample: true }, 'Added as a sample'));
+  const samples = () => {
+    const { orders: made } = window.SAMPLE;
+    const mine = sampleParts();
+    const at = h => new Date(Date.now() - h * 36e5).toISOString();
+    orders.push(...made.map((o, n) => {
+      const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place }; });
+      const shipped = o.status === 'shipped', ounces = lines.reduce((a, l) => a + l.count * (+mine.find(p => p.id === l.item).weight || 0), 0);
+      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, status: o.status, refunded: o.refunded, packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: lines.map(l => `${l.item}x${l.count}`).sort().join(' '), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
+        label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
+    }));
+    orders.sort((a, b) => b.placed.localeCompare(a.placed));
+  };
+  const fill = () => { [items, history, next, before, orders, run] = [[], {}, 1, null, [], null]; samples(); };
+  fill();
+  const get = id => items.find(i => i.id === id);
+  const log = (id, what) => history[id].unshift({ at: now(), what });
+  const keep = () => { before = structuredClone([items, history]); };
+  const tidy = p => p.split(',').map(s => s.trim()).filter(Boolean).join(', ');
+
+  // The smallest scan code there is, 21 dots wide. Enough for WH- and up to 17 more letters.
+  function code(text) {
+    const bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(v >> i & 1); };
+    const set = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+    put(2, 4); put(text.length, 9);
+    for (let i = 0; i < text.length; i += 2) i + 1 < text.length ? put(set.indexOf(text[i]) * 45 + set.indexOf(text[i + 1]), 11) : put(set.indexOf(text[i]), 6);
+    put(0, Math.min(4, 128 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+    for (let k = 0; data.length < 16; k++) data.push(k % 2 ? 17 : 236);
+    const exp = [], lg = [];
+    for (let i = 0, x = 1; i < 255; i++) { exp[i] = x; lg[x] = i; x = x << 1 ^ (x > 127 ? 285 : 0); }
+    const mul = (a, b) => a && b ? exp[(lg[a] + lg[b]) % 255] : 0;
+    let gen = [1];
+    for (let i = 0; i < 10; i++) { const g = [...gen, 0]; gen.forEach((c, j) => { g[j + 1] ^= mul(c, exp[i]); }); gen = g; }
+    const rest = [...data, ...Array(10).fill(0)];
+    for (let i = 0; i < 16; i++) { const c = rest[i]; gen.forEach((g, j) => { rest[i + j] ^= mul(g, c); }); }
+    const all = [...data, ...rest.slice(16)].flatMap(b => [...Array(8)].map((_, i) => b >> 7 - i & 1));
+    const m = Array.from({ length: 21 }, () => Array(21).fill(null));
+    for (const [r, c] of [[0, 0], [0, 14], [14, 0]]) for (let y = -1; y < 8; y++) for (let x = -1; x < 8; x++)
+      if (m[r + y]?.[c + x] !== undefined) m[r + y][c + x] = +(x >= 0 && x < 7 && y >= 0 && y < 7 && (x % 6 === 0 || y % 6 === 0 || (x > 1 && x < 5 && y > 1 && y < 5)));
+    for (let i = 8; i < 13; i++) m[6][i] = m[i][6] = +(i % 2 === 0);
+    const f = [...'101010000010010'].map(Number); // Medium correction, pattern 0
+    for (let i = 0; i < 15; i++) {
+      const [r, c] = i < 6 ? [8, i] : i < 8 ? [8, i + 1] : i === 8 ? [7, 8] : [14 - i, 8];
+      m[r][c] = f[i];
+      if (i < 7) m[20 - i][8] = f[i]; else m[8][6 + i] = f[i];
+    }
+    m[13][8] = 1;
+    let n = 0;
+    for (let c = 20, up = true; c > 0; c -= 2, up = !up) {
+      if (c === 6) c--;
+      for (let k = 0; k < 21; k++) for (const x of [c, c - 1]) { const y = up ? 20 - k : k; if (m[y][x] === null) m[y][x] = all[n++] ^ +((x + y) % 2 === 0); }
+    }
+    return m;
+  }
+  const text = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const cut = (s, n) => s.length > n ? `${s.slice(0, n - 1).trim()}...` : s;
+  function label(i, small) {
+    const [w, h] = small ? [162, 90] : [189, 72], side = 58, d = side / 21, top = (h - side) / 2, big = i.partNo || i.no, room = w - 80;
+    const rows = [[cut(i.name, room / 4.1 | 0), 9, "700 9px Arial,sans-serif"], [big, Math.min(14, room / big.length / .6), 'mono'], ...(i.partNo ? [[i.no, 6.5, "400 6.5px Arial,sans-serif"]] : []), ...(i.place ? [[cut(i.place, room / 3.2 | 0), 6.5, "400 6.5px Arial,sans-serif"]] : [])];
+    let y = (h - rows.reduce((a, r) => a + r[1] + 3, -3)) / 2;
+    const words = rows.map(([t, s, font]) => { y += s; const o = `<text x="73" y="${y - s * .2}" style="font:${font === 'mono' ? `700 ${s}px 'Courier New',monospace` : font}">${text(t)}</text>`; y += 3; return o; }).join('');
+    const dots = code(i.no).flatMap((r, y) => r.map((on, x) => on ? `M${7 + x * d} ${top + y * d}h${d}v${d}h-${d}z` : '')).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Label"><path d="${dots}" shape-rendering="crispEdges"/>${words}</svg>`;
+  }
+
+  // Packing: a short version of what the real one does, without the voice.
+  const order = id => orders.find(o => o.id === id);
+  let quoted = [], waiting = [], flow = { pace: '', mine: false }, timer = 0;
+  const ears = {}, tell = e => ears.pack?.(e), news = (n, payload) => ears[n]?.({ payload: structuredClone(payload ?? (n === 'practice' ? flow : null)) });
+  // Only the setup shows what a voice would do, and only when the address ends in #setup.
+  const demo = location.hash === '#setup';
+  let files = false, watch = 0, benched = 0;
+  const MICS = [{ id: 'm1', name: 'Headset (USB Audio)', usual: false }, { id: 'm2', name: 'Webcam (HD Camera)', usual: true }, { id: 'm3', name: 'Stereo Mix (Sound card)', usual: false, own: true }].map(d => ({ own: false, call: false, ...d }));
+  const OUTS = [{ id: 's1', name: 'Headset (USB Audio)', usual: false }, { id: 's2', name: 'Speakers (Sound card)', usual: true }, { id: 's3', name: 'Monitor (HDMI)', usual: false }].map(d => ({ own: false, call: false, ...d }));
+  const NAMES = ['June', 'Ada', 'Mara', 'Nell', 'Rosa', 'Hank', 'Cole', 'Dean', 'Omar', 'Theo'];
+  setInterval(() => { if (watch > Date.now()) { const t = Date.now() / 1000, talk = Math.max(0, Math.sin(t * 5) * Math.sin(t * 1.3)); news('mics', MICS.map((d, k) => ({ ...d, level: [.12 + talk * .7, .2 + talk * .35, 0][k], shut: false, blocked: false }))); } }, 100);
+  // Practice orders, a shorter version of practice.rs, and what the packing list makes of new ones (pack.rs).
+  const any = l => l[Math.random() * l.length | 0], WHO = ['Alma Ashworth', 'Dominic Carver', 'Greta Holloway', 'Farid Norwood', 'Odette Mercado', 'Wade Lindgren', 'Tamsin Oakes', 'Ulises Rutledge', 'Verna Pemberton', 'Bruno Jessup', 'Clarice Fontaine', 'Sanjay Birch'], TOWN = [['Bangor', 'ME', '04401'], ['Erie', 'PA', '16501'], ['Macon', 'GA', '31201'], ['Dayton', 'OH', '45402'], ['Fargo', 'ND', '58102'], ['Omaha', 'NE', '68102'], ['Waco', 'TX', '76701'], ['Reno', 'NV', '89501'], ['Eugene', 'OR', '97401']];
+  const NO = { ebay: n => `00-00000-0${n}`, walmart: n => `200000000${n}`, amazon: n => `000-0000000-000${n}`, etsy: n => `300000${n}`, shopify: n => `#${n}` };
+  let made = 0;
+  const practice = (n, mine) => {
+    if (!mine && !items.some(i => i.sample)) sampleParts();
+    const parts = items.filter(i => !i.deleted && i.sample !== mine);
+    if (!parts.length) throw mine ? 'You have no products of your own yet.' : 'The sample parts are in the trash. Put one back first.';
+    for (let k = 0; k < n; k++) {
+      const no = ++made, odd = no % 6 === 4 ? ['stock', 'address', 'cancel', 'weight'][(no / 6 | 0) % 4] : '', line = (p, count, i = 0) => ({ ext: `${i}`, sku: p.sku || p.partNo || p.no, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place });
+      const like = orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed && o.lines.every(l => parts.some(p => p.id === l.item))), low = [...parts].sort((a, b) => a.count - b.count)[0], have = parts.filter(p => p.count > 0);
+      const lines = odd === 'stock' ? [line(low, low.count + 1)] : odd === 'weight' ? [...new Set([any(parts), any(parts), any(parts)])].map((p, i) => line(p, 3, i)) : like.length && Math.random() < .5 ? structuredClone(any(like).lines) : [line(any(have.length ? have : parts), any([1, 1, 1, 1, 2]))];
+      const [city, state, zip] = any(TOWN), via = any(Object.keys(NO)), oz = lines.reduce((a, l) => a + l.count * (+get(l.item).weight || 0), 0), key = lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
+      const o = { id: Math.max(0, ...orders.map(o => o.id)) + 1, store: 'sample', via, ext: `practice-${no}`, no: NO[via](2000 + no), to: { name: any(WHO), company: '', street1: odd === 'address' ? '' : `${100 + no * 7} Example Street`, street2: '', city, state, zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: utc(0), due: utc(-any([8, 24, 48, 72])), service: 'Standard', status: 'ready', refunded: false, packed: false, packedAt: '', shippedAt: '', note: '', key, parcel: orders.find(o => o.key === key && o.parcel)?.parcel || (oz && odd !== 'weight' && !mine ? { ounces: oz + 4, long: 9, wide: 6, high: 4 } : null), lines, label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: true }, track: null, check: null };
+      orders.unshift(o);
+      if (run) waiting.push(o.id);
+      if (odd === 'cancel') setTimeout(() => { if (o.status !== 'ready' || o.packed || !orders.includes(o)) return; o.status = 'cancelled'; leave(o); news('orders'); }, 12000);
+    }
+    if (run && waiting.length === n) saying = `${n === 1 ? 'One new order' : `${n} new orders`} came in. To pack ${n === 1 ? 'it' : 'them'} too, say add ${n === 1 ? 'it' : 'them'}.`;
+    news('orders'); send();
+  };
+  const leave = o => {
+    waiting = waiting.filter(i => i !== o.id);
+    const at = run?.stops.findIndex(s => s.boxes.some(b => b.id === o.id)) ?? -1;
+    if (at < 0) return send();
+    const s = run.stops[at]; s.boxes = s.boxes.filter(b => b.id !== o.id);
+    saying = `Order ${o.no} was cancelled, so don’t send it.`;
+    if (!s.boxes.length) { const said = saying; run.stops.splice(at, 1); if (at < run.at) run.at--; else if (at === run.at) { run.at = Math.min(at, run.stops.length - 1); if (!run.stops.length || run.stops[run.at].done) onward(); else read(); saying = `${said} ${saying}`; } }
+    send();
+  };
+  const open = s => s && !s.done && s.labels === 'no', fits = i => run.mode !== 'finished' && open(run.stops[run.at]) && run.stops[run.at].key === order(i)?.key;
+  const boxOf = o => ({ id: o.id, no: o.no, name: o.to.name, town: `${o.to.city}, ${o.to.state}`, store: o.store, via: o.via });
+  const put = () => {
+    const over = run.mode === 'finished', was = run.stops.length; let here = 0;
+    for (const o of waiting.map(order)) {
+      const to = fits(o.id) ? run.stops[run.at] : run.stops.find(s => open(s) && s.key === o.key);
+      if (to) { to.boxes.push(boxOf(o)); if (to === run.stops[run.at]) here++; } else run.stops.push({ key: o.key, boxes: [boxOf(o)], things: o.lines, parcel: o.parcel, labels: 'no', done: false, skipped: false });
+    }
+    const all = waiting.length; waiting = [];
+    if (over) return go(Math.min(was, run.stops.length - 1));
+    saying = here ? `Added. This group has ${run.stops[run.at].boxes.length} orders now.${all > here ? ` ${all - here} more later.` : ''}` : `Added. ${all} more later.`;
+  };
+  const SAY = { add: ['add them', 'add it', 'add the new orders'], later: ['not now'], print: ['print labels', 'print label', 'print the labels'], next: ['next', 'next one', 'done'], skip: ['skip', 'skip this one'], back: ['back', 'go back'], pause: ['pause'], continue: ['continue', 'keep going'], repeat: ['repeat', 'say that again'] };
+  const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: false, listening: false, voice: false, starting: false, thinking: false, trouble: '', phone: null });
+  const send = () => tell({ payload: structuredClone(view()) });
+  const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
+  const read = () => { const s = run.stops[run.at], n = s.boxes.length; saying = `Group ${run.at + 1} of ${run.stops.length}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`; };
+  const go = n => { run.at = n; run.mode = 'going'; run.stops[n].done = run.stops[n].skipped = false; run.stops[n].boxes.forEach(b => { Object.assign(order(b.id), { packed: false, packedAt: '' }); }); read(); };
+  const start = ids => {
+    waiting = [];
+    const g = new Map();
+    for (const o of orders.filter(o => o.status === 'ready' && !o.packed && (!ids || ids.includes(o.id))).reverse()) g.set(o.key, [...(g.get(o.key) || []), o]);
+    run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
+    run.stops.length ? read() : (run.mode = 'finished'); send();
+  };
+  const onward = () => { const o = s => !s.done && !s.skipped, k = [...run.stops.keys()], n = k.slice(run.at + 1).concat(k).find(n => o(run.stops[n])); if (n === undefined) { run.mode = 'finished'; saying = run.stops.some(s => !s.done) ? 'That’s the end of the list.' : 'That was the last one. Everything is packed.'; } else go(n); };
+  const second = () => now().slice(0, -2) + String(new Date().getSeconds()).padStart(2, '0');
+  const act = c => {
+    if (!run) return;
+    const s = run.stops[run.at], was = sure; sure = '';
+    if (c === 'add' || c === 'later') { if (waiting.length && run.mode !== 'paused') { if (c === 'add') put(); else { waiting = []; saying = 'Okay. They stay under Orders.'; } } return send(); }
+    if (run.mode === 'paused') { if (c === 'continue') { run.mode = 'going'; read(); } return send(); }
+    if (c === 'pause') { run.mode = 'paused'; saying = 'Paused.'; }
+    else if (c === 'back') { const n = run.mode === 'finished' ? Math.max(0, run.stops.findIndex(s => !s.done)) : run.at - 1; if (n < 0) saying = 'This is the first one.'; else { if (run.mode === 'finished') run.stops.forEach(s => { s.skipped = false; }); go(n); } }
+    else if (c === 'skip') { s.skipped = true; onward(); }
+    else if (c === 'next' && s.labels === 'no' && was !== 'next') { sure = 'next'; saying = 'This one has no labels yet. To go on without them, say next again.'; }
+    else if (c === 'next') { s.done = true; const at = second(); s.boxes.forEach(b => { Object.assign(order(b.id), { packed: true, packedAt: at }); }); onward(); }
+    else if (c === 'print' && !s.parcel) saying = 'I don’t know what this box weighs. Type it in first.';
+    else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}. The preview has no printer.`; }
+    send();
+  };
+
+  const calls = {
+    start: () => ({ items, orders, settings, version: window.PREVIEW_VERSION, update: null }),
+    items: () => items,
+    add: ({ item }) => { keep(); return add({ ...item, place: tidy(item.place), photo: '', sample: false }, 'Added'); },
+    save: ({ item }) => {
+      const old = get(item.id), place = tidy(item.place);
+      if (old.count !== item.count) log(old.id, `Count changed from ${old.count} to ${item.count}`);
+      if (old.place !== place) history[old.id][0].what.startsWith('Moved to') ? history[old.id][0].what = `Moved to ${place}` : log(old.id, `Moved to ${place}`);
+      for (const f of ['price', 'cost']) if (old[f] !== item[f]) log(old.id, `${f === 'price' ? 'Price' : 'Cost'} changed to ${item[f] ? `$${item[f]}` : 'nothing'}`);
+      return Object.assign(old, item, { place });
+    },
+    raise: ({ id, by }) => { keep(); const i = get(id); log(id, `Count changed from ${i.count} to ${i.count + by}`); i.count += by; },
+    trash: ({ id, away }) => { keep(); get(id).deleted = away ? now() : null; log(id, away ? 'Moved to trash' : 'Put back'); },
+    rename_place: ({ from, to }) => { keep(); for (const i of items) if (i.place === from || i.place.startsWith(`${from},`)) { i.place = to + i.place.slice(from.length); log(i.id, `Place renamed to ${i.place}`); } },
+    undo: () => { if (!before) throw 'There is nothing to undo.'; [items, history] = before; before = null; },
+    history: ({ id }) => history[id],
+    set: ({ key, value }) => { settings[key] = value; },
+    preview: ({ labels }) => label(get(labels.ids[0]), labels.size === 'small'),
+    print: () => real('prints the labels'),
+    save_labels: () => real('saves the labels as a PDF'),
+    pick_sheet: () => real('opens your spreadsheet'),
+    export: () => real('saves a spreadsheet'),
+    ebay: () => real('saves the file for eBay'),
+    orders_now: () => orders,
+    practice: ({ n, mine }) => practice(n, mine),
+    practice_now: () => flow,
+    practice_flow: ({ pace, mine }) => {
+      clearInterval(timer); flow = { pace: '', mine };
+      if (pace) { practice(1, mine); flow.pace = pace; timer = setInterval(() => { if (orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed).length >= 200) { clearInterval(timer); flow.pace = ''; news('practice'); } else practice(1, mine); }, { slow: 180, normal: 60, busy: 15 }[pace] * 1000); }
+      return flow;
+    },
+    export_rows: () => real('saves a spreadsheet'),
+    samples: ({ on }) => { clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
+    // No photos in the preview, so drawings of the parts stand in for them, and letters for the companies' icons.
+    photo: () => null, icon: () => null,
+    photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
+    import_orders: () => real('opens a file of orders'),
+    hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
+    order_note: ({ id, note }) => { order(id).note = note; },
+    parcel: ({ key, parcel }) => { weigh(key, parcel); send(); },
+    mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },
+    price: ({ ids, fast }) => { quoted = ids; const v = priced(ids); return quoteOf(ids, v, best(v, fast)); },
+    pick_rate: ({ quote, key }) => { if (quote !== shown?.id) throw 'That price is too old. Ask for it again.'; return quoteOf(quoted, shown.choices, key); },
+    usps_prices: () => [], carriers_now: () => [{ id: 'usps', name: 'USPS', linked: false, woe: '' }], carrier_link: () => real('connects USPS'), address_decide: ({ id, take }) => { const o = order(id); if (take) Object.assign(o.to, o.check.other); o.check = null; },
+    track_now: ({ id }) => { order(id).track.looked = utc(0); }, track_page: () => real('opens the carrier’s own page'), track_number: () => {},
+    buy: () => { for (const i of quoted) order(i).label.state = 'practice'; return { bought: quoted.length, why: '' }; },
+    reprint: () => {}, slips: () => {},
+    stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
+    store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
+    postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),
+    pack_view: view, pack_end: () => { run = null; waiting = []; send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); },
+    pack_type: ({ text }) => {
+      const t = text.toLowerCase().replace(/[^a-z ]/g, '').trim(), c = Object.keys(SAY).find(k => SAY[k].includes(t));
+      heard.unshift({ text, did: c ? 'done' : 'nothing' });
+      if (c) act(c); else send();
+    },
+    voices: () => ({ ready: files, megabytes: files ? 0 : 630, voice: settings.voice || 'supertonic:1', groups: [['supertonic', NAMES.map((name, n) => ({ id: `supertonic:${n}`, name, about: '' }))], ['kokoro', []], ['file', []], ['fish', []], ['eleven', []], ['cartesia', []]].map(([id, voices]) => ({ id, linked: id === 'supertonic' || id === 'file', megabytes: id === 'kokoro' ? 350 : 0, voices })), mics: MICS, speakers: OUTS }),
+    voice_fetch: async () => { if (!demo) real('downloads its voices'); for (let n = 0; n <= 60; n++) { news('fetched', [n * 105e5, 63e7]); await new Promise(r => setTimeout(r, 120)); } files = true; },
+    sound_now: ({ watch: on }) => { watch = on ? Date.now() + 8000 : 0; return { mics: MICS, speakers: OUTS }; },
+    mic_find: async () => { const t = setInterval(() => { watch = Date.now() + 500; }, 200); await new Promise(r => setTimeout(r, 3500)); clearInterval(t); return { best: MICS[0], why: 'Hears you clearly, with little noise.', blocked: false, all: [{ id: 'm1', name: MICS[0].name, points: 30, why: 'Hears you clearly, with little noise' }, { id: 'm2', name: MICS[1].name, points: 14, why: 'Hears you, with some noise around' }] }; },
+    speaker_test: () => { if (!demo) real('reads out a sentence'); }, voice_try: () => { if (!demo) real('reads out a sentence'); }, voice_on: () => real('listens'), voice_off: () => {},
+    bench: async ({ on }) => { const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
+    test_page: () => new Promise(r => setTimeout(r, 700)),
+    helper_now: () => null, big_screen: () => real('opens a window on your other screen'), phone_on: () => real('shows a code for your phone'), phone_off: () => {},
+    ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },
+    printers: () => ['Label printer', 'Office printer'],
+    backups: () => [now().slice(0, 10)],
+    restore: fill,
+    check_update: () => null,
+    open_page: ({ page }) => { window.open({ keys: 'https://developer.ebay.com/my/keys', drafts: 'https://www.ebay.com/sh/lst/drafts', upload: 'https://www.ebay.com/sh/reports/uploads', categories: 'https://pages.ebay.com/sellerinformation/news/categorychanges.html' }[page], '_blank', 'noopener'); },
+  };
+  // Copies go out, as they do from the real one, so the screens can't change the list by accident.
+  window.__TAURI__ = { core: { invoke: async (n, a = {}) => structuredClone(await calls[n](structuredClone(a)) ?? null) }, event: { listen: (n, f) => { ears[n] = f; } } };
+})();

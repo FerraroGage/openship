@@ -1,0 +1,120 @@
+'use strict';
+// Stores, postage and the helper. Settings are in settings.js.
+const KEYS = {
+  shopify: { what: 'Orders come in, and tracking numbers go back.', fields: [['shop', 'Shop name', 'my-shop.myshopify.com'], ['id', 'Client ID'], ['secret', 'Client secret']],
+    steps: ['Open Shopify’s Dev Dashboard, signed in as the owner of the shop. <button class="link" data-page="shopify">Open it</button>', 'Press <b>Create app</b>, and give it any name.', 'Add these access scopes, then press <b>Release</b>:<br><code>read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders</code>', 'Press <b>Install app</b> and pick your shop.', 'Open <b>Settings</b> in the app and copy the two keys here.'] },
+  walmart: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret']],
+    steps: ['You need a seller account that Walmart has approved.', 'Open Walmart’s Developer Portal and sign in with it. <button class="link" data-page="walmart">Open it</button>', 'Copy the Client ID and Client secret of your own key, the one with the lock.'] },
+  amazon: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret'], ['refresh', 'Refresh token']],
+    steps: ['Amazon has to approve this first, and that can take a while. Until then, use <b>Open a file from a store</b> with your unshipped orders report.', 'You need a Professional selling plan. In Seller Central, open <b>Apps and Services</b>, then <b>Develop Apps</b>. <button class="link" data-page="amazon">Open it</button>', 'Register as a private developer. Ask for the roles for orders and for shipping to customers.', 'Once approved, press <b>Add new app client</b>, then <b>Authorize</b> it for your own shop to get the refresh token.', 'Copy all three here.'] },
+  ebay: { what: 'Orders come in, tracking numbers go back, and drafts go out.', fields: [['id', 'App ID'], ['secret', 'Cert ID'], ['ru', 'RuName']],
+    steps: ['Open eBay’s developer page, signed in as the seller. <button class="link" data-page="keys">Open it</button>', 'Under <b>Production</b>, make a keyset and copy the App ID and Cert ID.', 'Under <b>User Tokens</b>, add a redirect URL and copy the RuName. <button class="link" data-page="help">Show me how</button>'] },
+};
+KEYS.usps = { what: 'Shows USPS’s own prices next to the others, and follows parcels sent with your own USPS account. It sells no labels here.', fields: [['id', 'Consumer key'], ['secret', 'Consumer secret']],
+  steps: ['Make a USPS Business Account, or sign in to yours, in the USPS Business Portal. <button class="link" data-page="usps">Show me how</button>', 'Open <b>My Apps</b>, add an app, and accept its terms.', 'Open the app, and copy the Consumer Key and Consumer Secret under <b>Credentials</b> here.', 'USPS only shows parcels that were sent with your own USPS account. Labels from Shippo are followed through Shippo. <button class="link" data-page="shipping">Read more</button>'] };
+const POSTS = { none: 'Buys and prints shipping labels. Shippo is free for your first 30 labels a month, and you only pay the postage.', test: 'A test key is in. Labels are for practice and cost nothing.', live: 'Ready to buy postage.' };
+const HELPERS = { grok: 'Grok', openai: 'ChatGPT', gemini: 'Gemini', local: 'A model on this computer' };
+const ok = t => `<span class="done"><span class="sayi">${icon('check')}${t}</span></span>`;
+
+V.stores = () => {
+  const count = id => { const k = S.orders.filter(o => o.store === id).length; return k ? `, ${many(k, 'order')} here` : ''; };
+  return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button></div><div class="accs">
+    ${S.stores.map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<button class="btn" data-disconnect="${s.id}">Disconnect</button>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
+    <section class="panel acc">${logo('etsy', true)}<div><h2>Etsy</h2><p class="dim">Can’t be connected directly yet. Get your orders as a file from Etsy, and open it here.</p></div><button class="btn" data-ordersfile>Open an order file</button></section>
+    <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
+    ${carrierRows()}
+    ${practicePanel()}
+    <p class="dim sm" style="padding:0 4px">Your keys stay in this computer’s own password store. Buyers’ addresses stay on this computer and are removed ${many(+pref('keepDays'), 'day')} after an order ships.</p></div></div>`;
+};
+D.connect = d => {
+  const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];
+  const name = post ? 'postage' : CARRIERS[d.id] || STORE[d.id];
+  if (d.step === 2) return `<h2>Connect eBay</h2><p style="margin-top:6px">eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
+  return `<h2>Connect ${name}</h2><ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
+    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : d.id === 'ebay' ? 'Sign in to eBay' : 'Connect'}</button><button class="btn" data-shut>Cancel</button></div>`;
+};
+D.disconnect = d => `<h2>Disconnect ${d.id === 'shippo' ? 'Shippo' : CARRIERS[d.id] || STORE[d.id]}?</h2><p style="margin-top:6px">The app forgets your keys. Orders that are already here stay.</p><div class="acts"><button class="btn go" data-dodisconnect="${d.id}">Disconnect</button><button class="btn" data-shut>Cancel</button></div>`;
+D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">It answers the odd question that the app doesn’t understand by itself. It’s told what you’re packing, never who for, and it can’t print or buy anything.</p>
+  <div class="tabs" style="margin:12px -4px 4px">${Object.entries(HELPERS).map(([k, t]) => `<button data-helperkind="${k}" aria-pressed="${d.which === k}">${t}</button>`).join('')}</div>
+  ${d.which === 'local' ? `<p class="sm">Get Ollama or LM Studio and download a small model in it, around 1 to 3 GB. It’s free, and nothing leaves this computer. <button class="link" data-page="local">Get Ollama</button></p><div class="f"><label for="k-base">Address</label><input id="k-base" data-key="base" placeholder="http://127.0.0.1:11434/v1" value="${esc(d.typed.base || '')}" autocomplete="off" spellcheck="false"></div>` : `<p class="sm">Make a key on its site and paste it here. It charges your own account a little for each question. <button class="link" data-page="${d.which}">Get a key</button></p><div class="f"><label for="k-key">Key</label><input id="k-key" data-key="key" type="password" value="${esc(d.typed.key || '')}" autocomplete="off"></div>`}
+  ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-dohelper${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : 'Connect'}</button><button class="btn" data-shut>Cancel</button></div>`;
+
+async function entered(v) {
+  if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
+  else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
+  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
+  else if (v === 'orders' || v === 'home' || v === 'reports') await getOrders();
+  else return;
+  if (S.view === v && !S.dialog) draw();
+}
+const relink = async () => { S.stores = await call('stores_now'); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; };
+Object.assign(A, {
+  connect(id) { S.dialog = { kind: 'connect', id, step: 1, typed: {}, bad: '' }; draw(); $('#dlg input').focus(); },
+  disconnect(id) { S.dialog = { kind: 'disconnect', id }; draw(); },
+  async dodisconnect(id) { await (id === 'shippo' ? call('postage_unlink') : CARRIERS[id] ? call('carrier_unlink', { carrier: id }) : call('store_unlink', { store: id })); S.dialog = null; await relink(); draw(); },
+  async link() {
+    const d = S.dialog; d.busy = true; d.bad = ''; draw();
+    try {
+      if (d.id === 'ebay') { await invoke('ebay_begin', { id: d.typed.id || '', secret: d.typed.secret || '', ru: d.typed.ru || '' }); d.step = 2; d.busy = false; draw(); return $('#k-address').focus(); }
+      await (d.id === 'shippo' ? invoke('postage_link', { key: d.typed.key || '' }) : CARRIERS[d.id] ? invoke('carrier_link', { carrier: d.id, typed: d.typed }) : invoke('store_link', { store: d.id, typed: d.typed }));
+    } catch (e) { d.busy = false; d.bad = String(e); return draw(); }
+    await linkedNow(d.id);
+  },
+  async finish() {
+    const d = S.dialog;
+    try { await invoke('ebay_finish', { address: d.typed.address || '' }); } catch (e) { d.bad = String(e); return draw(); }
+    await linkedNow('ebay');
+  },
+  sethelper() { S.dialog = { kind: 'helper', which: 'grok', typed: {}, bad: '' }; draw(); },
+  helperkind(k) { Object.assign(S.dialog, { which: k, bad: '' }); draw(); },
+  async dohelper() {
+    const d = S.dialog; d.busy = true; d.bad = ''; draw();
+    try { S.helper = await invoke('helper_link', { kind: d.which, key: d.typed.key || '', base: d.typed.base || '' }); S.dialog = null; } catch (e) { d.busy = false; d.bad = String(e); }
+    draw();
+  },
+  async unhelper() { await call('helper_unlink'); S.helper = null; draw(); },
+});
+async function linkedNow(id) {
+  S.dialog = null; await relink(); draw();
+  if (id === 'shippo') return say(S.postage === 'live' ? 'Postage is ready.' : 'Your test key works. Labels are for practice.');
+  if (CARRIERS[id]) return say(`${CARRIERS[id]} is connected.`);
+  say(`${STORE[id]} is connected. Getting your orders…`);
+  await A.sync();
+}
+
+// Boxes that keep what is typed in them. True when it was one of these.
+async function typed(t) {
+  const d = t.dataset;
+  if (t.id === 'oq') { S.oq = t.value; $('#orows').innerHTML = orows(); }
+  else if (d.w) S.quote = null;
+  else if ('sname' in d) S.dialog.s.name = t.value;
+  else if (d.use) S.dialog[d.use] = t.checked;
+  else if (d.color || d.hexof) {
+    const k = d.color || d.hexof, v = (t.value.startsWith('#') ? t.value : `#${t.value}`).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(v)) return true;
+    S.dialog.s[k] = v;
+    const other = document.querySelector(d.color ? `[data-hexof="${k}"]` : `[data-color="${k}"]`); other.value = v;
+    $('#samp').innerHTML = sample(S.dialog.s);
+    $('#hard').textContent = hard(S.dialog.s); $('#hard').hidden = !hard(S.dialog.s);
+  }
+  else if (t.id === 'typed' || t.id === 'w') return true;
+  else if (['store', 'service', 'dueBy', 'parcel'].includes(t.id)) { S[t.id] = t.value; draw(); }
+  else if (t.id === 'osort') await sortOrders(t.value, SORTS.find(s => s[0] === t.value)[3] === 'down');
+  else if (t.id === 'ogroup') { await setting('groupOrders', t.checked ? 1 : 0); draw(); }
+  else if (d.set) await keepSetting(t);
+  else if (t.id === 'sq') { S.sq = t.value; $('#setlist').innerHTML = settingsList(); $('#setnav').innerHTML = settingsNav(); }
+  else if (d.from === 'email') await setting('email', t.value.trim());
+  else if (d.from) { const f = { country: 'US', ...from(), [d.from]: t.value.trim() }; await setting('from', JSON.stringify(f)); }
+  else if (t.id === 'model') { S.helper.model = t.value; await call('helper_pick', { model: t.value }); }
+  else if (d.pick || d.pickall || t.id === 'all') {
+    if (!S.picked.size && S.order && d.pick !== String(S.order)) S.picked.add(S.order);
+    for (const id of d.pick ? [+d.pick] : d.pickall ? nums(d.pickall) : seen().map(o => o.id)) t.checked ? S.picked.add(id) : S.picked.delete(id);
+    S.order = 0; fresh(); draw();
+  } else return false;
+  return true;
+}
+document.addEventListener('change', guard(async e => {
+  const t = e.target;
+  if (t.dataset.note) { await call('order_note', { id: +t.dataset.note, note: t.value }); await again(); }
+  if (t.dataset.weigh && parseFloat(t.value) > 0) { const s = S.pack.run.stops.find(s => s.key === t.dataset.weigh), p = s.parcel || { long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') }; await call('parcel', { key: s.key, parcel: { ...p, ounces: weightTyped(t.value) } }); await getOrders(); }
+}));

@@ -1,0 +1,63 @@
+name: Android
+# android-build: builds the app without the signing key, tries it on a pretend phone, and leaves it unsigned in a draft.
+# android-signed: has the signed app in signed/, tries that too, and puts it out.
+on:
+  push:
+    branches: [android-build, android-signed]
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  build:
+    if: github.ref_name == 'android-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: nohup android/phone.sh &> phone.log &
+      - run: |
+          android/build.sh "$(cat android/number)" OpenShip.apk
+          export API=http://10.0.2.2:8123
+          keytool -genkeypair -keystore try.jks -storepass trying -alias a -keyalg RSA -validity 30 -dname CN=try
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9].*.* | sort -V | tail -1)
+          for n in 1 2; do
+            android/build.sh $n try$n.apk
+            "$tools/apksigner" sign --ks try.jks --ks-pass pass:trying try$n.apk
+          done
+      - run: android/ready.sh && android/test.sh try1.apk try2.apk pictures
+      - if: always()
+        run: |
+          tail -20 phone.log
+          gh release delete android-build --yes 2>/dev/null || true
+          gh release create android-build --draft --title "Android build" --notes "Not for use." $(ls OpenShip.apk pictures/*.png)
+  release:
+    if: github.ref_name == 'android-signed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: nohup android/phone.sh &> phone.log &
+      - run: |
+          android/ready.sh
+          app=io.github.ferrarogage.openship
+          adb install signed/OpenShip.apk
+          adb shell am start -W -n $app/.Main
+          sleep 6
+          adb shell pidof $app
+          adb shell dumpsys package $app | grep -m1 "versionCode=$(cat android/number) "
+      - run: |
+          n=$(cat android/number)
+          VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])') python3 scripts/preview.py
+          git diff --quiet "$GITHUB_SHA^" "$GITHUB_SHA" -- . ':!signed'
+          # The app looks for new versions by this tag, so it keeps its name.
+          gh release create "android-$n" --prerelease --target "$(git rev-parse "$GITHUB_SHA^")" --title "Android $n" --notes "The app for a phone or a tablet, and a preview." signed/OpenShip.apk OpenShip-Preview.html
+          gh release delete android-build --yes 2>/dev/null || true

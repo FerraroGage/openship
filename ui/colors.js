@@ -1,0 +1,53 @@
+'use strict';
+// Color schemes. Someone picks five colors, and the shades between them are worked out here, so that
+// words stay readable whatever they pick.
+const PARTS = [['ground', 'Background'], ['bg', 'Panels'], ['ink', 'Text'], ['mark', 'Highlight'], ['btn', 'Buttons']];
+const SCHEMES = [
+  ['paper', 'Paper', '#efefed', '#ffffff', '#161616', '#ffd84d', '#161616'],
+  ['harbor', 'Harbor', '#e3ebf1', '#fbfdff', '#10263a', '#8fd0f7', '#0f4c81'],
+  ['moss', 'Moss', '#e7ede3', '#fcfdfa', '#1b2a1e', '#b9e07a', '#2f5d3a'],
+  ['clay', 'Clay', '#f3e8e0', '#fffcf9', '#33201a', '#ff9f6b', '#8f3d1f'],
+  ['berry', 'Berry', '#f4e7ed', '#fffbfd', '#331a29', '#ffb3d1', '#9c2459'],
+  ['night', 'Night', '#111110', '#1c1c1b', '#f3f2ee', '#ffd84d', '#f3f2ee'],
+  ['sea', 'Deep sea', '#0b1620', '#14232f', '#e8f2f8', '#4fc3f7', '#4fc3f7'],
+  ['pine', 'Pine', '#0d1710', '#17241b', '#ebf5ec', '#9be58a', '#9be58a'],
+  ['ember', 'Ember', '#180f0c', '#271a15', '#f9ece5', '#ff8a50', '#ff8a50'],
+  ['plum', 'Plum', '#160f1c', '#231a2b', '#f5ecfa', '#d7a1ff', '#d7a1ff'],
+].map(([id, name, ground, bg, ink, mark, btn]) => ({ id, name, ground, bg, ink, mark, btn }));
+
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const blend = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
+const bright = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const apart = (a, b) => { const [x, y] = [bright(a), bright(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const against = c => apart('#161616', c) >= apart('#ffffff', c) ? '#161616' : '#ffffff';
+// Moves a color toward black or white until it stands out enough from everything it is shown on.
+const clear = (c, on, want) => { const to = bright(on[0]) > .18 ? '#000000' : '#ffffff'; for (let t = 0; t <= 1; t += .05) { const x = blend(c, to, t); if (on.every(o => apart(x, o) >= want)) return x; } return to; };
+
+const LIGHT = { ebay: '#6a4ce2', shopify: '#00a88a', amazon: '#e6a100', walmart: '#d9488f', etsy: '#2f7fd1', sale: '#6b6a64', ship: '#a84b00', way: '#125cb3', done: '#176a3a', back: '#b3202a' };
+const DARK = { ebay: '#8d78ee', shopify: '#00a888', amazon: '#d28e05', walmart: '#e24d8b', etsy: '#3d8fe0', sale: '#85847d', ship: '#ff9d4d', way: '#79b4ff', done: '#6fcf97', back: '#ff8a8a' };
+function shades(s) {
+  const dark = bright(s.bg) < .18, P = dark ? DARK : LIGHT, on = [s.bg, s.ground], mix = t => blend(s.ink, s.bg, t), soft = mix(.945);
+  const v = { bg: s.bg, ground: s.ground, ink: s.ink, mark: s.mark, btn: s.btn, onmark: against(s.mark), onbtn: against(s.btn), soft, line: mix(.88), ctl: clear(mix(.52), on, 3), dim: clear(mix(.32), [...on, soft], 4.5), k1: mix(.4), k2: mix(.6), k3: mix(.79), k0: s.btn, way: P.way, sale: P.sale };
+  // Each store has one color for charts and one for its letters, which has to be readable.
+  for (const k of ['ebay', 'shopify', 'amazon', 'walmart', 'etsy']) { v[k] = clear(P[k], [s.bg], 2.2); v[`${k}t`] = clear(P[k], [...on, soft], 4.5); }
+  for (const k of ['ship', 'way', 'done', 'back']) v[k + 't'] = clear(P[k], [...on, soft], 4.5);
+  v.way = v.wayt;
+  return v;
+}
+const inline = s => Object.entries(shades(s)).map(([k, v]) => `--${k}:${v}`).join(';');
+
+// What is picked: { look: '' | 'light' | 'dark', light: id, dark: id, own: [changed and added schemes] }
+const colors = () => { let c = {}; try { c = JSON.parse(localStorage.colors || '{}'); } catch { /* start over */ } return { look: '', light: 'paper', dark: 'night', own: [], ...c }; };
+const schemes = c => [...SCHEMES.map(s => c.own.find(o => o.id === s.id) || s), ...c.own.filter(o => !SCHEMES.some(s => s.id === o.id))];
+const night = matchMedia('(prefers-color-scheme:dark)');
+function paint() {
+  const c = colors(), mode = c.look || (night.matches ? 'dark' : 'light'), all = schemes(c), s = all.find(s => s.id === c[mode]) || all.find(s => s.id === (mode === 'dark' ? 'night' : 'paper'));
+  const root = document.documentElement;
+  root.style.colorScheme = bright(s.bg) < .18 ? 'dark' : 'light';
+  for (const [k, v] of Object.entries(shades(s))) root.style.setProperty(`--${k}`, v);
+}
+night.addEventListener('change', paint);
+// The other window changed it.
+addEventListener('storage', paint);
+paint();

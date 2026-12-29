@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenShip</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Schibsted Grotesk";src:url(font.woff2) format("woff2");font-weight:400 900}
+:root{color-scheme:light;--bg:#fff;--ground:#efefed;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--ctl:#8b8a84;--mark:#ffd84d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1b;--ground:#111110;--ink:#f3f2ee;--dim:#a9a8a2;--line:#383835;--ctl:#77766f}}
+*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}
+body{background:var(--ground);color:var(--ink);font:17px/1.35 "Schibsted Grotesk",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+#a{display:flex;flex-wrap:wrap;gap:0 20px;align-items:center;padding:env(safe-area-inset-top) 16px 0;border-bottom:1px solid var(--line)}#a a{color:inherit;font-weight:600;font-size:16px;min-height:46px;display:flex;align-items:center;text-underline-offset:3px}
+main{overflow:auto;padding:14px 16px 12px}
+.w{display:flex;justify-content:space-between;color:var(--dim);font-size:15px}
+h1{font-size:33px;letter-spacing:-.03em;line-height:1.05;margin:8px 0 12px}
+li{list-style:none;display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 12px;padding:14px;background:var(--bg);border-radius:14px;margin-bottom:8px;align-items:center;overflow-wrap:anywhere}
+li>b{font-size:42px;letter-spacing:-.04em;line-height:1;text-align:center}strong{display:block;font-size:26px;line-height:1.15;letter-spacing:-.01em}
+li em{grid-column:1/-1;font-style:normal;font-weight:600;background:var(--mark);color:#161616;border-radius:8px;padding:6px 11px;justify-self:start}
+.d{color:var(--dim)}.s{margin-top:12px}
+footer{background:var(--bg);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;border-top:1px solid var(--line)}
+button{font:inherit;font-weight:600;color:inherit;background:none;border:1px solid var(--ctl);border-radius:11px;min-height:50px}
+button.go{grid-column:span 2;background:var(--ink);border-color:var(--ink);color:var(--bg);min-height:58px}
+button:disabled{opacity:.4}:focus-visible{outline:3px solid #1766c2;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="a"><a href="app/">Open the whole app</a></div>
+<main id="m"><h1>Connecting…</h1></main>
+<footer id="f"></footer>
+<script>
+const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+let last = '', lost = 0, aloud = false, said = '';
+const LABELS = { no: 'No labels yet', pricing: 'Getting the price', asking: 'Waiting for a yes', buying: 'Buying labels', printed: 'Labels printed', practice: 'Practice labels' };
+function show(s) {
+  const n = s.now;
+  $('#m').innerHTML = !n ? `<h1>${s.of ? (s.left ? 'End of the list' : 'All packed') : 'Ready when you are'}</h1><p class="d">${s.of ? esc(s.saying) : 'Press Start packing on the computer.'}</p>` : `<div class="w"><span>Group ${s.at} of ${s.of}</span><span>${s.mode === 'paused' ? 'Paused' : LABELS[n.labels]}</span></div><h1>${n.boxes === 1 ? '1 box' : `${n.boxes} boxes, all the same`}</h1><ul>${n.things.map(t => `<li><b>${t.count}</b><div><span>${esc(t.name)}</span>${t.partNo || t.sku ? `<strong>${esc(t.partNo || t.sku)}</strong>` : ''}<span class="d">${esc(t.options)}</span></div>${t.place ? `<em>${esc(t.place)}</em>` : ''}</li>`).join('')}</ul>${n.labels === 'asking' ? '<p class="s">Say “pay for the labels”, or press Buy on the computer.</p>' : ''}<p class="d s">${esc(s.saying)}</p>`;
+  const b = (k, t, c = '', off = false) => `<button data-k="${k}" class="${c}"${off ? ' disabled' : ''}>${t}</button>`, p = s.mode === 'paused';
+  $('#f').innerHTML = !s.of ? '' : !n ? b('back', 'Go back', 'go') : b('print', 'Print labels', 'go', p || ['pricing', 'buying'].includes(n.labels)) + b('next', 'Next', 'go', p) + b('back', 'Back', '', p) + b('skip', 'Skip', '', p) + b(p ? 'continue' : 'pause', p ? 'Go on' : 'Pause') + b('aloud', aloud ? 'Mute' : 'Read');
+}
+const read = t => { if (window.speechSynthesis) { speechSynthesis.cancel(); if (t) speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } };
+async function look() {
+  try {
+    const t = await (await fetch('state')).text();
+    lost = 0;
+    if (t !== last) { last = t; const s = JSON.parse(t); show(s); if (aloud && s.saying !== said) read(s.saying); said = s.saying; }
+  } catch { if (++lost === 4) { last = ''; $('#m').innerHTML = '<h1>Lost the computer</h1><p class="d">Check that both are on the same Wi-Fi. If the link was turned off there, scan the new code.</p>'; $('#f').innerHTML = ''; } }
+  setTimeout(look, lost ? 1500 : 500);
+}
+// The whole app, here or in the Android app.
+if (/Android/.test(navigator.userAgent) && !window.Phone) $('#a').insertAdjacentHTML('afterbegin', `<a href="intent://${location.host}${location.pathname}app/#Intent;scheme=openship;package=io.github.ferrarogage.openship;S.browser_fallback_url=${encodeURIComponent(location.href.split('#')[0] + '#noapp')};end">Open in the OpenShip app</a>`);
+if (location.hash === '#noapp') $('#a').insertAdjacentHTML('beforeend', '<span class="d">The app isn’t on this phone yet.</span>');
+document.addEventListener('click', async e => {
+  const k = e.target.closest('[data-k]')?.dataset.k;
+  if (!k) return;
+  if (k === 'aloud') { aloud = !aloud; read(aloud ? said : ''); return show(JSON.parse(last)); }
+  try { await fetch('do', { method: 'POST', body: k }); } catch { /* the next look says so */ }
+});
+look();
+</script>
+</body>
+</html>

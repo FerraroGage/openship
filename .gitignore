@@ -1,0 +1,9 @@
+target/
+node_modules/
+src-tauri/gen/
+release.json
+OpenShip-Setup.exe
+OpenShip.AppImage
+OpenShip-Preview.html
+pub/
+__pycache__/

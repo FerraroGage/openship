@@ -1,0 +1,496 @@
+//! Shopify, Walmart and Amazon: what is on order there, and telling them that it has shipped.
+//! eBay has its own file, because it also takes listings.
+//!
+//! Every store lets an app in with keys that belong to the seller, so nothing is built in here.
+
+use crate::orders::{Address, FromStore, Is, Line, Order};
+use crate::web::{ask, basic, cents, cut, encode, host, keys, Body};
+use anyhow::{bail, Context, Result};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+pub const ALL: [(&str, &str); 4] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon")];
+
+pub fn name(store: &str) -> &str {
+    ALL.iter().find(|s| s.0 == store).map_or(if store == "sample" { "Sample" } else { "File" }, |s| s.1)
+}
+
+/// The passes that stores hand out, which last from 15 minutes to a day.
+#[derive(Default)]
+pub struct Passes(Mutex<HashMap<String, (String, Instant)>>);
+
+fn s(v: &Value) -> String {
+    v.as_str().unwrap_or("").trim().to_string()
+}
+fn list(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+/// "my-shop", "my-shop.myshopify.com" and the address of its admin page all mean the same shop.
+fn shop(typed: &str) -> Result<String> {
+    let t = typed.trim().to_lowercase();
+    let t = t.trim_start_matches("https://").trim_start_matches("http://");
+    let t = t.strip_prefix("admin.shopify.com/store/").unwrap_or(t);
+    let t = t.split(['/', '?']).next().unwrap_or("").trim_end_matches(".myshopify.com");
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        bail!("Type the shop's myshopify.com name. It's in the address of your Shopify admin page.");
+    }
+    Ok(t.into())
+}
+
+fn shopify_base(k: &Value) -> String {
+    host("shopify", &format!("https://{}.myshopify.com", s(&k["shop"])))
+}
+
+impl Passes {
+    pub fn forget(&self, store: &str) {
+        self.0.lock().unwrap().remove(store);
+    }
+
+    fn get(&self, store: &str, k: &Value) -> Result<String> {
+        if let Some((p, _)) = self.0.lock().unwrap().get(store).filter(|p| p.1 > Instant::now()) {
+            return Ok(p.clone());
+        }
+        let (id, secret) = (s(&k["id"]), s(&k["secret"]));
+        let grant = ("grant_type", "client_credentials".to_string());
+        let a = match store {
+            "shopify" => ask("Shopify", "POST", &format!("{}/admin/oauth/access_token", shopify_base(k)), &[], Some(&Body::Form(vec![grant, ("client_id", id), ("client_secret", secret)])))?,
+            "walmart" => ask("Walmart", "POST", &format!("{}/v3/token", host("walmart", "https://marketplace.walmartapis.com")), &[("Authorization", &basic(&id, &secret)), ("WM_SVC.NAME", "Walmart Marketplace"), ("WM_QOS.CORRELATION_ID", &once())], Some(&Body::Form(vec![grant])))?,
+            "amazon" => ask("Amazon", "POST", &format!("{}/auth/o2/token", host("amazon", "https://api.amazon.com")), &[], Some(&Body::Form(vec![("grant_type", "refresh_token".into()), ("refresh_token", s(&k["refresh"])), ("client_id", id), ("client_secret", secret)])))?,
+            _ => bail!("No such store."),
+        };
+        let v = a.json();
+        let pass = s(&v["access_token"]);
+        if !a.ok() || pass.is_empty() {
+            let why = a.text.clone();
+            bail!("{}", match store {
+                "shopify" if why.contains("app_not_installed") => "The app isn't installed on that shop yet. Open it in Shopify's Dev Dashboard and press Install app.".to_string(),
+                "shopify" if why.contains("shop_not_permitted") => "Shopify says that this app and this shop belong to different accounts. Make the app while signed in as the shop's owner.".into(),
+                "shopify" if a.status == 404 => "There is no shop with that name.".into(),
+                "shopify" if (300..400).contains(&a.status) => "Use the shop's myshopify.com name, not its own web address.".into(),
+                _ if (400..500).contains(&a.status) => format!("{} doesn't accept those keys. Copy them again.", name(store)),
+                _ => format!("{} isn't answering right now. Try again in a few minutes.", name(store)),
+            });
+        }
+        let lasts = v["expires_in"].as_u64().unwrap_or(900).saturating_sub(60);
+        self.0.lock().unwrap().insert(store.into(), (pass.clone(), Instant::now() + Duration::from_secs(lasts)));
+        Ok(pass)
+    }
+
+    /// Checks the keys by using them, and keeps them if they work.
+    pub fn link(&self, store: &str, typed: &HashMap<String, String>) -> Result<()> {
+        let get = |k: &str| typed.get(k).map(|v| v.trim().to_string()).unwrap_or_default();
+        let mut k = json!({ "id": get("id"), "secret": get("secret") });
+        match store {
+            "shopify" => k["shop"] = shop(&get("shop"))?.into(),
+            "amazon" => k["refresh"] = get("refresh").into(),
+            "walmart" => {}
+            _ => bail!("No such store."),
+        }
+        if k.as_object().unwrap().values().any(|v| v == "") {
+            bail!("Fill in every box.");
+        }
+        self.forget(store);
+        self.get(store, &k)?;
+        // A pass alone doesn't show that orders may be read.
+        if let Err(e) = self.orders_with(store, &k, &ago(1), true) {
+            self.forget(store);
+            return Err(e);
+        }
+        keys::put(store, &k)
+    }
+
+    pub fn orders(&self, store: &str, since: &str) -> Result<Vec<FromStore>> {
+        let k = keys::get(store)?.with_context(|| format!("Connect {} first.", name(store)))?;
+        self.orders_with(store, &k, since, false)
+    }
+
+    fn orders_with(&self, store: &str, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
+        match store {
+            "shopify" => self.shopify(k, since, one),
+            "walmart" => self.walmart(k, since, one),
+            "amazon" => self.amazon(k, since, one),
+            _ => bail!("No such store."),
+        }
+    }
+
+    fn graph(&self, k: &Value, query: &str, with: Value) -> Result<Value> {
+        let pass = self.get("shopify", k)?;
+        let url = format!("{}/admin/api/2026-10/graphql.json", shopify_base(k));
+        for n in 0.. {
+            let a = ask("Shopify", "POST", &url, &[("X-Shopify-Access-Token", &pass)], Some(&Body::Json(json!({ "query": query, "variables": with }))))?;
+            let v = a.json();
+            let says = list(&v["errors"]).map(|e| s(&e["message"])).next().unwrap_or_default();
+            if says == "Throttled" && n < 4 {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+            if says.contains("ccess denied") || a.status == 403 {
+                bail!("Shopify didn't let the app read orders. Give it the permissions in the steps, release that version, and install it again.");
+            }
+            if a.status == 401 {
+                self.forget("shopify");
+            }
+            if !a.ok() || !says.is_empty() {
+                bail!("Shopify didn't answer as expected. {}", cut(&says));
+            }
+            return Ok(v["data"].clone());
+        }
+        unreachable!()
+    }
+
+    fn shopify(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
+        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
+        let (mut out, mut after) = (vec![], Value::Null);
+        let (full, plain) = (Q.replace("PICTURE", "image{url}"), Q.replace("PICTURE ", ""));
+        let mut query = &full;
+        for _ in 0..100 {
+            let with = json!({ "n": if one { 1 } else { 20 }, "after": after, "q": format!("updated_at:>='{since}'") });
+            // A shop that keeps its pictures from the app still gives its orders.
+            let v = match self.graph(k, query, with.clone()) {
+                Err(e) if query == &full => {
+                    query = &plain;
+                    self.graph(k, query, with).map_err(|_| e)?
+                }
+                v => v?,
+            };
+            out.extend(list(&v["orders"]["nodes"]).filter_map(from_shopify));
+            after = v["orders"]["pageInfo"]["endCursor"].clone();
+            if one || v["orders"]["pageInfo"]["hasNextPage"] != true {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    fn walmart_ask(&self, k: &Value, how: &str, path: &str, body: Option<Value>) -> Result<crate::web::Answer> {
+        let pass = self.get("walmart", k)?;
+        let url = format!("{}{path}", host("walmart", "https://marketplace.walmartapis.com"));
+        ask("Walmart", how, &url, &[("WM_SEC.ACCESS_TOKEN", &pass), ("WM_SVC.NAME", "Walmart Marketplace"), ("WM_QOS.CORRELATION_ID", &once()), ("WM_GLOBAL_VERSION", "3.1"), ("WM_MARKET", "us")], body.map(Body::Json).as_ref())
+    }
+
+    fn walmart(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
+        let mut out = vec![];
+        let mut path = format!("/v3/orders?limit={}&createdStartDate={}&shipNodeType=SellerFulfilled", if one { 1 } else { 100 }, encode(since));
+        for _ in 0..100 {
+            let a = self.walmart_ask(k, "GET", &path, None)?;
+            // Walmart answers "not found" when there are no orders at all.
+            if a.status == 404 {
+                break;
+            }
+            if !a.ok() {
+                bail!("Walmart didn't list your orders. {}", walmart_reason(&a.json()));
+            }
+            let v = a.json();
+            out.extend(list(&v["list"]["elements"]["order"]).filter_map(from_walmart));
+            match v["list"]["meta"]["nextCursor"].as_str().filter(|c| c.starts_with('?') && !one) {
+                Some(c) => path = format!("/v3/orders{c}"),
+                None => break,
+            }
+        }
+        Ok(out)
+    }
+
+    fn amazon_ask(&self, k: &Value, how: &str, path: &str, body: Option<Value>) -> Result<crate::web::Answer> {
+        let pass = self.get("amazon", k)?;
+        ask("Amazon", how, &format!("{}{path}", host("amazon", "https://sellingpartnerapi-na.amazon.com")), &[("x-amz-access-token", &pass)], body.map(Body::Json).as_ref())
+    }
+
+    fn amazon(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
+        let mut out = vec![];
+        let mut next = String::new();
+        for _ in 0..50 {
+            let more = if next.is_empty() { String::new() } else { format!("&paginationToken={}", encode(&next)) };
+            let a = self.amazon_ask(k, "GET", &format!("/orders/2026-01-01/orders?marketplaceIds={AMAZON_US}&lastUpdatedAfter={}&fulfilledBy=MERCHANT&includedData=RECIPIENT,FULFILLMENT,PROCEEDS&maxResultsPerPage={}{more}", encode(since), if one { 1 } else { 100 }), None)?;
+            if a.status == 403 {
+                bail!("Amazon didn't let the app read orders. The app needs the order and shipping roles, and Amazon has to approve them.");
+            }
+            if a.status == 429 {
+                // Amazon allows about one of these every three minutes. What is here is kept, and the rest comes next time.
+                if out.is_empty() {
+                    bail!("Amazon wants a few minutes between checks. It will be tried again.");
+                }
+                break;
+            }
+            if !a.ok() {
+                bail!("Amazon didn't list your orders. {}", list(&a.json()["errors"]).map(|e| cut(&s(&e["message"]))).next().unwrap_or_default());
+            }
+            let v = a.json();
+            out.extend(list(&v["orders"]).filter_map(from_amazon));
+            next = s(&v["pagination"]["nextToken"]);
+            if one || next.is_empty() {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Gives the store the tracking number, which marks the order as shipped there.
+    pub fn tell(&self, o: &Order) -> Result<()> {
+        let k = keys::get(&o.store)?.with_context(|| format!("Connect {} first.", name(&o.store)))?;
+        let l = &o.label;
+        match o.store.as_str() {
+            "shopify" => {
+                let v = self.graph(&k, "query($id:ID!){order(id:$id){fulfillmentOrders(first:20){nodes{id status}}}}", json!({ "id": o.ext }))?;
+                let open: Vec<Value> = list(&v["order"]["fulfillmentOrders"]["nodes"]).filter(|f| matches!(f["status"].as_str(), Some("OPEN" | "IN_PROGRESS"))).map(|f| json!({ "fulfillmentOrderId": f["id"] })).collect();
+                if open.is_empty() {
+                    return Ok(());
+                }
+                let v = self.graph(
+                    &k,
+                    "mutation($f:FulfillmentInput!){fulfillmentCreate(fulfillment:$f){fulfillment{id} userErrors{message}}}",
+                    json!({ "f": { "lineItemsByFulfillmentOrder": open, "notifyCustomer": true, "trackingInfo": { "company": l.carrier, "number": l.tracking } } }),
+                )?;
+                let says = list(&v["fulfillmentCreate"]["userErrors"]).map(|e| s(&e["message"])).next();
+                if let Some(e) = says {
+                    bail!("Shopify said: {}", cut(&e));
+                }
+                Ok(())
+            }
+            "walmart" => {
+                let id = encode(&o.ext);
+                // An order has to be acknowledged before it can ship. Doing it twice does no harm.
+                let _ = self.walmart_ask(&k, "POST", &format!("/v3/orders/{id}/acknowledge"), Some(json!({})))?;
+                let a = self.walmart_ask(&k, "POST", &format!("/v3/orders/{id}/shipping"), Some(walmart_shipped(o)))?;
+                if !a.ok() {
+                    bail!("Walmart didn't take the tracking number. {}", walmart_reason(&a.json()));
+                }
+                Ok(())
+            }
+            "amazon" => {
+                let items: Vec<Value> = o.lines.iter().map(|l| json!({ "orderItemId": l.ext, "quantity": l.count })).collect();
+                let body = json!({ "marketplaceId": AMAZON_US, "packageDetail": { "packageReferenceId": "1", "carrierCode": l.carrier, "shippingMethod": l.service, "trackingNumber": l.tracking, "shipDate": now_utc(), "orderItems": items } });
+                let a = self.amazon_ask(&k, "POST", &format!("/orders/v0/orders/{}/shipmentConfirmation", encode(&o.ext)), Some(body))?;
+                if !a.ok() {
+                    bail!("Amazon didn't take the tracking number. {}", list(&a.json()["errors"]).map(|e| cut(&s(&e["message"]))).next().unwrap_or_default());
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+const AMAZON_US: &str = "ATVPDKIKX0DER";
+
+pub fn ago(days: i64) -> String {
+    (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+fn now_utc() -> String {
+    ago(0)
+}
+fn once() -> String {
+    let mut b = [0u8; 16];
+    let _ = getrandom::fill(&mut b);
+    b.iter().map(|b| format!("{b:02x}")).collect()
+}
+fn from_ms(v: &Value) -> String {
+    let ms = v.as_i64().or_else(|| v.as_str()?.parse().ok());
+    match ms.and_then(chrono::DateTime::from_timestamp_millis) {
+        Some(t) => t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        None => s(v),
+    }
+}
+
+fn from_shopify(o: &Value) -> Option<FromStore> {
+    let a = &o["shippingAddress"];
+    let lines: Vec<Line> = list(&o["lineItems"]["nodes"])
+        .filter(|l| l["requiresShipping"] != false && l["currentQuantity"].as_i64().unwrap_or(0) > 0)
+        .map(|l| {
+            let options = s(&l["variantTitle"]);
+            Line { ext: s(&l["id"]), sku: s(&l["sku"]), name: s(&l["title"]), options: if options == "Default Title" { String::new() } else { options }, count: l["currentQuantity"].as_i64().unwrap_or(1), price: cents(&l["originalUnitPriceSet"]["shopMoney"]["amount"]), image: s(&l["image"]["url"]), ..Default::default() }
+        })
+        .collect();
+    let (paid, sent) = (s(&o["displayFinancialStatus"]), s(&o["displayFulfillmentStatus"]));
+    // Nothing left to send, like a gift card or a pickup.
+    if lines.is_empty() && o["cancelledAt"].is_null() && paid != "REFUNDED" {
+        return None;
+    }
+    Some(FromStore {
+        ext: o["id"].as_str()?.into(),
+        no: s(&o["name"]),
+        to: Address { name: s(&a["name"]), company: s(&a["company"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["provinceCode"]), zip: s(&a["zip"]), country: s(&a["countryCodeV2"]), phone: s(&a["phone"]) },
+        total: cents(&o["totalPriceSet"]["shopMoney"]["amount"]),
+        placed: s(&o["createdAt"]),
+        due: String::new(),
+        service: s(&o["shippingLine"]["title"]),
+        is: match (paid.as_str(), sent.as_str()) {
+            _ if !o["cancelledAt"].is_null() => Is::Cancelled,
+            ("REFUNDED" | "VOIDED", _) => Is::Refunded,
+            (_, "FULFILLED" | "RESTOCKED") => Is::Shipped,
+            ("PAID" | "PARTIALLY_REFUNDED", _) => Is::Ready,
+            _ => Is::Unpaid,
+        },
+        lines,
+        via: String::new(),
+    })
+}
+
+fn from_walmart(o: &Value) -> Option<FromStore> {
+    let a = &o["shippingInfo"]["postalAddress"];
+    let status = |l: &Value| s(&l["orderLineStatuses"]["orderLineStatus"][0]["status"]);
+    let all: Vec<&Value> = list(&o["orderLines"]["orderLine"]).collect();
+    let price = |l: &Value, k: &str| list(&l["charges"]["charge"]).filter(|c| c["chargeType"] == k).map(|c| cents(&c["chargeAmount"]["amount"])).sum::<i64>();
+    let every = |k: &str| !all.is_empty() && all.iter().all(|l| status(l) == k);
+    let gone = |l: &Value| matches!(status(l).as_str(), "Cancelled" | "Refund");
+    let is = if every("Refund") { Is::Refunded } else if all.iter().all(|l| gone(l)) { Is::Cancelled } else if all.iter().all(|l| gone(l) || matches!(status(l).as_str(), "Shipped" | "Delivered")) { Is::Shipped } else { Is::Ready };
+    // Walmart lists five of one thing as five lines. They become one, which remembers every number.
+    let mut lines: Vec<Line> = vec![];
+    for l in all.iter().filter(|l| is != Is::Ready || !gone(l)) {
+        let count = s(&l["orderLineQuantity"]["amount"]).parse::<f64>().unwrap_or(1.0) as i64;
+        let (sku, title) = (s(&l["item"]["sku"]), s(&l["item"]["productName"]));
+        match lines.iter_mut().find(|x| x.sku == sku && x.name == title) {
+            Some(x) => {
+                x.count += count.max(1);
+                x.ext += &format!(",{}", s(&l["lineNumber"]));
+            }
+            None => lines.push(Line { ext: s(&l["lineNumber"]), sku, name: title, count: count.max(1), price: price(l, "PRODUCT") / count.max(1), ..Default::default() }),
+        }
+    }
+    Some(FromStore {
+        ext: o["purchaseOrderId"].as_str()?.into(),
+        no: s(&o["customerOrderId"]),
+        to: Address { name: s(&a["name"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["state"]), zip: s(&a["postalCode"]), country: match s(&a["country"]).as_str() { "USA" | "" => "US".into(), c => c.into() }, phone: s(&o["shippingInfo"]["phone"]), ..Default::default() },
+        total: all.iter().map(|l| price(l, "PRODUCT") + price(l, "SHIPPING")).sum(),
+        placed: from_ms(&o["orderDate"]),
+        due: from_ms(&o["shippingInfo"]["estimatedShipDate"]),
+        service: s(&o["shippingInfo"]["methodCode"]),
+        is,
+        lines,
+        via: String::new(),
+    })
+}
+
+fn walmart_reason(v: &Value) -> String {
+    list(&v["errors"]["error"]).chain(list(&v["errors"])).chain(list(&v["error"])).map(|e| cut(&s(&e["description"]))).find(|d| !d.is_empty()).unwrap_or_default()
+}
+
+fn walmart_shipped(o: &Order) -> Value {
+    let l = &o.label;
+    let track = match l.carrier.as_str() {
+        "USPS" => format!("https://tools.usps.com/go/TrackConfirmAction?tLabels={}", l.tracking),
+        "UPS" => format!("https://www.ups.com/track?tracknum={}", l.tracking),
+        "FedEx" => format!("https://www.fedex.com/fedextrack/?trknbr={}", l.tracking),
+        _ => String::new(),
+    };
+    let mut lines = vec![];
+    for line in &o.lines {
+        let nums: Vec<&str> = line.ext.split(',').collect();
+        for n in &nums {
+            // One line in five parts has one in each part.
+            let count = (line.count / nums.len() as i64).max(1);
+            lines.push(json!({ "lineNumber": n, "intentToCancelOverride": false, "orderLineStatuses": { "orderLineStatus": [{ "status": "Shipped", "statusQuantity": { "unitOfMeasurement": "EACH", "amount": count.to_string() },
+                "trackingInfo": { "shipDateTime": chrono::Utc::now().timestamp_millis(), "carrierName": { "carrier": l.carrier }, "methodCode": "Standard", "trackingNumber": l.tracking, "trackingURL": track } }] } }));
+        }
+    }
+    json!({ "orderShipment": { "orderLines": { "orderLine": lines } } })
+}
+
+fn from_amazon(o: &Value) -> Option<FromStore> {
+    let a = &o["recipient"]["deliveryAddress"];
+    let two = [s(&a["addressLine2"]), s(&a["addressLine3"])].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
+    let status = s(&o["fulfillment"]["fulfillmentStatus"]);
+    Some(FromStore {
+        ext: o["orderId"].as_str()?.into(),
+        no: s(&o["orderId"]),
+        to: Address { name: s(&a["name"]), company: s(&a["companyName"]), street1: s(&a["addressLine1"]), street2: two, city: s(&a["city"]), state: s(&a["stateOrRegion"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&a["phone"]) },
+        total: cents(&o["proceeds"]["grandTotal"]["amount"]),
+        placed: s(&o["createdTime"]),
+        due: s(&o["fulfillment"]["shipByWindow"]["latestDateTime"]),
+        service: s(&o["fulfillment"]["fulfillmentServiceLevel"]),
+        is: match status.as_str() {
+            "SHIPPED" => Is::Shipped,
+            "CANCELLED" | "UNFULFILLABLE" => Is::Cancelled,
+            "PENDING" | "PENDING_AVAILABILITY" => Is::Unpaid,
+            _ => Is::Ready,
+        },
+        lines: list(&o["orderItems"])
+            .map(|l| {
+                let count = l["quantityOrdered"].as_i64().unwrap_or(1).max(1);
+                Line { ext: s(&l["orderItemId"]), sku: s(&l["product"]["sellerSku"]), name: s(&l["product"]["title"]), count, price: cents(&l["proceeds"]["proceedsTotal"]["amount"]) / count, ..Default::default() }
+            })
+            .collect(),
+        via: String::new(),
+    })
+}
+
+/// eBay's orders look like this. The asking is in ebay.rs.
+pub fn from_ebay(o: &Value) -> Option<FromStore> {
+    let to = &o["fulfillmentStartInstructions"][0]["shippingStep"];
+    let a = &to["shipTo"]["contactAddress"];
+    let (paid, sent) = (s(&o["orderPaymentStatus"]), s(&o["orderFulfillmentStatus"]));
+    Some(FromStore {
+        ext: o["orderId"].as_str()?.into(),
+        no: s(&o["orderId"]),
+        to: Address { name: s(&to["shipTo"]["fullName"]), company: s(&to["shipTo"]["companyName"]), street1: s(&a["addressLine1"]), street2: s(&a["addressLine2"]), city: s(&a["city"]), state: s(&a["stateOrProvince"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&to["shipTo"]["primaryPhone"]["phoneNumber"]) },
+        total: cents(&o["pricingSummary"]["total"]["value"]),
+        placed: s(&o["creationDate"]),
+        due: s(&o["lineItems"][0]["lineItemFulfillmentInstructions"]["shipByDate"]),
+        service: s(&to["shippingServiceCode"]),
+        is: match (paid.as_str(), sent.as_str()) {
+            _ if o["cancelStatus"]["cancelState"] == "CANCELED" => Is::Cancelled,
+            ("FULLY_REFUNDED", _) => Is::Refunded,
+            ("PENDING" | "FAILED", _) => Is::Unpaid,
+            (_, "FULFILLED") => Is::Shipped,
+            _ => Is::Ready,
+        },
+        lines: list(&o["lineItems"])
+            .map(|l| {
+                let count = l["quantity"].as_i64().unwrap_or(1).max(1);
+                Line { ext: s(&l["lineItemId"]), sku: s(&l["sku"]), name: s(&l["title"]), options: list(&l["variationAspects"]).map(|v| s(&v["value"])).collect::<Vec<_>>().join(", "), count, price: cents(&l["lineItemCost"]["value"]) / count, ..Default::default() }
+            })
+            .collect(),
+        via: String::new(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::orders::Label;
+
+    #[test]
+    fn finds_the_shop_in_what_was_typed() {
+        for t in ["my-shop", "My-Shop.myshopify.com", "https://admin.shopify.com/store/my-shop/orders?x=1", "https://my-shop.myshopify.com/admin"] {
+            assert_eq!(shop(t).unwrap(), "my-shop");
+        }
+        for t in ["", "www.shop.com", "a b", "evil.com/x", "shop@evil.com"] {
+            assert!(shop(t).is_err(), "{t}");
+        }
+    }
+
+    #[test]
+    fn reads_shopify() {
+        let v = json!({"id":"gid://shopify/Order/1","name":"#1001","createdAt":"2026-12-28T10:00:00Z","cancelledAt":null,"displayFinancialStatus":"PAID","displayFulfillmentStatus":"UNFULFILLED","totalPriceSet":{"shopMoney":{"amount":"33.50"}},
+            "shippingAddress":{"name":"Dana Whitlock","address1":"1 Example St","city":"Boise","provinceCode":"ID","zip":"83702","countryCodeV2":"US"},
+            "lineItems":{"nodes":[{"id":"l1","title":"Mug","variantTitle":"Blue","sku":"MUG","image":{"url":"https://cdn.shopify.com/a.jpg"},"currentQuantity":2,"requiresShipping":true,"originalUnitPriceSet":{"shopMoney":{"amount":"14.00"}}},{"id":"l2","title":"Gift card","variantTitle":null,"sku":null,"currentQuantity":1,"requiresShipping":false}]}});
+        let o = from_shopify(&v).unwrap();
+        assert_eq!((o.is, o.total, o.lines.len(), o.lines[0].price, o.to.state.as_str()), (Is::Ready, 3350, 1, 1400, "ID"));
+        assert_eq!(o.lines[0].image, "https://cdn.shopify.com/a.jpg");
+    }
+
+    #[test]
+    fn reads_walmart_and_answers_it() {
+        let line = |n: &str, st: &str| json!({"lineNumber":n,"item":{"productName":"Mug","sku":"MUG"},"charges":{"charge":[{"chargeType":"PRODUCT","chargeAmount":{"amount":14}},{"chargeType":"SHIPPING","chargeAmount":{"amount":5}}]},"orderLineQuantity":{"amount":"1"},"orderLineStatuses":{"orderLineStatus":[{"status":st}]}});
+        let v = json!({"purchaseOrderId":"99","customerOrderId":"200","orderDate":1571903550000i64,"shippingInfo":{"phone":"555","estimatedShipDate":1572069600000i64,"methodCode":"Standard","postalAddress":{"name":"A B","address1":"1 Example St","city":"Boise","state":"ID","postalCode":"83702","country":"USA"}},"orderLines":{"orderLine":[line("1","Created"),line("2","Acknowledged"),line("3","Cancelled")]}});
+        let o = from_walmart(&v).unwrap();
+        assert_eq!((o.is, o.lines.len(), o.lines[0].count, o.lines[0].ext.as_str(), o.to.country.as_str(), o.placed.as_str()), (Is::Ready, 1, 2, "1,2", "US", "2019-10-24T07:52:30Z"));
+        let sent = walmart_shipped(&Order { lines: o.lines, label: Label { carrier: "USPS".into(), tracking: "9400".into(), ..Default::default() }, ..Default::default() });
+        let l = &sent["orderShipment"]["orderLines"]["orderLine"];
+        assert_eq!((l.as_array().unwrap().len(), &l[1]["lineNumber"], &l[1]["orderLineStatuses"]["orderLineStatus"][0]["statusQuantity"]["amount"]), (2, &json!("2"), &json!("1")));
+    }
+
+    #[test]
+    fn reads_amazon_and_ebay() {
+        let v = json!({"orderId":"112-1","createdTime":"2026-12-28T10:00:00Z","recipient":{"deliveryAddress":{"name":"A","addressLine1":"1 Example St","addressLine3":"Dock 2","city":"Boise","stateOrRegion":"ID","postalCode":"83702","countryCode":"US"}},"proceeds":{"grandTotal":{"amount":"28.00"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED"},"orderItems":[{"orderItemId":"7","quantityOrdered":2,"product":{"title":"Mug","sellerSku":"MUG"},"proceeds":{"proceedsTotal":{"amount":"28.00"}}}]});
+        let o = from_amazon(&v).unwrap();
+        assert_eq!((o.is, o.lines[0].price, o.to.street2.as_str(), o.total), (Is::Ready, 1400, "Dock 2", 2800));
+        let v = json!({"orderId":"03-1","creationDate":"2026-12-28T10:00:00.000Z","orderPaymentStatus":"PAID","orderFulfillmentStatus":"NOT_STARTED","cancelStatus":{"cancelState":"NONE_REQUESTED"},"pricingSummary":{"total":{"value":"14.0"}},
+            "fulfillmentStartInstructions":[{"shippingStep":{"shippingServiceCode":"USPSParcel","shipTo":{"fullName":"A B","contactAddress":{"addressLine1":"1 Example St","city":"Boise","stateOrProvince":"ID","postalCode":"83702","countryCode":"US"}}}}],
+            "lineItems":[{"lineItemId":"5","title":"Mug","sku":"WH-1001","quantity":1,"lineItemCost":{"value":"14.0"},"variationAspects":[{"name":"Color","value":"Blue"}]}]});
+        let o = from_ebay(&v).unwrap();
+        assert_eq!((o.is, o.lines[0].options.as_str(), o.to.zip.as_str()), (Is::Ready, "Blue", "83702"));
+    }
+}

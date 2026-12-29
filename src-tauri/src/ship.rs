@@ -1,0 +1,282 @@
+//! Postage, through the person's own Shippo account. A test key gives labels that cost nothing and
+//! can't be used. With no key at all, the app draws its own practice labels.
+
+use crate::carriers::{self, Place, Rate, Sent, Service, Track, Want, NOBODY_SAYS};
+use crate::orders::{Address, Label, Order, Parcel};
+use crate::pack::Quote;
+use crate::web::{ask, ask_within, cents, cut, host, keys, Body};
+use anyhow::{bail, Context, Result};
+use serde_json::{json, Value};
+use std::time::Duration;
+
+fn base() -> String {
+    host("shippo", "https://api.goshippo.com")
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    None,
+    Test,
+    Live,
+}
+
+pub fn kind() -> Kind {
+    match keys::get("shippo") {
+        Ok(Some(k)) if k["key"].as_str().is_some_and(|k| k.starts_with("shippo_live_")) => Kind::Live,
+        Ok(Some(_)) => Kind::Test,
+        _ => Kind::None,
+    }
+}
+
+fn token() -> Result<String> {
+    let k = keys::get("shippo")?.context("Add your Shippo key under Stores first.")?;
+    Ok(format!("ShippoToken {}", k["key"].as_str().unwrap_or("")))
+}
+
+/// Keeps the key once Shippo has said that it knows it.
+pub fn link(key: &str) -> Result<Kind> {
+    let key = key.trim();
+    if !(key.starts_with("shippo_live_") || key.starts_with("shippo_test_")) {
+        bail!("A Shippo key starts with shippo_live_ or shippo_test_.");
+    }
+    let a = ask("Shippo", "GET", &format!("{}/carrier_accounts/?results=1", base()), &[("Authorization", &format!("ShippoToken {key}"))], None)?;
+    if a.status == 401 || a.status == 403 {
+        bail!("Shippo doesn't know that key. Copy it again.");
+    }
+    if !a.ok() {
+        bail!("Shippo didn't answer as expected. Try again in a minute.");
+    }
+    keys::put("shippo", &json!({ "key": key }))?;
+    Ok(kind())
+}
+
+fn address(a: &Address, email: &str) -> Value {
+    let country = if a.country.is_empty() { "US" } else { &a.country };
+    json!({ "name": a.name, "company": a.company, "street1": a.street1, "street2": a.street2, "city": a.city, "state": a.state, "zip": a.zip, "country": country, "phone": a.phone, "email": email })
+}
+
+/// Shippo's own words for what is wrong.
+fn reason(v: &Value) -> String {
+    let texts: Vec<String> = v["messages"].as_array().into_iter().flatten().filter_map(|m| m["text"].as_str().or(m.as_str()).map(cut)).collect();
+    if let Some(t) = texts.first() {
+        return t.clone();
+    }
+    v["detail"].as_str().map(cut).unwrap_or_default()
+}
+
+/// What each service would cost for one order, cheapest first.
+pub fn rates(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+    if !from.whole() || from.phone.is_empty() || email.is_empty() {
+        bail!("Fill in where you ship from, under Settings. Carriers want a phone number and an email too.");
+    }
+    if !o.to.whole() {
+        bail!("Order {} has no full address.", o.no);
+    }
+    let p = o.parcel.clone().with_context(|| format!("Order {} needs a weight.", o.no))?;
+    if p.long <= 0.0 || p.wide <= 0.0 || p.high <= 0.0 {
+        bail!("Order {} needs the size of its box.", o.no);
+    }
+    let parcel = |p: &Parcel| json!({ "length": p.long.to_string(), "width": p.wide.to_string(), "height": p.high.to_string(), "distance_unit": "in", "weight": p.ounces.to_string(), "mass_unit": "oz" });
+    let body = json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [parcel(&p)], "async": false });
+    let a = ask("Shippo", "POST", &format!("{}/shipments/", base()), &[("Authorization", &token()?)], Some(&Body::Json(body)))?;
+    let v = a.json();
+    if !a.ok() {
+        bail!("Shippo couldn't price order {}. {}", o.no, reason(&v));
+    }
+    let mut out: Vec<Rate> = v["rates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["currency"].as_str() == Some("USD"))
+        .filter_map(|r| {
+            Some(Rate {
+                id: r["object_id"].as_str()?.into(),
+                carrier: r["provider"].as_str()?.into(),
+                service: r["servicelevel"]["name"].as_str().unwrap_or("").into(),
+                cents: cents(&r["amount"]),
+                days: r["estimated_days"].as_i64().unwrap_or(NOBODY_SAYS),
+            })
+        })
+        .filter(|r| r.cents > 0)
+        .collect();
+    out.sort_by_key(|r| (r.cents, r.days));
+    if out.is_empty() {
+        bail!("No carrier gave a price for order {}. {}", o.no, reason(&v));
+    }
+    Ok(out)
+}
+
+/// Prices for a whole group, asked for side by side.
+pub fn quote(orders: &[Order], from: &Address, email: &str, want: &Want) -> Result<Quote> {
+    let mut found: Vec<(i64, Vec<Rate>)> = vec![];
+    for some in orders.chunks(6) {
+        let got: Vec<Result<(i64, Vec<Rate>)>> = std::thread::scope(|s| {
+            let all: Vec<_> = some.iter().map(|o| s.spawn(move || Ok((o.id, rates(o, from, email)?)))).collect();
+            all.into_iter().map(|t| t.join().unwrap_or_else(|_| bail!("Couldn't get a price. Try again."))).collect()
+        });
+        for g in got {
+            found.push(g?);
+        }
+    }
+    carriers::quote(&found, want)
+}
+
+pub struct Shippo;
+
+impl Service for Shippo {
+    fn id(&self) -> &'static str {
+        "shippo"
+    }
+    fn linked(&self) -> bool {
+        kind() != Kind::None
+    }
+    fn rates(&self, o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+        rates(o, from, email)
+    }
+    /// Only labels that were bought there. Any other number costs a little each time.
+    fn knows(&self, p: &Sent) -> bool {
+        p.ours && kind() == Kind::Live
+    }
+    fn track(&self, all: &[Sent]) -> Vec<Result<Track>> {
+        all.iter().map(track).collect()
+    }
+    // There is an address check, but Shippo's price list for the API asks 2 cents for each, so it isn't used.
+}
+
+fn track(p: &Sent) -> Result<Track> {
+    let who = p.carrier.trim().to_lowercase().replace(' ', "_");
+    let a = ask_within("Shippo", "GET", &format!("{}/tracks/{}/{}", base(), crate::web::encode(&who), crate::web::encode(&carriers::tidy(&p.number))), &[("Authorization", &token()?)], None, 20)?;
+    if !a.ok() {
+        bail!("Shippo couldn't say where that one is. {}", reason(&a.json()));
+    }
+    Ok(read_track(&a.json()))
+}
+
+/// Shippo has the same words for every company.
+fn read_track(v: &Value) -> Track {
+    let t = &v["tracking_status"];
+    let sub = &t["substatus"];
+    let state = match t["status"].as_str().unwrap_or("") {
+        "DELIVERED" => Place::Delivered,
+        "RETURNED" | "FAILURE" => Place::Problem,
+        _ if sub["action_required"].as_bool() == Some(true) => Place::Problem,
+        "TRANSIT" if sub["code"] == "out_for_delivery" => Place::Out,
+        "TRANSIT" => Place::Moving,
+        _ => Place::Label,
+    };
+    let text = |v: &Value| v.as_str().map(cut).unwrap_or_default();
+    let place = &t["location"];
+    Track { state, what: text(&t["status_details"]), place: carriers::town(&text(&place["city"]), &text(&place["state"])), at: text(&t["status_date"]), due: carriers::day(&text(&v["eta"])), ..Default::default() }
+}
+
+pub enum Bought {
+    Yes(Label, Vec<u8>),
+    /// Shippo said no, so nothing was paid.
+    No(String),
+    /// No answer, and no way to tell. It must not be tried again until this is cleared up.
+    Unsure,
+}
+
+fn finish(v: &Value) -> Result<Bought> {
+    let carrier_of = |v: &Value| v["rate"]["provider"].as_str().map(String::from);
+    match v["status"].as_str().unwrap_or("") {
+        "SUCCESS" => {
+            let url = v["label_url"].as_str().context("no label")?;
+            let label = Label { state: "bought".into(), carrier: carrier_of(v).unwrap_or_default(), tracking: v["tracking_number"].as_str().unwrap_or("").into(), ..Default::default() };
+            Ok(Bought::Yes(label, download(url).unwrap_or_default()))
+        }
+        "ERROR" => Ok(Bought::No(reason(v))),
+        _ => bail!("not ready"),
+    }
+}
+
+fn download(url: &str) -> Result<Vec<u8>> {
+    let site = url.strip_prefix("https://").and_then(|u| u.split('/').next()).unwrap_or("");
+    let known = [".goshippo.com", ".amazonaws.com"].iter().any(|h| site.ends_with(h));
+    if !known && !(cfg!(debug_assertions) && std::env::var("OPENSHIP_WEB").is_ok_and(|w| url.starts_with(&w))) {
+        bail!("That label is somewhere unexpected.");
+    }
+    let web = if known { crate::web::agent(40) } else { crate::web::near(40) };
+    let mut r = web.get(url).call()?;
+    if !r.status().is_success() {
+        bail!("The label didn't download.");
+    }
+    Ok(r.body_mut().with_config().limit(20_000_000).read_to_vec()?)
+}
+
+/// What became of a purchase that was started with this rate.
+pub fn look_up(rate: &str) -> Bought {
+    let look = || -> Result<Bought> {
+        let me = token()?;
+        for n in 0..8 {
+            if n > 0 {
+                std::thread::sleep(Duration::from_millis(1200));
+            }
+            let a = ask_within("Shippo", "GET", &format!("{}/transactions/?rate={}", base(), crate::web::encode(rate)), &[("Authorization", &me)], None, 20)?;
+            let v = a.json();
+            let Some(all) = v["results"].as_array().filter(|_| a.ok()) else { continue };
+            // The filter is only trusted when what comes back is about this rate.
+            let of = |t: &Value| t["rate"].as_str().or(t["rate"]["object_id"].as_str()) == Some(rate);
+            match all.iter().find(|t| of(t) && t["status"] != "ERROR").or_else(|| all.iter().find(|t| of(t))) {
+                Some(t) => {
+                    if let Ok(b) = finish(t) {
+                        return Ok(b);
+                    }
+                }
+                // Shippo has had a moment to write it down, and has nothing.
+                None if n >= 2 => return Ok(Bought::No("Shippo never got the order for that label.".into())),
+                None => {}
+            }
+        }
+        Ok(Bought::Unsure)
+    };
+    look().unwrap_or(Bought::Unsure)
+}
+
+/// Pays for one label.
+pub fn buy(rate: &str, note: &str) -> Bought {
+    let Ok(me) = token() else { return Bought::No("Add your Shippo key under Stores first.".into()) };
+    let body = json!({ "rate": rate, "label_file_type": "PNG", "async": false, "metadata": note });
+    match ask_within("Shippo", "POST", &format!("{}/transactions/", base()), &[("Authorization", &me)], Some(&Body::Json(body)), 60) {
+        Ok(a) if a.ok() => finish(&a.json()).unwrap_or_else(|_| look_up(rate)),
+        // Refused outright. Anything else may have gone through all the same.
+        Ok(a) if (400..500).contains(&a.status) && a.status != 408 && a.status != 429 => Bought::No(reason(&a.json())),
+        _ => look_up(rate),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_only_come_from_where_they_should() {
+        for u in ["http://deliver.goshippo.com/a.png", "https://evil.com/.goshippo.com/a.png", "https://goshippo.com.evil.com/a.png", "file:///etc/passwd"] {
+            assert!(download(u).unwrap_err().to_string().contains("unexpected"), "{u}");
+        }
+    }
+
+    #[test]
+    fn says_what_the_carrier_said() {
+        assert_eq!(reason(&json!({"messages":[{"source":"USPS","text":"Invalid ZIP"}]})), "Invalid ZIP");
+        assert_eq!(reason(&json!({"detail":"No."})), "No.");
+        assert_eq!(reason(&json!({})), "");
+    }
+
+    #[test]
+    fn knows_where_a_parcel_is() {
+        let t = |status: &str, code: &str, act: bool| read_track(&json!({ "eta": "2026-12-31T00:00:00Z", "tracking_status": { "status": status, "status_details": "Seen.", "status_date": "2026-12-28T13:03:00Z", "substatus": { "code": code, "text": "", "action_required": act }, "location": { "city": "SPOKANE VALLEY", "state": "wa" } } }));
+        for (s, c, act, want) in [("PRE_TRANSIT", "information_received", false, Place::Label), ("UNKNOWN", "other", false, Place::Label), ("TRANSIT", "package_departed", false, Place::Moving), ("TRANSIT", "out_for_delivery", false, Place::Out), ("TRANSIT", "delivery_attempted", true, Place::Problem), ("DELIVERED", "delivered", false, Place::Delivered), ("RETURNED", "return_to_sender", false, Place::Problem), ("FAILURE", "package_lost", true, Place::Problem)] {
+            assert_eq!(t(s, c, act).state, want, "{s} {c}");
+        }
+        assert_eq!(t("TRANSIT", "", false), Track { state: Place::Moving, what: "Seen.".into(), place: "Spokane Valley, WA".into(), at: "2026-12-28T13:03:00Z".into(), due: "2026-12-31".into(), looked: String::new() });
+        assert_eq!(read_track(&json!({ "tracking_status": null })), Track::default());
+    }
+
+    #[test]
+    fn a_half_filled_address_is_not_sent() {
+        let o = Order { no: "1".into(), ..Default::default() };
+        assert!(rates(&o, &Address::default(), "a@b.c").unwrap_err().to_string().contains("ship from"));
+    }
+}

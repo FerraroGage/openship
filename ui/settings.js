@@ -1,0 +1,193 @@
+'use strict';
+// Settings. To add one, put one line in SETTINGS. The page, the search and “Put back the first settings” come from it.
+//   key    its name in the database. Read it with pref('key') here, and with settings.get("key") in Rust.
+//   group  one of GROUPS. label and help are what people read. words are extra words to find it by.
+//   type   switch ('1' or '0'), number (with min and max), percent (may stay empty), choice (with options: [[value, text]], or a function that
+//          gives them), text, money (kept in cents), length (kept in inches) or range (with min, max and step).
+//   start  what counts until someone picks something else. Rust has to start from the same.
+//   block  the title of the block that shows it, when it doesn't stand in the plain list.
+//   when   show it only when this is true.   after  do this once it has changed.   id  for the box, when a script needs it.
+// Anything bigger than one box, like the address, goes in BLOCKS.
+const GROUPS = ['Shipping', 'Packing', 'Voice', 'Products', 'Stores', 'Phone', 'Look', 'Helper', 'Updates and data'];
+const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
+const voiceReady = () => !!S.voices?.ready;
+const SETTINGS = [
+  { key: 'shipPrinter', group: 'Shipping', label: 'Shipping label printer', help: 'Labels are 4 × 6 in.', type: 'choice', id: 'ship', start: '', words: 'thermal pdf', options: () => [['', S.printers?.length ? 'The usual printer' : 'No printer found'], ...(S.printers || []).map(p => [p, p]), ['pdf', 'Save as PDF in Downloads']] },
+  { key: 'copies', group: 'Shipping', label: 'Copies of each shipping label', type: 'number', min: 1, max: 5, start: '1' },
+  { key: 'slipToo', group: 'Shipping', label: 'Print a packing slip with each label', type: 'switch', start: '0' },
+  { key: 'fast', group: 'Shipping', label: 'Postage to look for', type: 'choice', start: '0', words: 'speed', options: [['0', 'Cheapest'], ['1', 'Fastest']] },
+  { key: 'prefer', group: 'Shipping', label: 'Carrier to prefer', help: 'Picked first, as long as it doesn’t cost much more than the others.', type: 'choice', start: 'usps', words: 'carrier company usps ups fedex dhl postage', options: [['', 'Any carrier'], ...Object.entries(CARRIERS)], after: () => draw() },
+  { key: 'preferUpTo', group: 'Shipping', label: 'It may cost more than others by up to', help: 'For one label. When another carrier is cheaper by more than this, that one is picked.', type: 'money', none: 'Nothing', start: '50', when: () => pref('prefer') !== '', words: 'carrier prefer price' },
+  { key: 'checkAddress', group: 'Shipping', label: 'Check addresses with USPS first', help: 'Before a price is asked. USPS asks for a paid licence for this. Without one, leave it off.', type: 'switch', start: '0', when: () => S.carriers.some(c => c.id === 'usps' && c.linked), words: 'correct validate' },
+  { key: 'track', group: 'Shipping', label: 'Follow parcels until they arrive', help: 'It looks by itself, and stops after 45 days.', type: 'switch', start: '1', words: 'tracking where delivered' },
+  { key: 'trackHours', group: 'Shipping', label: 'Look for each parcel every', unit: 'hours', type: 'number', min: 2, max: 48, start: '4', words: 'tracking' },
+  { key: 'limitEach', group: 'Shipping', label: 'Buy without asking, up to', help: 'For one label. Empty means nothing is bought until you say yes to the price.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
+  { key: 'limitDay', group: 'Shipping', label: 'Buy without asking, in one day', help: 'With both filled in, “print labels” buys right away while it stays under them.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
+  { key: 'boxLong', group: 'Shipping', label: 'Usual box, length', help: 'Used until a group of orders has its own box.', type: 'length', start: '9', words: 'size parcel' },
+  { key: 'boxWide', group: 'Shipping', label: 'Usual box, width', type: 'length', start: '6', words: 'size parcel' },
+  { key: 'boxHigh', group: 'Shipping', label: 'Usual box, height', type: 'length', start: '4', words: 'size parcel' },
+
+  { key: 'groupOrders', group: 'Packing', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
+  { key: 'orderSort', group: 'Packing', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
+  { key: 'bigScreen', group: 'Packing', label: 'Open the big screen when packing starts', help: 'On a second monitor, if there is one.', type: 'switch', start: '0' },
+
+  { key: 'autoVoice', group: 'Voice', label: 'Turn the voice on when packing starts', type: 'switch', start: '0' },
+  { key: 'readPlaces', group: 'Voice', label: 'Read out where things are', type: 'switch', start: '1', words: 'shelf place aloud' },
+  { key: 'readParts', group: 'Voice', label: 'Read out part numbers', type: 'switch', start: '0', words: 'aloud' },
+  { key: 'sounds', group: 'Voice', label: 'Short tone when a command is understood', type: 'switch', start: '1', words: 'beep sound' },
+  // Which voice is picked in voices.js.
+  { key: 'speed', group: 'Voice', label: 'Speed', type: 'range', min: .8, max: 1.5, step: .05, start: '1.05', when: voiceReady },
+  // Which microphone and which speakers are picked in sound.js.
+  { key: 'micLock', group: 'Voice', block: 'Microphone', label: 'Lock this microphone', help: 'Only this one is ever used. When it is unplugged, OpenShip waits until it is back.', type: 'switch', start: '0', after: v => lockMic(v) },
+  { key: 'boost', group: 'Voice', block: 'Microphone', label: 'Microphone boost', help: 'Brings a quiet microphone up. Automatic follows how loud you talk.', type: 'choice', start: 'auto', options: [['auto', 'Automatic'], ['0', 'None'], ['6', 'A little'], ['12', 'More'], ['20', 'A lot'], ['28', 'As much as possible']] },
+  { key: 'volume', group: 'Voice', block: 'Speakers', label: 'Volume', type: 'range', min: .1, max: 2, step: .05, start: '1' },
+
+  { key: 'photos', group: 'Products', label: 'Find product photos on the web', help: 'Looks up the part number. You can always put in your own photo.', type: 'switch', start: '1', words: 'pictures images' },
+  { key: 'showImages', group: 'Products', label: 'Pictures in lists', type: 'switch', start: '1', words: 'photos images' },
+  { key: 'itemSort', group: 'Products', label: 'Sort products by', type: 'choice', start: '', words: 'list order', options: () => ITEMSORTS() },
+  { key: 'lowAt', group: 'Products', label: 'Running low at', help: 'A part shows up as running low when this many or fewer are left.', type: 'number', min: 0, max: 9999, start: '2', words: 'stock count warning' },
+  { key: 'coverDays', group: 'Products', label: 'Order enough parts for', help: 'Reports work out how many of each part to order for this long.', unit: 'days', type: 'number', min: 7, max: 365, start: '30', words: 'reorder restock buy report', after: () => { if (S.view === 'reports') draw(); } },
+  { key: 'printer', group: 'Products', label: 'Product label printer', type: 'choice', start: '', options: () => heardOf(S.printers, 'The usual printer') },
+  { key: 'size', group: 'Products', label: 'Product label size', type: 'choice', start: 'small', options: [['small', 'Label printer, 2¼ × 1¼ in'], ['sheet', 'Sheet of 30, 2⅝ × 1 in']] },
+
+  { key: 'syncMinutes', group: 'Stores', label: 'Look for new orders every', unit: 'minutes', type: 'number', min: 2, max: 1440, start: '10', words: 'sync' },
+  { key: 'tell', group: 'Stores', label: 'Give stores the tracking number', help: 'As soon as a label is bought.', type: 'switch', start: '1' },
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', words: 'percent fee charge commission reports' })),
+  { key: 'keepDays', group: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
+
+  { key: 'phoneStay', group: 'Phone', label: 'Keep the phone link on', help: 'It comes back by itself when OpenShip starts, until you turn the link off.', type: 'switch', start: '1', words: 'web app android tablet wifi' },
+  { key: 'phoneAddresses', group: 'Phone', label: 'Show buyers’ streets and phone numbers there', help: 'The link inside your own network isn’t encrypted. With this on, someone else on the same Wi-Fi could read them.', type: 'switch', start: '0', words: 'privacy address web app android' },
+
+  { key: 'startPage', group: 'Look', label: 'Page to start on', type: 'choice', start: 'home', options: [['home', 'Home'], ['orders', 'Orders'], ['pack', 'Pack'], ['items', 'Products'], ['reports', 'Reports']] },
+  { key: 'clock', group: 'Look', label: 'Clock', type: 'choice', start: '', words: 'time hours', options: [['', 'Same as the computer'], ['12', '3:15 PM'], ['24', '15:15']] },
+  { key: 'weightUnit', group: 'Look', label: 'Weights in', type: 'choice', start: 'oz', words: 'units grams', options: [['oz', 'Pounds and ounces'], ['g', 'Grams']], after: () => draw() },
+  { key: 'sizeUnit', group: 'Look', label: 'Sizes in', type: 'choice', start: 'in', words: 'units centimeters', options: [['in', 'Inches'], ['cm', 'Centimeters']], after: () => draw() },
+
+  { key: 'auto', group: 'Updates and data', label: 'Update by itself from GitHub', type: 'switch', start: '1' },
+  { key: 'keepBackups', group: 'Updates and data', label: 'Backups to keep', help: 'One is made every day and before each update.', type: 'number', min: 3, max: 365, start: '30' },
+];
+// What the list of products can start sorted by. The names are the ones that products.js sorts by.
+const ITEMSORTS = () => [['', 'Newest first'], ...Object.entries(PART_SORTS).filter(([k]) => k !== 'new').flatMap(([k, t]) => { const T = t[0].toUpperCase() + t.slice(1), n = k in VALUE; return [[k, `${T}, ${n ? 'lowest first' : 'A to Z'}`], [`${k}-down`, `${T}, ${n ? 'highest first' : 'Z to A'}`]]; })];
+const setBy = new Map(SETTINGS.map(e => [e.key, e]));
+// What is picked, or what counts until something is.
+const pref = key => S.settings[key] ?? setBy.get(key)?.start ?? '';
+const choices = e => typeof e.options === 'function' ? e.options() : e.options;
+const usable = e => !e.when || e.when();
+
+const addressBox = (k, label) => `<label for="fr-${k}">${label}</label><input id="fr-${k}" data-from="${k}" value="${esc(k === 'email' ? S.settings.email : from()[k])}" autocomplete="off">`;
+const BLOCKS = [
+  { group: 'Shipping', title: 'Where you ship from', top: true, words: 'address name street city state zip phone email sender return', html: () => `<h3>Where you ship from</h3><div class="set wide2">${[['name', 'Name or shop'], ['phone', 'Phone'], ['street1', 'Street'], ['email', 'Email'], ['street2', 'Apt or suite'], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP code']].map(x => addressBox(...x)).join('')}</div><p class="dim sm" style="margin-top:8px">Carriers want a phone number and an email for the sender.</p>` },
+  { group: 'Voice', title: 'Voice files', top: true, words: 'download microphone speakers speed', when: () => !voiceReady(), html: () => S.voices ? '<div class="split"><p class="dim">Get the voice files on the Pack page to pick a voice, microphone and speakers.</p><button class="btn" data-view="pack">Open Pack</button></div>' : '<p class="dim">Looking for the voice files…</p>' },
+  { group: 'Look', title: 'Colors', words: 'color scheme dark light theme highlight', html: () => colorPanel() },
+  { group: 'Helper', title: 'Helper', words: 'ai grok chatgpt gemini local model ollama key', html: () => { const h = S.helper; return h ? `<div class="setrow"><div><label for="model">${HELPERS[h.kind]}</label><small>Small, quick models are best here. Commands never wait for it.</small></div><select id="model">${[...new Set([h.model, ...h.models])].map(m => `<option${m === h.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div><div class="acts"><button class="btn" data-unhelper>Remove</button></div>` : '<p class="dim">The app understands commands and plain questions by itself. Grok, ChatGPT, Gemini or a small model on this computer can help with the rest.</p><div class="acts"><button class="btn" data-sethelper>Set up a helper</button></div>'; } },
+  { group: 'Updates and data', title: 'Version', top: true, words: 'update new release', html: () => `<div class="split"><p>This is version ${esc(S.version)}. <span class="dim">${esc(S.checked)}</span>${/releases page/.test(S.checked) ? ' <button class="link" data-page="releases">Open the page</button>' : ''}</p>${S.update ? `<button class="btn go" data-install>Restart to version ${esc(S.update)}</button>` : `<button class="btn" data-check${S.checking ? ' disabled' : ''}>Check now</button>`}</div>` },
+  { group: 'Updates and data', title: 'Your data', words: 'export spreadsheet restore backup trash', html: () => `<h3>Your data</h3><p class="dim" style="margin-top:2px">Kept on this computer.</p><div class="acts"><button class="btn" data-export>Export products</button><button class="btn" data-backups>Restore a backup</button><button class="btn" data-bin>Trash (${S.trash.length})</button></div>` },
+];
+
+const control = e => {
+  const id = e.id || `set-${e.key}`, v = pref(e.key), at = `id="${id}" data-set="${e.key}"`, unit = t => `<span class="unit">${t}</span>`;
+  if (e.type === 'switch') return `<input type="checkbox" ${at}${v === '1' ? ' checked' : ''}>`;
+  if (e.type === 'choice') return `<select ${at}>${choices(e).map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  if (e.type === 'range') return `<input type="range" ${at} min="${e.min}" max="${e.max}" step="${e.step}" value="${esc(v)}">`;
+  if (e.type === 'money') return `${unit('$')}<input class="short" ${at} inputmode="decimal" placeholder="${e.none || '0.00'}" value="${+v ? (v / 100).toFixed(2) : ''}" autocomplete="off">`;
+  if (e.type === 'percent') return `<input class="short" ${at} inputmode="decimal" placeholder="Not set" value="${esc(v)}" autocomplete="off">${unit('%')}`;
+  if (e.type === 'length') return `<input class="short" ${at} inputmode="decimal" value="${esc(sizeBox(v))}" autocomplete="off">${unit(inCm() ? 'cm' : 'in')}`;
+  if (e.type === 'number') return `<input class="short" ${at} inputmode="numeric" value="${esc(v)}" autocomplete="off">${e.unit ? unit(e.unit) : ''}`;
+  return `<input ${at} value="${esc(v)}" autocomplete="off">`;
+};
+const settingRow = e => `<div class="setrow ${e.type}"><div><label for="${e.id || `set-${e.key}`}">${e.label}</label>${e.help ? `<small>${e.help}</small>` : ''}</div><div class="ctl">${control(e)}</div></div>`;
+const changed = g => SETTINGS.filter(e => e.group === g && pref(e.key) !== e.start);
+S.sq = '';
+const setHits = g => {
+  const words = S.sq.toLowerCase().split(/\s+/).filter(Boolean), hit = e => usable(e) && words.every(w => [g, e.label, e.title, e.help, e.words].join(' ').toLowerCase().includes(w));
+  return { rows: SETTINGS.filter(e => e.group === g && !e.block && hit(e)), blocks: BLOCKS.filter(b => b.group === g && hit(b)) };
+};
+const settingsList = () => GROUPS.map((g, n) => {
+  const { rows, blocks } = setHits(g), part = b => `<div class="setblock">${b.html()}</div>`;
+  if (!rows.length && !blocks.length) return '';
+  return `<section class="panel" id="part-${n}"><div class="split"><h2>${g}</h2>${!S.sq && SETTINGS.some(e => e.group === g) ? `<button class="link dim sm" data-firsts="${g}"${changed(g).length ? '' : ' hidden'}>Put back the first settings</button>` : ''}</div>${blocks.filter(b => b.top).map(part).join('')}${rows.length ? `<div class="setrows">${rows.map(settingRow).join('')}</div>` : ''}${blocks.filter(b => !b.top).map(part).join('')}</section>`;
+}).join('') || `<div class="panel empty">Nothing matches “${esc(S.sq)}”.</div>`;
+const settingsNav = () => GROUPS.map((g, n) => { const { rows, blocks } = setHits(g); return rows.length || blocks.length ? `<button data-part="${n}"${n === (S.part || 0) ? ' aria-current="true"' : ''}>${g}</button>` : ''; }).join('');
+V.set = () => `<div class="page" id="setpage"><div class="setp"><aside><h1>Settings</h1><input id="sq" type="search" placeholder="Search settings" aria-label="Search settings" value="${esc(S.sq)}" autocomplete="off" spellcheck="false"><div id="setnav">${settingsNav()}</div></aside><div id="setlist">${settingsList()}</div></div></div>`;
+
+// Keeps what was typed or picked, in the units that the database uses.
+async function keepSetting(t, done) {
+  const e = setBy.get(t.dataset.set);
+  let v = e.type === 'switch' ? (t.checked ? '1' : '0') : t.value;
+  if (e.type === 'number') {
+    const n = parseInt(v);
+    // Half typed. It is put right when the box is left.
+    if (!done && !(n >= e.min && n <= e.max)) return;
+    v = String(Number.isNaN(n) ? pref(e.key) : Math.max(e.min, Math.min(e.max, n)));
+  } else if (e.type === 'money') v = String(Math.max(0, cents(v)));
+  else if (e.type === 'percent') { const n = parseFloat(v.replace(',', '.')); v = n >= 0 && n < 100 ? String(round(n, 2)) : ''; if (done) t.value = v; }
+  else if (e.type === 'length') { v = sizeTyped(v); if (!(v > 0)) { if (!done) return; v = e.start; } v = String(v); }
+  if (done) { if (e.type === 'number') t.value = v; else if (e.type === 'length') t.value = sizeBox(v); else if (e.type === 'money') t.value = +v ? (v / 100).toFixed(2) : ''; }
+  if (v === pref(e.key)) return;
+  await setting(e.key, v);
+  const b = document.querySelector(`[data-firsts="${e.group}"]`);
+  if (b) b.hidden = !changed(e.group).length;
+  await e.after?.(v);
+}
+document.addEventListener('change', guard(async e => { if (e.target.dataset.set && !['checkbox', 'range'].includes(e.target.type) && e.target.tagName !== 'SELECT') await keepSetting(e.target, true); }));
+// The section on the screen is the one picked on the left.
+document.addEventListener('scroll', e => {
+  if (e.target.id !== 'setpage') return;
+  const p = e.target, all = [...p.querySelectorAll('#setlist>[id]')], end = p.scrollTop + p.clientHeight >= p.scrollHeight - 4;
+  // The last ones may be too short to reach the top, so a pressed one stays picked at the very end.
+  if (end && S.jumped) return;
+  S.jumped = false;
+  const top = p.getBoundingClientRect().top, now = end ? all.at(-1) : all.filter(x => x.getBoundingClientRect().top - top < 120).at(-1) || all[0];
+  if (now) markPart(+now.id.slice(5));
+}, true);
+const markPart = n => { S.part = n; document.querySelectorAll('[data-part]').forEach(b => +b.dataset.part === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); };
+const wordFor = (e, v) => e.type === 'switch' ? (v === '1' ? 'On' : 'Off') : e.type === 'choice' ? choices(e).find(([k]) => k === v)?.[1] || v || 'The usual one' : e.type === 'percent' ? (v ? `${v}%` : 'Not set') : e.type === 'money' ? (+v ? money(+v) : e.none) : e.type === 'length' ? `${sizeBox(v)} ${inCm() ? 'cm' : 'in'}` : v;
+D.firsts = d => `<h2>Put back the first settings?</h2><p class="dim" style="margin-top:4px">These change under ${esc(d.group)}. ${d.group === 'Shipping' ? 'Your address stays.' : d.group === 'Look' ? 'Your colors stay.' : ''}</p><div class="rows">${changed(d.group).map(e => `<div><span>${e.label}</span><span class="num">${esc(wordFor(e, e.start))}</span></div>`).join('')}</div><div class="acts"><button class="btn go" data-dofirsts="${esc(d.group)}">Put them back</button><button class="btn" data-shut>Cancel</button></div>`;
+Object.assign(A, {
+  part(n) { S.jumped = true; $(`#part-${n}`)?.scrollIntoView({ block: 'start' }); markPart(+n); },
+  firsts(group) { S.dialog = { kind: 'firsts', group }; draw(); },
+  async dofirsts(group) { for (const e of changed(group)) await setting(e.key, e.start); S.dialog = null; draw(); say('The first settings are back.'); },
+});
+
+// Colors
+
+const small = s => `<span class="look" style="${inline(s)}"><span class="pl"><u></u><u></u><span class="rw"><i></i><i></i></span></span></span>`;
+const uses = (c, id) => [c.light === id && 'light', c.dark === id && 'dark'].filter(Boolean);
+const colorPanel = () => { const c = colors(); return `<div class="split"><h3>Colors</h3><div class="tabs">${[['', 'Match the computer'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div></div>
+  <p class="dim" style="margin-top:4px">Open one to change its colors, and pick which goes with light mode and which with dark.</p>
+  <div class="schemes">${schemes(c).map(s => { const u = uses(c, s.id); return `<button class="scheme" data-scheme="${s.id}" aria-pressed="${!!u.length}">${small(s)}<span class="cap"><b>${esc(s.name)}</b><small>${u.length ? `${u.length === 2 ? 'Light and dark' : u[0] === 'light' ? 'Light' : 'Dark'} mode` : ''}</small></span></button>`; }).join('')}</div>
+  <div class="acts"><button class="btn" data-newscheme>Make a new one</button></div>`; };
+const sample = s => `<div class="look" id="look" style="${inline(s)}"><div class="pl"><b>4 orders, all the same</b><p class="dim">Drain pump, WPW10348269</p><p class="hl">Shelf A2</p><span class="btn go">Print labels</span> <span class="btn">Skip</span></div></div>`;
+const hard = s => apart(s.ink, s.bg) < 4.5 ? 'The text is hard to read on the panels. Pick two that are further apart.' : apart(s.ink, s.ground) < 4.5 ? 'The text is hard to read on the background. Pick two that are further apart.' : apart(s.btn, s.bg) < 1.6 ? 'The buttons hardly show on the panels.' : '';
+D.scheme = d => { const s = d.s, c = colors(), made = !SCHEMES.some(x => x.id === s.id), kept = c.own.some(o => o.id === s.id); return `<h2>${made && !kept ? 'New color scheme' : esc(d.was)}</h2>
+  <div class="pick" style="grid-template-columns:110px minmax(0,1fr)"><label for="s-name">Name</label><input id="s-name" data-sname value="${esc(s.name)}" maxlength="24" autocomplete="off"></div>
+  ${PARTS.map(([k, t]) => `<div class="pick"><label for="s-${k}">${t}</label><input type="color" id="s-${k}" data-color="${k}" value="${s[k]}"><input data-hexof="${k}" aria-label="${t} as a code" value="${s[k]}" maxlength="7" spellcheck="false" autocomplete="off"></div>`).join('')}
+  <div id="samp">${sample(s)}</div><p class="sm warn" id="hard" style="margin-top:10px"${hard(s) ? '' : ' hidden'}>${hard(s)}</p>
+  <div class="ck"><input type="checkbox" id="u-light" data-use="light"${d.light ? ' checked' : ''}${c.light === s.id ? ' disabled' : ''}><label for="u-light">Use it for light mode</label></div><div class="ck"><input type="checkbox" id="u-dark" data-use="dark"${d.dark ? ' checked' : ''}${c.dark === s.id ? ' disabled' : ''}><label for="u-dark">Use it for dark mode</label></div>
+  <div class="acts"><button class="btn go" data-savescheme>Save</button><button class="btn" data-shut>Cancel</button><span class="grow"></span>${kept ? `<button class="btn" data-dropscheme>${made ? 'Delete' : 'Put the first colors back'}</button>` : ''}</div>`; };
+// Kept with the other settings, so that backups hold it, and close at hand for the big screen and for the next start.
+async function keepColors(c) { localStorage.colors = JSON.stringify(c); paint(); await setting('colors', localStorage.colors); }
+const editScheme = s => { const c = colors(); S.dialog = { kind: 'scheme', s: { ...s }, was: s.name, light: c.light === s.id, dark: c.dark === s.id }; draw(); };
+Object.assign(A, {
+  async look(k) { await keepColors({ ...colors(), look: k }); draw(); },
+  scheme: id => editScheme(schemes(colors()).find(s => s.id === id)),
+  newscheme() { const c = colors(), now = schemes(c).find(s => s.id === c[c.look || (night.matches ? 'dark' : 'light')]); editScheme({ ...now, id: `own-${Date.now()}`, name: 'My colors' }); $('#s-name').select(); },
+  async savescheme() {
+    const { s, light, dark } = S.dialog, c = colors(), first = SCHEMES.find(x => x.id === s.id);
+    s.name = s.name.trim() || 'My colors';
+    c.own = c.own.filter(o => o.id !== s.id);
+    if (!first || JSON.stringify(first) !== JSON.stringify(s)) c.own.push(s);
+    if (light) c.light = s.id;
+    if (dark) c.dark = s.id;
+    S.dialog = null;
+    await keepColors(c); draw();
+  },
+  async dropscheme() {
+    const { s } = S.dialog, c = colors();
+    c.own = c.own.filter(o => o.id !== s.id);
+    if (!SCHEMES.some(x => x.id === s.id)) { if (c.light === s.id) c.light = 'paper'; if (c.dark === s.id) c.dark = 'night'; }
+    S.dialog = null;
+    await keepColors(c); draw();
+  },
+});
+

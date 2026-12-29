@@ -1,0 +1,1410 @@
+//! Packing, one group of matching orders at a time. It decides what to say and what happens next.
+//! It talks to nothing itself: main.rs carries out what comes back, so all of this can be tested.
+
+use crate::carriers::{Carrier, Choice};
+use crate::db::squash;
+use crate::orders::{Order, Parcel};
+use crate::words::{plain, Ask, Cmd};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Thing {
+    pub name: String,
+    pub options: String,
+    pub sku: String,
+    /// In each box.
+    pub count: i64,
+    pub place: String,
+    pub part_no: String,
+    pub kind: String,
+    /// The item in the list of products, or 0.
+    pub item: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Box_ {
+    pub id: i64,
+    pub no: String,
+    pub name: String,
+    pub town: String,
+    pub store: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Labels {
+    #[default]
+    No,
+    /// Asking what they cost.
+    Pricing,
+    /// The price has been read out and waits for a yes.
+    Asking,
+    Buying,
+    Printed,
+    Practice,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stop {
+    pub key: String,
+    pub boxes: Vec<Box_>,
+    pub things: Vec<Thing>,
+    pub parcel: Option<Parcel>,
+    pub labels: Labels,
+    pub done: bool,
+    pub skipped: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    #[default]
+    Going,
+    Paused,
+    Finished,
+}
+
+/// What the postage for one group comes to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quote {
+    pub id: u64,
+    pub total: i64,
+    pub service: String,
+    /// The rate and price for each order.
+    pub rates: Vec<(i64, String, i64)>,
+    /// True when it is within what was allowed ahead of time in Settings.
+    pub allowed: bool,
+    pub practice: bool,
+    /// Every way to send them, and which of those this is.
+    pub choices: Vec<Choice>,
+    pub picked: String,
+    /// The company and service for each order.
+    #[serde(skip)]
+    pub named: Vec<(i64, String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Do {
+    Say(String),
+    /// Find out what the labels for these orders cost.
+    Price { key: String, ids: Vec<i64>, fast: bool, only: Option<Carrier> },
+    /// Only find out what one company would ask. Nothing is ever bought for it.
+    Compare { key: String, ids: Vec<i64>, carrier: Carrier },
+    Buy(Quote),
+    Reprint(Vec<i64>),
+    Packed(Vec<i64>, bool),
+    Hold(Vec<i64>),
+    Weigh(String, f64),
+    Hush,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Run {
+    pub stops: Vec<Stop>,
+    pub at: usize,
+    pub mode: Mode,
+    pub quote: Option<Quote>,
+    pub fast: bool,
+    /// The last thing that was read out in full.
+    #[serde(skip)]
+    pub last: String,
+    /// Asked to go on without labels, or to print again, and waiting to hear it once more.
+    #[serde(skip)]
+    sure: Option<Cmd>,
+    /// Whether places are left out of what is read, and part numbers put in.
+    #[serde(skip)]
+    pub no_places: bool,
+    #[serde(skip)]
+    pub part_numbers: bool,
+    /// The company that was asked for by name, for this group and no other.
+    #[serde(skip)]
+    only: Option<Carrier>,
+    /// Set while another device asks for something. It can never pay.
+    #[serde(skip)]
+    pub far: bool,
+    /// The price that is on its way was asked for by another device, so it waits for a yes here.
+    #[serde(skip)]
+    hands_off: bool,
+    /// Orders that came in since the start and aren't on the list, newest first.
+    #[serde(skip)]
+    waiting: Vec<Order>,
+    /// Orders that nobody has to be told about: they were there at the start, or were turned down.
+    #[serde(skip)]
+    known: HashSet<i64>,
+    /// False when only some orders were picked. Then only what matches those is worth offering.
+    #[serde(skip)]
+    pub whole: bool,
+    /// Whether the new orders still have to be named out loud, and what else has to be said when there is a moment.
+    #[serde(skip)]
+    untold: bool,
+    #[serde(skip)]
+    news: Vec<String>,
+}
+
+/// How many new orders there are to add: ones that go into the group on the table, and the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Fresh {
+    pub same: usize,
+    pub others: usize,
+}
+
+/// Listings are named for search engines, with everything in the title. Out loud, the start is enough.
+pub fn short(name: &str) -> String {
+    let cut = name.split(['|', '(', '\u{2013}', '\u{2014}', '/']).next().unwrap_or(name);
+    let cut = cut.split(" - ").next().unwrap_or(cut).trim();
+    let cut = if cut.is_empty() { name } else { cut };
+    // What it fits and what it replaces are for searches too, and so are the long numbers.
+    let low = cut.to_ascii_lowercase();
+    let end = [" compatible with", " replacement for", " replaces", " fits ", " for "].iter().filter_map(|c| low.find(c)).filter(|n| cut[..*n].split_whitespace().count() >= 2).min();
+    let cut = &cut[..end.unwrap_or(cut.len())];
+    let long = |w: &&str| w.len() >= 6 && w.bytes().filter(u8::is_ascii_digit).count() >= 4;
+    let mut w: Vec<&str> = cut.split_whitespace().filter(|w| !long(w)).collect();
+    if w.is_empty() {
+        w = cut.split_whitespace().collect();
+    }
+    let short = w.iter().take(8).copied().collect::<Vec<_>>().join(" ");
+    short.replace(" oz", " ounce").replace('"', " inch").replace('&', "and").trim_end_matches(',').to_string()
+}
+
+/// "Drain pump" as "Drain pumps", the way a name is said after a number. Sizes and numbers behind it stay as they are.
+pub fn plural(name: &str) -> String {
+    // What comes after a comma, "for" or "with" only describes it.
+    let low = name.to_ascii_lowercase();
+    let end = [",", " for ", " with ", " of ", " to ", " in "].iter().filter_map(|c| low.find(c)).filter(|n| *n > 0).min().unwrap_or(name.len());
+    let (head, rest) = name.split_at(end);
+    // "Drain pump and motor" are two things.
+    let done: Vec<String> = head.split(" and ").map(plural_part).collect();
+    format!("{}{rest}", done.join(" and "))
+}
+fn plural_part(s: &str) -> String {
+    // A number, a color or a maker at the end isn't the thing itself.
+    const NOT: [&str; 32] = ["oem", "new", "genuine", "original", "black", "white", "gray", "grey", "silver", "blue", "almond", "bisque", "stainless", "large", "small", "left", "right", "upper", "lower", "whirlpool", "kenmore", "maytag", "samsung", "lg", "ge", "frigidaire", "bosch", "electrolux", "kitchenaid", "amana", "haier", "speed"];
+    const UNITS: [&str; 12] = ["ounce", "oz", "watt", "watts", "volt", "volts", "amp", "amps", "inch", "millimeter", "mm", "cm"];
+    let words: Vec<&str> = s.split(' ').collect();
+    let at = (0..words.len()).rev().find(|n| {
+        let w = words[*n].to_lowercase();
+        w.len() > 1 && w.chars().all(char::is_alphabetic) && !NOT.contains(&w.as_str()) && !(UNITS.contains(&w.as_str()) && *n > 0)
+    });
+    let Some(at) = at else { return s.into() };
+    words.iter().enumerate().map(|(n, w)| if n == at { plural_word(w) } else { w.to_string() }).collect::<Vec<_>>().join(" ")
+}
+fn plural_word(w: &str) -> String {
+    let low = w.to_lowercase();
+    let big = w.len() > 1 && w.chars().all(|c| !c.is_lowercase());
+    let put = |cut: usize, end: &str| format!("{}{}", &w[..w.len() - cut], if big { end.to_uppercase() } else { end.into() });
+    const SAME: [&str; 12] = ["hardware", "grease", "tubing", "wiring", "piping", "insulation", "equipment", "tape", "sealant", "feet", "teeth", "lint"];
+    if SAME.contains(&low.as_str()) || !w.is_ascii() {
+        return w.into();
+    }
+    match low.as_str() {
+        "foot" => return format!("{}{}", &w[..1], if big { "EET" } else { "eet" }),
+        "lens" | "gas" | "bus" => return put(0, "es"),
+        _ => {}
+    }
+    let vowel = |c: Option<u8>| c.is_some_and(|c| b"aeiou".contains(&c));
+    let b = low.as_bytes();
+    match () {
+        _ if low.ends_with("ss") || low.ends_with(['x', 'z']) || low.ends_with("ch") || low.ends_with("sh") => put(0, "es"),
+        // It is more than one already.
+        _ if low.ends_with('s') => w.into(),
+        _ if low.ends_with('y') && !vowel(b.len().checked_sub(2).map(|n| b[n])) => put(1, "ies"),
+        _ if ["shelf", "half", "calf"].contains(&low.as_str()) => put(1, "ves"),
+        _ if low == "knife" => put(2, "ves"),
+        _ => put(0, "s"),
+    }
+}
+
+pub fn count(n: i64) -> String {
+    const W: [&str; 13] = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    W.get(n as usize).map_or_else(|| n.to_string(), |w| w.to_string())
+}
+fn many(n: usize, one: &str) -> String {
+    format!("{} {one}{}", count(n as i64), if n == 1 { "" } else { "s" })
+}
+pub fn dollars(c: i64) -> String {
+    let (d, c) = (c / 100, c % 100);
+    let one = |n: i64, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
+    match (d, c) {
+        (0, c) => one(c, "cent"),
+        (d, 0) => one(d, "dollar"),
+        (d, c) => format!("{} and {}", one(d, "dollar"), one(c, "cent")),
+    }
+}
+fn list(v: &[String]) -> String {
+    match v {
+        [] => String::new(),
+        [a] => a.clone(),
+        [a, b] => format!("{a}, and {b}"),
+        [a @ .., b] => format!("{}, and {b}", a.join(", ")),
+    }
+}
+fn upper(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+/// "S-1042" is read as "10 42", which is how people say it.
+fn read_no(no: &str) -> String {
+    let d: String = no.chars().filter(char::is_ascii_digit).collect();
+    let end = &d[d.len().saturating_sub(4)..];
+    if end.len() == 4 && !end.contains("00") && !end.starts_with('0') && end.as_bytes()[2] != b'0' { format!("{} {}", &end[..2], &end[2..]) } else { end.chars().map(String::from).collect::<Vec<_>>().join(" ") }
+}
+
+/// Letter by letter: "WPW10321304" is read as "W P W, one zero three two, one three zero four".
+fn spell(no: &str) -> String {
+    let mut out: Vec<Vec<String>> = vec![];
+    let mut last = None;
+    for c in no.to_uppercase().chars().filter(|c| c.is_alphanumeric()) {
+        let digit = c.to_digit(10);
+        if last != Some(digit.is_some()) || digit.is_some() && out.last().is_some_and(|o| o.len() == 4) {
+            out.push(vec![]);
+        }
+        last = Some(digit.is_some());
+        out.last_mut().unwrap().push(digit.map_or_else(|| c.to_string(), |d| if d == 0 { "zero".into() } else { count(d.into()) }));
+    }
+    out.iter().map(|o| o.join(" ")).collect::<Vec<_>>().join(", ")
+}
+
+impl Thing {
+    /// Its name as it is said, for as many as go in a box.
+    fn called(&self) -> String {
+        if self.count == 1 { short(&self.name) } else { plural(&short(&self.name)) }
+    }
+}
+
+impl Stop {
+    pub fn ids(&self) -> Vec<i64> {
+        self.boxes.iter().map(|b| b.id).collect()
+    }
+    fn has_labels(&self) -> bool {
+        matches!(self.labels, Labels::Printed | Labels::Practice)
+    }
+    fn contents(&self) -> String {
+        let all: Vec<String> = self
+            .things
+            .iter()
+            .map(|t| {
+                let o = if t.options.is_empty() { String::new() } else { format!(", {}", t.options.replace(" mm", " millimeter")) };
+                format!("{} {}{o}", count(t.count), t.called())
+            })
+            .collect();
+        list(&all)
+    }
+    fn places(&self) -> String {
+        let mut out: Vec<(String, Vec<String>)> = vec![];
+        for t in self.things.iter().filter(|t| !t.place.is_empty()) {
+            match out.iter_mut().find(|p| p.0 == t.place) {
+                Some(p) => p.1.push(t.called()),
+                None => out.push((t.place.clone(), vec![t.called()])),
+            }
+        }
+        match &out[..] {
+            [] => String::new(),
+            [(p, _)] if self.things.iter().all(|t| &t.place == p) => format!("It's all in {p}."),
+            all => all.iter().map(|(p, n)| format!("{} in {p}.", upper(&list(n)))).collect::<Vec<_>>().join(" "),
+        }
+    }
+    fn numbers(&self) -> String {
+        let all: Vec<&Thing> = self.things.iter().filter(|t| !t.part_no.is_empty()).collect();
+        match &all[..] {
+            [t] if self.things.len() == 1 => format!("The part number is {}.", spell(&t.part_no)),
+            all => all.iter().map(|t| format!("{}, part number {}.", upper(&short(&t.name)), spell(&t.part_no))).collect::<Vec<_>>().join(" "),
+        }
+    }
+    /// Read out when the group comes up.
+    fn script(&self, all: usize, at: usize, places: bool, numbers: bool) -> String {
+        let n = self.boxes.len();
+        let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
+        let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
+        let first = if all > 1 { format!("Group {} of {}. ", at + 1, all) } else { String::new() };
+        let more = [if numbers { self.numbers() } else { String::new() }, if places { self.places() } else { String::new() }];
+        format!("{first}{who} {what}. {}", more.join(" ").trim()).trim().to_string()
+    }
+}
+
+/// Sorted so that one walk past the shelves is enough, and the biggest group comes first in each place.
+pub fn stops(orders: &[Order]) -> Vec<Stop> {
+    let mut out: Vec<Stop> = vec![];
+    // Oldest first inside a group.
+    for o in orders.iter().rev().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty()) {
+        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone() };
+        let labels = if o.label.state == "practice" { Labels::Practice } else { Labels::No };
+        if let Some(s) = out.iter_mut().find(|s| s.key == o.key && s.labels == labels) {
+            s.boxes.push(b);
+            continue;
+        }
+        let mut things: Vec<Thing> = vec![];
+        for l in &o.lines {
+            match things.iter_mut().find(|t| t.name == l.name && t.options == l.options && t.sku == l.sku) {
+                Some(t) => t.count += l.count,
+                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item }),
+            }
+        }
+        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), labels, done: false, skipped: false });
+    }
+    let place = |s: &Stop| s.things.iter().map(|t| t.place.to_lowercase()).filter(|p| !p.is_empty()).min();
+    out.sort_by_key(|s| {
+        let p = place(s);
+        (p.is_none(), p, std::cmp::Reverse(s.boxes.len()))
+    });
+    out
+}
+
+impl Run {
+    pub fn new(orders: &[Order]) -> Run {
+        Run { stops: stops(orders), known: orders.iter().filter(|o| o.status == "ready" && !o.packed).map(|o| o.id).collect(), whole: true, ..Default::default() }
+    }
+
+    pub fn now(&self) -> Option<&Stop> {
+        (self.mode != Mode::Finished).then(|| self.stops.get(self.at)).flatten()
+    }
+
+    /// Words from the names of what is being packed, so that talk about them counts as talk about the work.
+    pub fn names(&self) -> Vec<String> {
+        let all: HashSet<String> = self.stops.iter().flat_map(|s| &s.things).map(|t| (&t.name, &t.kind, &t.part_no)).chain(self.waiting.iter().flat_map(|o| &o.lines).map(|l| (&l.name, &l.kind, &l.part_no))).flat_map(|t| plain(&format!("{} {} {}", t.0, t.1, t.2)).split(' ').filter(|w| w.len() > 3).map(String::from).collect::<Vec<_>>()).collect();
+        all.into_iter().collect()
+    }
+
+    /// What to listen for: the names as they are said, what sort of part it is, and part numbers.
+    pub fn hot(&self) -> Vec<String> {
+        let mut all: Vec<String> = vec![];
+        for (name, kind, part_no) in self.stops.iter().flat_map(|s| &s.things).map(|t| (&t.name, &t.kind, &t.part_no)).chain(self.waiting.iter().flat_map(|o| &o.lines).map(|l| (&l.name, &l.kind, &l.part_no))) {
+            for w in [short(name), short(kind), part_no.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_uppercase()] {
+                if !w.is_empty() && !all.iter().any(|a| a.eq_ignore_ascii_case(&w)) {
+                    all.push(w);
+                }
+            }
+        }
+        all
+    }
+
+    fn script(&self, n: usize) -> String {
+        self.stops[n].script(self.stops.len(), n, !self.no_places, self.part_numbers)
+    }
+
+    fn say(&mut self, s: impl Into<String>) -> Do {
+        self.last = s.into();
+        Do::Say(self.last.clone())
+    }
+
+    pub fn start(&mut self) -> Vec<Do> {
+        let boxes: usize = self.stops.iter().map(|s| s.boxes.len()).sum();
+        if boxes == 0 {
+            self.mode = Mode::Finished;
+            return vec![self.say("There's nothing to pack right now.")];
+        }
+        let groups = self.stops.len();
+        let how = if groups == boxes { format!("You have {} to pack.", many(boxes, "order")) } else { format!("You have {} to pack, in {}.", many(boxes, "order"), many(groups, "group")) };
+        let first = self.script(0);
+        vec![self.say(format!("{how} {first}"))]
+    }
+
+    fn read(&mut self) -> Vec<Do> {
+        let s = self.script(self.at);
+        vec![self.say(s)]
+    }
+
+    fn go(&mut self, to: usize) -> Vec<Do> {
+        self.at = to;
+        self.mode = Mode::Going;
+        self.only = None;
+        self.drop_quote();
+        self.read()
+    }
+
+    fn drop_quote(&mut self) {
+        self.sure = None;
+        self.quote = None;
+        for s in &mut self.stops {
+            if matches!(s.labels, Labels::Asking | Labels::Pricing) {
+                s.labels = Labels::No;
+            }
+        }
+    }
+
+    /// The next group that isn't done: first the ones not seen yet, then the ones that were skipped.
+    fn onward(&mut self) -> Vec<Do> {
+        let open = |s: &Stop| !s.done && !s.skipped;
+        let next = (self.at + 1..self.stops.len()).chain(0..self.at).find(|n| open(&self.stops[*n]));
+        if let Some(n) = next {
+            return self.go(n);
+        }
+        let left = self.stops.iter().filter(|s| !s.done).count();
+        self.drop_quote();
+        self.mode = Mode::Finished;
+        let new = self.offer().map_or(String::new(), |o| format!(" {o}"));
+        self.untold = false;
+        if left == 0 {
+            return vec![self.say(if new.is_empty() { "That was the last one. Everything is packed.".into() } else { format!("That was the last one.{new}") })];
+        }
+        vec![self.say(format!("That's the end of the list. You left {} for later. To see {} now, say go back.{new}", many(left, "group"), if left == 1 { "it" } else { "them" }))]
+    }
+
+    /// These were there before packing started, so they aren't new.
+    pub fn knows(&mut self, ids: impl IntoIterator<Item = i64>) {
+        self.known.extend(ids);
+    }
+
+    /// The orders on the list, whatever has become of them.
+    pub fn ids(&self) -> Vec<i64> {
+        self.stops.iter().flat_map(Stop::ids).collect()
+    }
+
+    /// Only a group without labels can still grow.
+    fn open(s: &Stop) -> bool {
+        !s.done && matches!(s.labels, Labels::No | Labels::Pricing | Labels::Asking)
+    }
+
+    /// New orders that could be added now.
+    pub fn fresh(&self) -> Fresh {
+        let here = self.now().filter(|s| Self::open(s)).map(|s| s.key.as_str());
+        let same = self.waiting.iter().filter(|o| Some(o.key.as_str()) == here && o.label.state.is_empty()).count();
+        Fresh { same, others: self.waiting.len() - same }
+    }
+
+    fn offer(&self) -> Option<String> {
+        let Fresh { same, others } = self.fresh();
+        let it = if same + others == 1 { "it" } else { "them" };
+        match (same, others) {
+            (0, 0) => None,
+            (0, n) => Some(format!("{} came in. To pack {it} too, say add {it}.", upper(&many(n, "new order")))),
+            (n, 0) => Some(format!("{} {} this group. To put {it} in, say add {it}.", upper(&many(n, "new order")), if n == 1 { "matches" } else { "match" })),
+            (n, _) => Some(format!("{} came in, and {} {} this group. To pack them too, say add them.", upper(&many(same + others, "new order")), count(n as i64), if n == 1 { "matches" } else { "match" })),
+        }
+    }
+
+    /// What is left to say about new and cancelled orders, once, and never while a price waits for its yes.
+    pub fn news(&mut self) -> Option<String> {
+        if self.mode == Mode::Paused || self.now().is_some_and(|s| matches!(s.labels, Labels::Pricing | Labels::Asking | Labels::Buying)) {
+            return None;
+        }
+        let mut all = std::mem::take(&mut self.news);
+        if std::mem::take(&mut self.untold) {
+            all.extend(self.offer());
+        }
+        (!all.is_empty()).then(|| all.join(" "))
+    }
+
+    /// Orders may have changed while packing went on. `all` holds every order that is ready to pack and every one on this
+    /// list, newest first. New ones are only offered. Ones that are cancelled, on hold or gone leave the list.
+    pub fn arrived(&mut self, all: &[Order]) -> Vec<Do> {
+        let is: HashMap<i64, &Order> = all.iter().map(|o| (o.id, o)).collect();
+        let was = self.now().map(|s| s.ids());
+        let mut cancelled = vec![];
+        for s in self.stops.iter_mut().filter(|s| s.labels != Labels::Buying) {
+            let (labelled, done, key) = (s.has_labels(), s.done, s.key.clone());
+            s.boxes.retain(|b| {
+                let stays = is.get(&b.id).is_some_and(|o| match o.status.as_str() {
+                    "ready" => labelled || done || o.key == key,
+                    "shipped" => labelled || done,
+                    "cancelled" => {
+                        cancelled.push(read_no(&b.no));
+                        false
+                    }
+                    _ => false,
+                });
+                if !stays {
+                    self.known.remove(&b.id);
+                }
+                stays
+            });
+        }
+        match &cancelled[..] {
+            [] => {}
+            [one] => self.news.push(format!("Order {one} was cancelled, so don't send it.")),
+            all => self.news.push(format!("{} were cancelled, so don't send them: {}.", upper(&many(all.len(), "order")), list(all))),
+        }
+        let mut out = vec![];
+        if self.now().map(|s| s.ids()) != was {
+            // A price for a box that is gone no longer counts.
+            self.drop_quote();
+        }
+        if self.stops.iter().any(|s| s.boxes.is_empty()) {
+            let here = self.stops.get(self.at).is_some_and(|s| s.boxes.is_empty());
+            let before = self.stops.iter().take(self.at).filter(|s| s.boxes.is_empty()).count();
+            self.stops.retain(|s| !s.boxes.is_empty());
+            self.at = (self.at - before).min(self.stops.len().saturating_sub(1));
+            if self.stops.is_empty() {
+                self.mode = Mode::Finished;
+            } else if here && self.mode != Mode::Finished {
+                let open = (self.at..self.stops.len()).chain(0..self.at).find(|n| !self.stops[*n].done && !self.stops[*n].skipped);
+                out = match (open, self.mode) {
+                    (Some(n), Mode::Paused) => {
+                        self.at = n;
+                        vec![]
+                    }
+                    (Some(n), _) => self.go(n),
+                    (None, _) => self.onward(),
+                };
+            }
+        }
+        let on: HashSet<i64> = self.ids().into_iter().collect();
+        let had = !self.waiting.is_empty();
+        self.waiting = all.iter().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty() && !on.contains(&o.id) && !self.known.contains(&o.id) && (self.whole || self.stops.iter().any(|s| Self::open(s) && s.key == o.key))).cloned().collect();
+        // One offer is enough, however many more come in before it is answered.
+        self.untold = !self.waiting.is_empty() && (self.untold || !had);
+        // The cancelled ones first, and then what to do now.
+        if !self.news.is_empty() && !out.is_empty() {
+            if let Some(n) = self.news() {
+                out.insert(0, Do::Say(n));
+            }
+        }
+        out
+    }
+
+    /// Puts the new orders on the list: into a group with the same things that has no labels yet, or else at the end.
+    fn add(&mut self) -> Vec<Do> {
+        let new = stops(&std::mem::take(&mut self.waiting));
+        self.untold = false;
+        let going = self.mode == Mode::Going;
+        let (mut here, mut later, mut first) = (0, 0, None);
+        for s in new {
+            let n = s.boxes.len();
+            let fits = |x: &Stop| Self::open(x) && x.key == s.key && s.labels == Labels::No;
+            let to = if going && self.stops.get(self.at).is_some_and(fits) { Some(self.at) } else { self.stops.iter().position(fits) };
+            match to {
+                Some(t) => {
+                    if going && t == self.at {
+                        // What was asked for fewer boxes isn't the price any more.
+                        self.drop_quote();
+                        here += n;
+                    } else {
+                        later += n;
+                    }
+                    self.stops[t].boxes.extend(s.boxes);
+                    first = first.or(Some(t));
+                }
+                None => {
+                    first = first.or(Some(self.stops.len()));
+                    self.stops.push(s);
+                    later += n;
+                }
+            }
+        }
+        let Some(first) = first else { return vec![] };
+        if !going {
+            return self.reopen(first);
+        }
+        let orders = |n: usize| if n == 1 { "One more order comes".to_string() } else { format!("{} more orders come", upper(&count(n as i64))) };
+        let now = format!("This group has {} now.", many(self.stops[self.at].boxes.len(), "order"));
+        vec![Do::Say(match (here, later) {
+            (0, n) => format!("Added. {} later.", orders(n)),
+            (_, 0) => format!("Added. {now}"),
+            (_, n) => format!("Added. {now} {} later.", orders(n)),
+        })]
+    }
+
+    pub fn command(&mut self, c: Cmd) -> Vec<Do> {
+        if matches!(c, Cmd::Add | Cmd::Later) {
+            if self.mode == Mode::Paused || self.waiting.is_empty() {
+                return vec![];
+            }
+            if c == Cmd::Add {
+                return self.add();
+            }
+            self.known.extend(std::mem::take(&mut self.waiting).iter().map(|o| o.id));
+            self.untold = false;
+            return vec![Do::Say("Okay. They stay under Orders.".into())];
+        }
+        if self.stops.is_empty() {
+            return vec![];
+        }
+        // Nothing but its own word wakes it up again.
+        if self.mode == Mode::Paused {
+            return if c == Cmd::Continue {
+                self.mode = Mode::Going;
+                self.read()
+            } else {
+                vec![]
+            };
+        }
+        let sure = self.sure.take();
+        let asking = self.quote.is_some();
+        let s = self.stops[self.at].clone();
+        match c {
+            Cmd::Pause if self.mode == Mode::Going => {
+                self.drop_quote();
+                self.mode = Mode::Paused;
+                vec![Do::Hush, Do::Say("Paused.".into())]
+            }
+            Cmd::Continue if self.mode == Mode::Going => self.read(),
+            Cmd::Repeat => vec![Do::Say(self.last.clone())],
+            Cmd::Back => {
+                if self.mode == Mode::Finished {
+                    // Back to what was left for later, or to the last one.
+                    let to = self.stops.iter().position(|s| !s.done).unwrap_or(self.at);
+                    self.stops.iter_mut().for_each(|s| s.skipped = false);
+                    return self.reopen(to);
+                }
+                if self.at == 0 {
+                    return vec![self.say("This is the first one.")];
+                }
+                self.reopen(self.at - 1)
+            }
+            _ if self.mode == Mode::Finished => vec![],
+            Cmd::Skip => {
+                self.stops[self.at].skipped = true;
+                self.onward()
+            }
+            Cmd::Next => {
+                if matches!(s.labels, Labels::Buying) {
+                    return vec![self.say("The labels are still on their way. One moment.")];
+                }
+                if !s.has_labels() && sure != Some(Cmd::Next) {
+                    self.drop_quote();
+                    self.sure = Some(Cmd::Next);
+                    return vec![self.say("This one has no labels yet. To go on without them, say next again.")];
+                }
+                let i = self.at;
+                self.stops[i].done = true;
+                let mut out = vec![Do::Packed(s.ids(), true)];
+                out.extend(self.onward());
+                out
+            }
+            Cmd::Print => match s.labels {
+                Labels::Pricing | Labels::Buying => vec![],
+                Labels::Asking => {
+                    let q = self.quote.clone().unwrap_or_default();
+                    vec![self.ask_price(&q)]
+                }
+                Labels::Printed | Labels::Practice if sure != Some(Cmd::Print) => {
+                    self.sure = Some(Cmd::Print);
+                    vec![self.say(format!("{} already printed. For another copy, say print labels again.", if s.boxes.len() == 1 { "That label is" } else { "Those labels are" }))]
+                }
+                Labels::Printed | Labels::Practice => vec![Do::Reprint(s.ids()), self.say("Printing another copy.")],
+                Labels::No if s.parcel.is_none() => vec![self.say("I don't know what this box weighs. Say, for example, it weighs twelve ounces.")],
+                Labels::No => {
+                    self.stops[self.at].labels = Labels::Pricing;
+                    self.hands_off = self.far;
+                    vec![Do::Price { key: s.key.clone(), ids: s.ids(), fast: self.fast, only: self.only }]
+                }
+            },
+            Cmd::Buy if asking && !self.far => {
+                let q = self.quote.take().unwrap();
+                self.stops[self.at].labels = Labels::Buying;
+                vec![Do::Buy(q)]
+            }
+            Cmd::Cancel if asking || s.labels == Labels::Pricing => {
+                self.drop_quote();
+                vec![self.say("Okay, nothing was bought.")]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// A press on a group in the list. A press is as good as "continue".
+    pub fn jump(&mut self, to: usize) -> Vec<Do> {
+        if to < self.stops.len() { self.reopen(to) } else { vec![] }
+    }
+
+    fn reopen(&mut self, to: usize) -> Vec<Do> {
+        let mut out = vec![];
+        if self.stops[to].done {
+            self.stops[to].done = false;
+            out.push(Do::Packed(self.stops[to].ids(), false));
+        }
+        self.stops[to].skipped = false;
+        out.extend(self.go(to));
+        out
+    }
+
+    fn ask_price(&mut self, q: &Quote) -> Do {
+        let n = q.rates.len();
+        self.say(format!("{}, {} in all, with {}. To buy, say pay for the {}.", upper(&many(n, "label")), dollars(q.total), q.service, if n == 1 { "label" } else { "labels" }))
+    }
+
+    fn stop_of(&mut self, key: &str, was: Labels) -> Option<usize> {
+        self.stops.iter().position(|s| s.key == key && s.labels == was)
+    }
+
+    /// The answer to Do::Price. It counts for nothing when the person has moved on since.
+    pub fn priced(&mut self, key: &str, answer: Result<Quote, String>) -> Vec<Do> {
+        let Some(n) = self.stop_of(key, Labels::Pricing).filter(|n| *n == self.at && self.mode == Mode::Going) else { return vec![] };
+        // Orders were added or left out since it was asked for, so this is a price for something else.
+        if answer.as_ref().is_ok_and(|q| q.rates.iter().map(|r| r.0).collect::<HashSet<_>>() != self.stops[n].ids().into_iter().collect()) {
+            return vec![];
+        }
+        match answer {
+            Err(e) => {
+                self.stops[n].labels = Labels::No;
+                vec![self.say(e)]
+            }
+            Ok(q) if q.practice || q.allowed && !self.hands_off => {
+                self.stops[n].labels = Labels::Buying;
+                vec![Do::Buy(q)]
+            }
+            Ok(q) => {
+                self.stops[n].labels = Labels::Asking;
+                self.quote = Some(q.clone());
+                vec![self.ask_price(&q)]
+            }
+        }
+    }
+
+    /// How buying went. `left` names the orders that have no label after all.
+    pub fn bought(&mut self, key: &str, q: &Quote, left: &[i64], why: &str) -> Vec<Do> {
+        let Some(n) = self.stop_of(key, Labels::Buying) else { return vec![] };
+        let got = q.rates.len() - left.len().min(q.rates.len());
+        if left.is_empty() {
+            self.stops[n].labels = if q.practice { Labels::Practice } else { Labels::Printed };
+            let paid = if q.practice { "practice ".into() } else { String::new() };
+            return if n == self.at { vec![self.say(format!("Printing {}.", if got == 1 { format!("one {paid}label") } else { format!("{} {paid}labels", count(got as i64)) }))] } else { vec![] };
+        }
+        // The ones that worked become a group of their own, so that printing again only touches the rest.
+        let mut rest = self.stops[n].clone();
+        rest.boxes.retain(|b| left.contains(&b.id));
+        rest.labels = Labels::No;
+        self.stops[n].boxes.retain(|b| !left.contains(&b.id));
+        if self.stops[n].boxes.is_empty() {
+            self.stops[n] = rest;
+        } else {
+            self.stops[n].labels = Labels::Printed;
+            self.stops.insert(n + 1, rest);
+            if self.at > n {
+                self.at += 1;
+            }
+        }
+        let what = if got == 0 { "No labels were bought.".to_string() } else { format!("{} printed, and {} didn't go through.", upper(&many(got, "label")), count(left.len() as i64)) };
+        vec![self.say(format!("{what} {why}"))]
+    }
+
+    /// Said when someone asks what one company would cost. It never touches the price that waits for a yes.
+    fn would_cost(q: &Quote, c: Carrier, fast: bool) -> String {
+        let n = q.rates.len();
+        match q.from(c, fast) {
+            Some(x) if x.key == q.picked => format!("{}{}, with {}. That's the one I picked.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service),
+            Some(x) => format!("{}{}, with {}. To change to it, say use {}.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service, c.name()),
+            None => format!("{} gave no price for {}.", c.name(), if n == 1 { "this one" } else { "these" }),
+        }
+    }
+
+    /// The answer to Do::Compare.
+    pub fn compared(&mut self, key: &str, c: Carrier, answer: Result<Quote, String>) -> Vec<Do> {
+        if self.mode != Mode::Going || self.now().is_none_or(|s| s.key != key) {
+            return vec![];
+        }
+        vec![Do::Say(match answer {
+            Ok(q) if q.practice => "These are practice labels, so they cost nothing.".into(),
+            Ok(q) => Self::would_cost(&q, c, self.fast),
+            Err(e) => e,
+        })]
+    }
+
+    /// Something about this order changed, such as its address, so a price for it no longer counts.
+    pub fn changed(&mut self, order: i64) {
+        if self.now().is_some_and(|s| s.boxes.iter().any(|b| b.id == order)) {
+            self.drop_quote();
+        }
+    }
+
+    /// The weight or size changed on the screen or by voice.
+    pub fn weighed(&mut self, key: &str, p: &Parcel) {
+        for s in self.stops.iter_mut().filter(|s| s.key == key) {
+            s.parcel = Some(p.clone());
+        }
+        if self.now().is_some_and(|s| s.key == key) {
+            self.drop_quote();
+        }
+    }
+
+    fn found(&mut self, hit: Option<usize>, what: &str) -> Vec<Do> {
+        match hit {
+            Some(n) if n == self.at => vec![Do::Say(match self.stops[n].places() { p if p.is_empty() => "That's this one, and I don't have a place for it.".into(), p => format!("That's this one. {p}") })],
+            Some(n) => self.reopen(n),
+            None => vec![Do::Say(format!("I don't see {what} on this list."))],
+        }
+    }
+
+    pub fn ask(&mut self, a: &Ask) -> Vec<Do> {
+        if self.mode == Mode::Paused || self.stops.is_empty() {
+            return vec![];
+        }
+        let left = self.stops.iter().filter(|s| !s.done).map(|s| s.boxes.len()).sum::<usize>();
+        if *a == Ask::HowMany {
+            return vec![Do::Say(if left == 0 { "None. Everything is packed.".into() } else { format!("{} left, counting this one.", upper(&many(left, "order"))) })];
+        }
+        if *a == Ask::Help {
+            return vec![Do::Say("You can say: print labels, next, skip, go back, say that again, pause, and continue. You can also ask where something is, how many are left, or tell me what a box weighs.".into())];
+        }
+        let find = |r: &Run, ok: &dyn Fn(&Stop) -> bool| (r.at + 1..r.stops.len()).chain(0..(r.at + 1).min(r.stops.len())).find(|n| ok(&r.stops[*n]));
+        match a {
+            Ask::Order(d) => {
+                let hit = find(self, &|s| s.boxes.iter().any(|b| b.no.chars().filter(char::is_ascii_digit).collect::<String>().ends_with(d.as_str())));
+                return match hit {
+                    Some(n) => self.reopen(n),
+                    None => vec![Do::Say(format!("I don't see an order ending in {} on this list.", read_no(d)))],
+                };
+            }
+            Ask::Find(w) => {
+                let stem = |w: &str| w.trim_end_matches('s').to_string();
+                let want: Vec<String> = plain(w).split(' ').map(stem).collect();
+                let hit = find(self, &|s| s.things.iter().any(|t| { let n: Vec<String> = plain(&format!("{} {} {}", t.name, t.options, t.kind)).split(' ').map(stem).collect(); want.iter().all(|w| n.contains(w)) }));
+                return self.found(hit, w);
+            }
+            Ask::Part(c) => {
+                let ok = |n: &str| { let n = squash(n); n.starts_with(c.as_str()) || n.ends_with(c.as_str()) };
+                return self.found(find(self, &|s| s.things.iter().any(|t| ok(&t.part_no) || ok(&t.sku))), "that part");
+            }
+            _ => {}
+        }
+        let Some(s) = self.now().cloned() else { return vec![] };
+        match a {
+            Ask::Where => vec![Do::Say(match s.places() { p if p.is_empty() => "I don't have a place for that. You can add one under Products.".into(), p => p })],
+            Ask::WhatsIn => self.read(),
+            Ask::Who => {
+                let all: Vec<String> = s.boxes.iter().take(4).map(|b| format!("{} in {}", b.name, b.town)).collect();
+                let more = s.boxes.len().saturating_sub(4);
+                vec![Do::Say(format!("{}{}.", list(&all), if more > 0 { format!(", and {} more", count(more as i64)) } else { String::new() }))]
+            }
+            Ask::Price => match self.quote.clone() {
+                Some(q) => vec![self.ask_price(&q)],
+                None => self.command(Cmd::Print),
+            },
+            Ask::Ounces(oz) => {
+                let (lb, o) = ((oz / 16.0).floor(), oz % 16.0);
+                let part = |n: f64, w: &str| (n > 0.0).then(|| format!("{} {w}{}", (n * 10.0).round() / 10.0, if n == 1.0 { "" } else { "s" }));
+                vec![Do::Weigh(s.key, *oz), self.say(format!("Got it, {}.", [part(lb, "pound"), part(o, "ounce")].into_iter().flatten().collect::<Vec<_>>().join(" and ")))]
+            }
+            Ask::Costs(c) => match self.quote.clone() {
+                Some(q) => vec![Do::Say(Self::would_cost(&q, *c, self.fast))],
+                None if s.has_labels() => vec![Do::Say("This one already has its label.".into())],
+                None if s.parcel.is_none() => vec![self.say("I don't know what this box weighs. Say, for example, it weighs twelve ounces.")],
+                None => vec![Do::Compare { key: s.key.clone(), ids: s.ids(), carrier: *c }],
+            },
+            Ask::Use(c) => {
+                if matches!(s.labels, Labels::Buying | Labels::Printed | Labels::Practice) {
+                    return vec![self.say("This one already has its label.")];
+                }
+                if let Some(q) = self.quote.clone() {
+                    // The new one waits for its own yes, whatever was allowed ahead of time.
+                    let Some(q) = q.from(*c, self.fast).and_then(|x| q.with(&x.key)) else { return vec![self.say(format!("{} gave no price for {}.", c.name(), if s.boxes.len() == 1 { "this one" } else { "these" }))] };
+                    self.only = Some(*c);
+                    self.quote = Some(q.clone());
+                    return vec![self.ask_price(&q)];
+                }
+                self.drop_quote();
+                self.only = Some(*c);
+                vec![self.say(format!("Okay, {} for {}.", c.name(), if s.boxes.len() == 1 { "this one" } else { "these" }))]
+            }
+            Ask::Cheapest | Ask::Fastest => {
+                self.fast = *a == Ask::Fastest;
+                self.only = None;
+                self.drop_quote();
+                let words = if self.fast { "Okay, I'll look for the fastest shipping." } else { "Okay, I'll look for the cheapest shipping." };
+                vec![self.say(words)]
+            }
+            Ask::Hold => {
+                if matches!(s.labels, Labels::Buying | Labels::Printed) {
+                    return vec![self.say("This one already has labels, so it can't go on hold.")];
+                }
+                self.stops[self.at].done = true;
+                let mut out = vec![Do::Hold(s.ids())];
+                out.extend(self.onward());
+                out
+            }
+            _ => vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{db::Db, orders, words};
+
+    fn run() -> Run {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        d.take_orders("sample", &orders::sample()).unwrap();
+        let mug = d.order(1).unwrap();
+        d.parcel(&mug.key, &Parcel { ounces: 14.0, long: 6.0, wide: 6.0, high: 5.0 }).unwrap();
+        let mut r = Run::new(&d.orders(None).unwrap());
+        r.start();
+        r
+    }
+    fn said(v: &[Do]) -> String {
+        v.iter().filter_map(|d| if let Do::Say(s) = d { Some(s.clone()) } else { None }).collect::<Vec<_>>().join(" ")
+    }
+    fn quote(r: &Run) -> Quote {
+        let ids = r.now().unwrap().ids();
+        Quote { id: 1, total: 520 * ids.len() as i64, service: "USPS Ground Advantage".into(), rates: ids.into_iter().map(|i| (i, format!("r{i}"), 520)).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn matching_orders_come_together() {
+        let r = run();
+        assert_eq!(r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>(), [4, 2, 2, 1]);
+        assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1 of 4. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue.");
+    }
+
+    #[test]
+    fn nothing_is_bought_without_its_own_word() {
+        let mut r = run();
+        assert_eq!(r.command(Cmd::Buy), []);
+        let Do::Price { key, ids, .. } = r.command(Cmd::Print).remove(0) else { panic!() };
+        assert_eq!(ids.len(), 4);
+        // No price yet, so there is nothing to say yes to.
+        assert_eq!(r.command(Cmd::Buy), []);
+        let q = quote(&r);
+        assert_eq!(said(&r.priced(&key, Ok(q.clone()))), "Four labels, 20 dollars and 80 cents in all, with USPS Ground Advantage. To buy, say pay for the labels.");
+        // Saying "print labels" again only reads the price again.
+        assert!(r.command(Cmd::Print).iter().all(|d| matches!(d, Do::Say(_))));
+        assert_eq!(r.command(Cmd::Buy), [Do::Buy(q.clone())]);
+        assert_eq!(r.command(Cmd::Buy), []);
+        assert_eq!(said(&r.bought(&key, &q, &[], "")), "Printing four labels.");
+        assert_eq!(said(&r.command(Cmd::Print)), "Those labels are already printed. For another copy, say print labels again.");
+        assert!(matches!(r.command(Cmd::Print)[0], Do::Reprint(_)));
+    }
+
+    #[test]
+    fn a_phone_never_pays() {
+        let (mut r, q) = (run(), quote(&run()));
+        let far = |r: &mut Run, c| {
+            r.far = true;
+            let v = r.command(c);
+            r.far = false;
+            v
+        };
+        r.start();
+        // Even what Settings allow without asking waits for a yes at the computer when a phone asked.
+        let key = r.now().unwrap().key.clone();
+        assert!(matches!(far(&mut r, Cmd::Print)[..], [Do::Price { .. }]));
+        assert!(said(&r.priced(&key, Ok(Quote { allowed: true, ..q.clone() }))).contains("say pay for the labels"));
+        assert!(far(&mut r, Cmd::Buy).is_empty());
+        assert_eq!(r.stops[0].labels, Labels::Asking);
+        assert!(matches!(r.command(Cmd::Buy)[..], [Do::Buy(_)]));
+        // Practice labels cost nothing, and at the computer the limits count as before.
+        let mut r = run();
+        r.start();
+        far(&mut r, Cmd::Print);
+        assert!(matches!(r.priced(&key, Ok(Quote { practice: true, ..q.clone() }))[..], [Do::Buy(_)]));
+        let mut r = run();
+        r.start();
+        r.command(Cmd::Print);
+        assert!(matches!(r.priced(&key, Ok(Quote { allowed: true, ..q }))[..], [Do::Buy(_)]));
+    }
+
+    #[test]
+    fn moving_on_takes_the_price_back() {
+        for c in [Cmd::Skip, Cmd::Pause, Cmd::Cancel, Cmd::Next] {
+            let mut r = run();
+            let key = r.now().unwrap().key.clone();
+            r.command(Cmd::Print);
+            let q = quote(&r);
+            r.priced(&key, Ok(q.clone()));
+            r.command(c);
+            assert_eq!(r.command(Cmd::Buy), [], "{c:?}");
+            // A price that comes in late, after moving on, isn't one either.
+            let mut r = run();
+            r.command(Cmd::Print);
+            r.command(Cmd::Skip);
+            assert_eq!(r.priced(&key, Ok(Quote { allowed: true, ..q })), []);
+        }
+    }
+
+    fn choices(r: &Run) -> Quote {
+        let ids = r.now().unwrap().ids();
+        let rate = |c: &str, s: &str, cents, days| crate::carriers::Rate { id: format!("{c}{cents}"), carrier: c.into(), service: s.into(), cents, days };
+        let found: Vec<_> = ids.iter().map(|i| (*i, vec![rate("USPS", "Ground Advantage", 540, 4), rate("UPS", "Ground", 910, 3)])).collect();
+        crate::carriers::quote(&found, &crate::carriers::Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }).unwrap()
+    }
+
+    #[test]
+    fn asking_about_a_carrier_never_buys() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        // Before there is a price, it only goes and looks.
+        let v = r.ask(&Ask::Costs(Carrier::Ups));
+        assert!(matches!(&v[..], [Do::Compare { carrier: Carrier::Ups, .. }]));
+        let q = choices(&r);
+        assert_eq!(said(&r.compared(&key, Carrier::Ups, Ok(Quote { allowed: true, ..q.clone() }))), "36 dollars and 40 cents in all, with UPS Ground. To change to it, say use UPS.");
+        assert!(r.quote.is_none() && r.command(Cmd::Buy).is_empty());
+        r.command(Cmd::Print);
+        assert!(said(&r.priced(&key, Ok(q.clone()))).contains("21 dollars and 60 cents in all, with USPS Ground Advantage."));
+        assert_eq!(said(&r.ask(&Ask::Costs(Carrier::Fedex))), "FedEx gave no price for these.");
+        assert!(said(&r.ask(&Ask::Costs(Carrier::Usps))).ends_with("That's the one I picked."));
+        assert_eq!(r.quote.as_ref().unwrap().total, 2160);
+        // Another one is read out again and waits for a yes.
+        let v = r.ask(&Ask::Use(Carrier::Ups));
+        assert_eq!(said(&v), "Four labels, 36 dollars and 40 cents in all, with UPS Ground. To buy, say pay for the labels.");
+        assert!(v.iter().all(|d| matches!(d, Do::Say(_))));
+        let Do::Buy(b) = r.command(Cmd::Buy).remove(0) else { panic!() };
+        assert!((b.total, b.rates.len()) == (3640, 4) && b.rates.iter().all(|x| x.1 == "UPS910" && x.2 == 910));
+        assert_eq!(said(&r.ask(&Ask::Use(Carrier::Usps))), "This one already has its label.");
+    }
+
+    #[test]
+    fn a_carrier_counts_for_one_group() {
+        let mut r = run();
+        assert_eq!(said(&r.ask(&Ask::Use(Carrier::Ups))), "Okay, UPS for these.");
+        assert!(matches!(&r.command(Cmd::Print)[..], [Do::Price { only: Some(Carrier::Ups), .. }]));
+        r.command(Cmd::Skip);
+        r.command(Cmd::Back);
+        assert!(matches!(&r.command(Cmd::Print)[..], [Do::Price { only: None, .. }]));
+        // A late answer about another group is dropped, and so is a price for an address that changed.
+        let (key, q) = (r.now().unwrap().key.clone(), choices(&r));
+        assert!(r.compared("other", Carrier::Ups, Ok(q.clone())).is_empty());
+        r.priced(&key, Ok(q));
+        r.changed(r.now().unwrap().boxes[0].id);
+        assert!(r.command(Cmd::Buy).is_empty());
+    }
+
+    #[test]
+    fn a_new_weight_needs_a_new_price() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        r.command(Cmd::Print);
+        let q = quote(&r);
+        r.priced(&key, Ok(q));
+        r.weighed(&key, &Parcel { ounces: 40.0, ..Default::default() });
+        assert_eq!(r.command(Cmd::Buy), []);
+        assert_eq!(r.now().unwrap().labels, Labels::No);
+    }
+
+    #[test]
+    fn walks_through_the_list() {
+        let mut r = run();
+        assert!(said(&r.command(Cmd::Next)).contains("no labels yet"));
+        // Anything in between means that it asks again.
+        r.command(Cmd::Repeat);
+        assert!(said(&r.command(Cmd::Next)).contains("no labels yet"));
+        let v = r.command(Cmd::Next);
+        assert_eq!(v[0], Do::Packed(vec![1, 3, 5, 9].into_iter().rev().collect(), true));
+        assert!(said(&v).starts_with("Group 2 of 4. Two orders, all the same. In each box, one Canvas Watch Strap, 20 millimeter, Olive."), "{}", said(&v));
+        assert_eq!(r.command(Cmd::Pause)[0], Do::Hush);
+        for c in [Cmd::Next, Cmd::Print, Cmd::Skip, Cmd::Back] {
+            assert_eq!(r.command(c), []);
+        }
+        assert!(said(&r.command(Cmd::Continue)).starts_with("Group 2"));
+        r.command(Cmd::Skip);
+        r.command(Cmd::Skip);
+        let end = said(&r.command(Cmd::Skip));
+        assert_eq!(end, "That's the end of the list. You left three groups for later. To see them now, say go back.");
+        assert!(said(&r.command(Cmd::Back)).starts_with("Group 2"));
+        assert_eq!(r.command(Cmd::Back)[0], Do::Packed(vec![9, 5, 3, 1], false));
+    }
+
+    #[test]
+    fn answers_and_finds() {
+        let mut r = run();
+        assert_eq!(said(&r.ask(&Ask::HowMany)), "Nine orders left, counting this one.");
+        assert!(said(&r.ask(&Ask::Find("brass lamps".into()))).contains("Brass Desk Lamp"));
+        assert!(said(&r.ask(&Ask::Order("1046".into()))).contains("Watch Strap"));
+        assert!(said(&r.ask(&Ask::Order("7777".into()))).starts_with("I don't see an order ending in 77 77"));
+        assert!(said(&r.command(Cmd::Print)).contains("weighs"));
+        assert!(matches!(&r.ask(&Ask::Ounces(36.0))[..], [Do::Weigh(_, oz), Do::Say(s)] if *oz == 36.0 && s == "Got it, 2 pounds and 4 ounces."));
+        let before = r.now().unwrap().ids();
+        assert_eq!(r.ask(&Ask::Hold)[0], Do::Hold(before));
+    }
+
+    /// One group with a drain pump and a door bin.
+    fn parts() -> Run {
+        let line = |name: &str, kind: &str, part: &str, place: &str, item| crate::orders::Line { name: name.into(), kind: kind.into(), part_no: part.into(), sku: part.into(), count: 1, place: place.into(), item, ..Default::default() };
+        let o = |id, lines: Vec<_>| Order { id, no: format!("S-{}", 1040 + id), status: "ready".into(), key: orders::key(&lines), lines, ..Default::default() };
+        let pump = line("W10536347 Washer Water Pump Compatible with Whirlpool Kenmore", "Drain pump", "W10536347", "Aisle 2, bin C-01", 3);
+        let bin = line("Refrigerator Door Shelf Bin WPW10321304 for Whirlpool", "Door bin", "WPW10321304", "Aisle 1, bin A-01", 1);
+        Run::new(&[o(2, vec![bin.clone()]), o(1, vec![pump, bin])])
+    }
+
+    #[test]
+    fn reads_places_and_part_numbers_as_asked() {
+        let mut r = parts();
+        r.start();
+        assert!(r.last.ends_with("One Washer Water Pump, and one Refrigerator Door Shelf Bin. Washer Water Pump in Aisle 2, bin C-01. Refrigerator Door Shelf Bin in Aisle 1, bin A-01."), "{}", r.last);
+        r.part_numbers = true;
+        r.start();
+        assert!(r.last.contains("Shelf Bin. Washer Water Pump, part number W, one zero five three, six three four seven. Refrigerator Door Shelf Bin, part number W P W, one zero three two, one three zero four. Washer"), "{}", r.last);
+        (r.no_places, r.at) = (true, 0);
+        assert!(!said(&r.ask(&Ask::WhatsIn)).contains("bin A-01"));
+        // Asked for, a place is always said.
+        assert!(said(&r.ask(&Ask::Where)).contains("bin A-01"));
+        assert!(said(&r.command(Cmd::Skip)).ends_with("One Refrigerator Door Shelf Bin. The part number is W P W, one zero three two, one three zero four."));
+        assert_eq!(spell("DC47-00019A"), "D C, four seven zero zero, zero one nine, A");
+    }
+
+    #[test]
+    fn finds_by_kind_and_part_number() {
+        let mut r = parts();
+        r.at = 1;
+        assert!(said(&r.ask(&Ask::Find("drain pump".into()))).contains("Washer Water Pump"));
+        r.at = 1;
+        assert!(said(&r.ask(&Ask::Part("w10536347".into()))).contains("Washer Water Pump"));
+        assert!(said(&r.ask(&Ask::Part("6347".into()))).starts_with("That's this one."));
+        assert_eq!(said(&r.ask(&Ask::Part("279838".into()))), "I don't see that part on this list.");
+        assert_eq!(r.hot(), ["Washer Water Pump", "Drain pump", "W10536347", "Refrigerator Door Shelf Bin", "Door bin", "WPW10321304"]);
+        assert!(r.names().contains(&"drain".to_string()) && r.names().contains(&"wpw10321304".to_string()));
+    }
+
+    /// Another order for the group with this key, the way it comes out of the database.
+    fn like(r: &Run, id: i64, key: &str) -> Order {
+        let t = &r.stops.iter().find(|s| s.key == key).unwrap().things;
+        let lines: Vec<_> = t.iter().map(|t| crate::orders::Line { name: t.name.clone(), options: t.options.clone(), sku: t.sku.clone(), count: t.count, place: t.place.clone(), ..Default::default() }).collect();
+        Order { id, no: format!("S-{}", 2000 + id), status: "ready".into(), key: orders::key(&lines), lines, ..Default::default() }
+    }
+    /// Everything on the list as it is, still ready.
+    fn there(r: &Run) -> Vec<Order> {
+        r.stops.iter().flat_map(|s| s.boxes.iter().map(|b| Order { id: b.id, no: b.no.clone(), ..like(r, 0, &s.key) })).collect()
+    }
+    fn new_part(id: i64) -> Order {
+        let lines = vec![crate::orders::Line { name: "Dryer drum belt".into(), sku: "BELT".into(), count: 1, ..Default::default() }];
+        Order { id, no: format!("S-{}", 2000 + id), status: "ready".into(), key: orders::key(&lines), lines, ..Default::default() }
+    }
+    fn come(r: &mut Run, all: &[Order]) -> String {
+        let mut v = r.arrived(all);
+        v.extend(r.news().map(Do::Say));
+        said(&v)
+    }
+
+    #[test]
+    fn new_orders_are_offered_once_and_added_when_asked() {
+        let mut r = run();
+        let same = there(&r);
+        assert_eq!(come(&mut r, &same), "");
+        // Saying it with nothing new does nothing.
+        assert!(r.command(Cmd::Add).is_empty() && r.command(Cmd::Later).is_empty());
+        let key = r.now().unwrap().key.clone();
+        let mut all = vec![new_part(63), like(&r, 62, &key), like(&r, 61, &key)];
+        all.extend(there(&r));
+        assert_eq!(come(&mut r, &all), "Three new orders came in, and two match this group. To pack them too, say add them.");
+        assert_eq!(r.fresh(), Fresh { same: 2, others: 1 });
+        assert_eq!((r.stops.len(), r.now().unwrap().boxes.len()), (4, 4));
+        // The same news again, and one more, isn't said again.
+        all.insert(0, new_part(64));
+        assert_eq!(come(&mut r, &all), "");
+        assert_eq!(said(&r.command(Cmd::Add)), "Added. This group has six orders now. Two more orders come later.");
+        assert_eq!((r.stops.len(), r.now().unwrap().ids().len(), r.stops[4].ids()), (5, 6, vec![63, 64]));
+        assert_eq!(come(&mut r, &all), "");
+        assert_eq!(r.fresh(), Fresh::default());
+        // Turned down, they aren't offered again. The next ones are.
+        all.insert(0, new_part(65));
+        assert_eq!(come(&mut r, &all), "One new order came in. To pack it too, say add it.");
+        r.command(Cmd::Later);
+        assert_eq!(come(&mut r, &all), "");
+        assert!(r.command(Cmd::Add).is_empty());
+        all.insert(0, new_part(66));
+        assert!(come(&mut r, &all).starts_with("One new order"));
+    }
+
+    #[test]
+    fn a_group_with_labels_never_grows() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        let mut all = vec![like(&r, 61, &key)];
+        all.extend(there(&r));
+        r.command(Cmd::Print);
+        // While the price is on its way or waits for a yes, nothing is said about new orders.
+        assert_eq!(come(&mut r, &all), "");
+        let q = quote(&r);
+        assert!(said(&r.priced(&key, Ok(q.clone()))).contains("pay for"));
+        assert_eq!(come(&mut r, &all), "");
+        assert_eq!(r.fresh().same, 1);
+        let mut grown = r.clone();
+        // Adding takes the price back, because it was for four boxes.
+        assert_eq!(said(&grown.command(Cmd::Add)), "Added. This group has five orders now.");
+        assert!(grown.quote.is_none() && grown.command(Cmd::Buy).is_empty());
+        grown.command(Cmd::Print);
+        assert!(grown.priced(&key, Ok(Quote { allowed: true, ..q.clone() })).is_empty(), "an old price for four boxes");
+        assert!(matches!(grown.priced(&key, Ok(Quote { allowed: true, ..quote(&grown) }))[..], [Do::Buy(_)]));
+        // With labels printed, it stands on its own at the end.
+        r.command(Cmd::Buy);
+        r.bought(&key, &q, &[], "");
+        assert_eq!(r.fresh(), Fresh { same: 0, others: 1 });
+        assert_eq!(r.news().unwrap(), "One new order came in. To pack it too, say add it.");
+        assert_eq!(r.news(), None);
+        assert_eq!(said(&r.command(Cmd::Add)), "Added. One more order comes later.");
+        assert_eq!((r.stops[0].boxes.len(), r.stops[4].ids(), r.stops[4].labels), (4, vec![61], Labels::No));
+    }
+
+    #[test]
+    fn a_phone_that_adds_still_never_pays() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        let mut all = vec![like(&r, 61, &key)];
+        all.extend(there(&r));
+        come(&mut r, &all);
+        r.far = true;
+        assert!(r.command(Cmd::Add).iter().all(|d| matches!(d, Do::Say(_))));
+        r.command(Cmd::Print);
+        r.far = false;
+        assert!(!matches!(r.priced(&key, Ok(Quote { allowed: true, ..quote(&r) }))[..], [Do::Buy(_)]));
+    }
+
+    #[test]
+    fn only_what_matches_is_offered_for_a_few_picked_orders() {
+        let mut r = run();
+        r.stops.truncate(1);
+        r.whole = false;
+        r.knows([70]);
+        let key = r.now().unwrap().key.clone();
+        let mut all = vec![new_part(63), like(&r, 61, &key), like(&r, 70, &key)];
+        all.extend(there(&r));
+        assert_eq!(come(&mut r, &all), "One new order matches this group. To put it in, say add it.");
+    }
+
+    #[test]
+    fn new_orders_are_named_at_the_end_too() {
+        let mut r = run();
+        r.stops.truncate(1);
+        let mut all = vec![new_part(63)];
+        all.extend(there(&r));
+        come(&mut r, &all);
+        r.command(Cmd::Next);
+        assert_eq!(said(&r.command(Cmd::Next)), "That was the last one. One new order came in. To pack it too, say add it.");
+        assert!(said(&r.command(Cmd::Add)).starts_with("Group 2 of 2. Order"));
+        assert_eq!(r.mode, Mode::Going);
+        // With nothing to pack at the start, the first order can still be added.
+        let mut r = Run::new(&[]);
+        r.start();
+        assert_eq!(come(&mut r, &[new_part(63)]), "One new order came in. To pack it too, say add it.");
+        r.command(Cmd::Add);
+        assert_eq!((r.mode, r.now().unwrap().ids()), (Mode::Going, vec![63]));
+    }
+
+    #[test]
+    fn cancelled_orders_leave_the_list() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        r.command(Cmd::Print);
+        let q = quote(&r);
+        r.priced(&key, Ok(q));
+        let mut all = there(&r);
+        let mine = r.now().unwrap().ids();
+        all.iter_mut().find(|o| o.id == mine[0]).unwrap().status = "cancelled".into();
+        assert!(come(&mut r, &all).ends_with("was cancelled, so don't send it."));
+        // The price was for one box more.
+        assert_eq!((r.now().unwrap().boxes.len(), r.now().unwrap().labels), (3, Labels::No));
+        assert!(r.command(Cmd::Buy).is_empty());
+        assert_eq!(come(&mut r, &all), "");
+        // On hold, or gone altogether: no word about it, and the next group is read out.
+        let mine = r.now().unwrap().ids();
+        for o in all.iter_mut().filter(|o| mine.contains(&o.id)) {
+            o.status = "hold".into();
+        }
+        let next = come(&mut r, &all);
+        assert!(next.starts_with("Group 1 of 3. Two orders"), "{next}");
+        // Taken off hold, they are new again.
+        all.iter_mut().for_each(|o| if o.status == "hold" { o.status = "ready".into() });
+        assert!(come(&mut r, &all).starts_with("Three new orders came in."));
+        assert_eq!(come(&mut r, &[]), "");
+        assert!(r.stops.is_empty() && r.mode == Mode::Finished && r.command(Cmd::Next).is_empty());
+    }
+
+    #[test]
+    fn being_paused_or_busy_keeps_the_news_for_later() {
+        let mut r = run();
+        let mut all = vec![new_part(63)];
+        all.extend(there(&r));
+        r.command(Cmd::Pause);
+        assert_eq!(come(&mut r, &all), "");
+        assert!(r.command(Cmd::Add).is_empty());
+        r.command(Cmd::Continue);
+        assert!(r.news().unwrap().starts_with("One new order"));
+        // A bought label means shipped, and that is no reason to leave the list.
+        let mut r = run();
+        r.stops[0].labels = Labels::Printed;
+        let mut all = there(&r);
+        all.iter_mut().filter(|o| r.stops[0].ids().contains(&o.id)).for_each(|o| o.status = "shipped".into());
+        assert_eq!(come(&mut r, &all), "");
+        assert_eq!(r.stops[0].boxes.len(), 4);
+        r.stops[1].labels = Labels::Buying;
+        all.iter_mut().for_each(|o| o.status = "cancelled".into());
+        come(&mut r, &all);
+        assert_eq!(r.stops.len(), 1, "what is being bought right now stays until that is over");
+    }
+
+    #[test]
+    fn more_than_one_is_said_that_way() {
+        for (one, more) in [
+            ("Refrigerator Door Shelf Bin", "Refrigerator Door Shelf Bins"), ("Washer drain pump", "Washer drain pumps"), ("Drum Belt 120V", "Drum Belts 120V"), ("Dryer thermal fuse", "Dryer thermal fuses"),
+            ("Washer lid switch", "Washer lid switches"), ("Dryer heating element kit", "Dryer heating element kits"), ("Dryer heating element, 5300 watt", "Dryer heating elements, 5300 watt"), ("Washer drain pump and motor", "Washer drain pumps and motors"),
+            ("Enamel Mug, 12 ounce", "Enamel Mugs, 12 ounce"), ("Playing Cards, National Parks", "Playing Cards, National Parks"), ("Dishwasher Wheels", "Dishwasher Wheels"), ("Tray for Ice", "Trays for Ice"), ("Door Shelf", "Door Shelves"),
+            ("Control Board Assembly", "Control Board Assemblies"), ("Oven Knob Black", "Oven Knobs Black"), ("Drain Pump Whirlpool", "Drain Pumps Whirlpool"), ("DRAIN HOSE", "DRAIN HOSES"), ("LID SWITCH", "LID SWITCHES"), ("Leveling Foot", "Leveling Feet"),
+            ("Leveling Feet", "Leveling Feet"), ("Light Lens", "Light Lenses"), ("Touch-up Paint Brush", "Touch-up Paint Brushes"), ("Mounting Hardware", "Mounting Hardware"), ("Set of Racks", "Sets of Racks"), ("279838", "279838"), ("Drying Rack Relay", "Drying Rack Relays"), ("Fuse Box", "Fuse Boxes"), ("Door Glass", "Door Glasses"), ("", ""),
+        ] {
+            assert_eq!(plural(one), more);
+        }
+        let mut r = parts();
+        r.stops[0].things[1].count = 2;
+        r.start();
+        assert!(r.last.contains("One Washer Water Pump, and two Refrigerator Door Shelf Bins. Washer Water Pump in Aisle 2, bin C-01. Refrigerator Door Shelf Bins in Aisle 1"), "{}", r.last);
+    }
+
+    #[test]
+    fn names_stay_short() {
+        for (long, want) in [("Dryer Heating Element Kit 279838 for Whirlpool, Kenmore", "Dryer Heating Element Kit"), ("279838", "279838"), ("Tray for Ice", "Tray for Ice"), ("Enamel Mug, 12 oz", "Enamel Mug, 12 ounce"), ("WP3392519 Thermal Fuse Replaces 3388651", "Thermal Fuse"), ("Drum Belt 120V", "Drum Belt 120V")] {
+            assert_eq!(short(long), want);
+        }
+    }
+
+    #[test]
+    fn a_purchase_that_half_worked_is_split() {
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        r.command(Cmd::Print);
+        let q = quote(&r);
+        r.priced(&key, Ok(q.clone()));
+        r.command(Cmd::Buy);
+        let bad = q.rates[3].0;
+        assert_eq!(said(&r.bought(&key, &q, &[bad], "The address isn't right.")), "Three labels printed, and one didn't go through. The address isn't right.");
+        assert_eq!((r.stops[0].boxes.len(), r.stops[0].labels, r.stops[1].ids(), r.stops[1].labels), (3, Labels::Printed, vec![bad], Labels::No));
+    }
+
+    /// If the speakers are heard by the microphone, nothing that the app says may work as a command.
+    #[test]
+    fn its_own_words_are_never_a_command() {
+        let mut r = run();
+        let mut all = vec![r.last.clone()];
+        let key = r.now().unwrap().key.clone();
+        for c in [Cmd::Next, Cmd::Print] {
+            all.push(said(&r.command(c)));
+        }
+        let q = quote(&r);
+        all.push(said(&r.priced(&key, Ok(q.clone()))));
+        r.command(Cmd::Buy);
+        all.push(said(&r.bought(&key, &q, &[], "")));
+        all.push(said(&r.command(Cmd::Print)));
+        for a in [Ask::HowMany, Ask::Help, Ask::Who, Ask::Where, Ask::Ounces(3.0), Ask::Fastest, Ask::Use(Carrier::Ups)] {
+            all.push(said(&r.ask(&a)));
+        }
+        for c in Carrier::ALL {
+            all.push(Run::would_cost(&choices(&r), c, false));
+        }
+        for c in [Cmd::Next, Cmd::Skip, Cmd::Skip, Cmd::Skip] {
+            all.push(said(&r.command(c)));
+        }
+        let mut r = parts();
+        r.part_numbers = true;
+        r.start();
+        all.push(r.last.clone());
+        for a in [Ask::Part("6347".into()), Ask::Part("9999".into()), Ask::Where] {
+            all.push(said(&r.ask(&a)));
+        }
+        let mut r = run();
+        let key = r.now().unwrap().key.clone();
+        for new in [vec![like(&r, 61, &key)], vec![like(&r, 62, &key), new_part(63), new_part(64)], vec![new_part(65)]] {
+            let mut on = new;
+            on.extend(there(&r));
+            on[0].status = "ready".into();
+            all.push(come(&mut r, &on));
+            all.push(said(&r.command(Cmd::Add)));
+            on[0].status = "cancelled".into();
+            all.push(come(&mut r, &on));
+        }
+        assert_eq!(all.iter().filter(|a| a.contains("say add")).count(), 3);
+        for s in &all {
+            let w: Vec<&str> = s.split_whitespace().collect();
+            for a in 0..w.len() {
+                for b in a + 1..=w.len() {
+                    let part = w[a..b].join(" ");
+                    let left = words::without_echo(&part, s);
+                    assert_eq!(words::command(&left), None, "{part} in {s}");
+                }
+            }
+        }
+    }
+}

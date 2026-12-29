@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenShip</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Schibsted Grotesk";src:url(schibsted-grotesk.woff2) format("woff2");font-weight:400 900}
+:root{color-scheme:light;--bg:#fff;--ground:#efefed;--ink:#161616;--dim:#5e5d58;--line:#e6e6e3;--ctl:#8b8a84;--mark:#ffd84d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1b;--ground:#111110;--ink:#f3f2ee;--dim:#a9a8a2;--line:#383835;--ctl:#77766f}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--ink);font:16.5px/1.4 "Schibsted Grotesk",system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1{font-size:30px;line-height:1.1;letter-spacing:-.025em;margin:6px 0 14px}h2{font-size:18px;margin-bottom:6px}
+section{background:var(--bg);border-radius:14px;padding:16px;margin-bottom:12px}
+.d{color:var(--dim);font-size:15px}.warn{background:var(--mark);color:#161616;font-weight:500}
+ol{list-style:none;counter-reset:n}li{counter-increment:n;display:grid;grid-template-columns:26px minmax(0,1fr);padding:5px 0}li::before{content:counter(n) ".";font-weight:700}
+input{font:inherit;color:inherit;width:100%;height:48px;border:1px solid var(--ctl);border-radius:10px;background:var(--bg);padding:0 12px;margin-top:10px}
+input::placeholder{color:var(--dim);opacity:1}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button,.b{font:inherit;font-weight:600;color:inherit;background:none;border:1px solid var(--ctl);border-radius:10px;min-height:48px;padding:0 16px;display:inline-flex;align-items:center;text-decoration:none}
+.warn button{border-color:#161616}.go{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.plain{border-color:transparent;padding-left:0}[hidden]{display:none!important}
+:focus-visible{outline:3px solid #1766c2;outline-offset:2px}
+</style>
+</head>
+<body>
+<a class="b plain" href="index.html">Look at the made-up shop</a>
+<h1>Connect to my PC</h1>
+<section class="warn" id="msg" role="status" hidden><p id="text"></p><div class="acts"><button id="again">Try again</button></div></section>
+<section id="had" hidden><h2>Your PC</h2><p class="d" id="which"></p><div class="acts"><button class="go" id="show">Open OpenShip</button><button id="forget">Forget it</button></div></section>
+<section><ol><li><span>On your PC, open OpenShip and go to <b>Pack</b>.</span></li><li><span>Press <b>Link a phone</b>.</span></li><li><span>Point this phone’s camera at the code and open the link.</span></li><li><span>Press <b>Open in the OpenShip app</b>.</span></li></ol><p class="d" style="margin-top:6px">Both have to be on the same Wi-Fi.</p></section>
+<section><form id="f"><label for="a"><b>Or type the address under the code</b></label><input id="a" placeholder="http://192.168…" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="d" id="bad" style="margin-top:8px" hidden>That isn’t an address from OpenShip on your own network. Copy all of it.</p><div class="acts"><button class="go">Connect</button></div></form></section>
+<section><h2>Updates</h2><p class="d">This is version <span id="v"></span>. <span id="says"></span></p><div class="acts"><button id="update">Check now</button></div>
+<h2 style="margin-top:18px">GitHub key</h2><p class="d">You only need this while the project is private. GitHub then shows new versions only to a key you make. The button opens GitHub with most of it filled in. Pick this one project, make the key and paste it here.</p><div class="acts"><a class="b" href="https://github.com/settings/personal-access-tokens/new?name=OpenShip%20updates&amp;description=Read%20only&amp;contents=read&amp;expires_in=366">Make a key on GitHub</a></div><form id="key"><input id="k" type="password" autocomplete="off" aria-label="GitHub key" placeholder="Paste the key"><div class="acts"><button>Save the key</button></div></form></section>
+<script>
+const $ = q => document.querySelector(q), phone = window.Phone, SAYS = {
+  trying: 'Looking for your PC.',
+  lost: 'Your PC can’t be found. Check that it is on, that OpenShip is open there, and that both are on the same Wi-Fi.',
+  off: 'The link was turned off on the PC. Press Link a phone there and scan the new code.',
+};
+let now = {};
+window.fromPhone = s => {
+  now = s;
+  $('#msg').hidden = !SAYS[s.link]; $('#text').textContent = SAYS[s.link] || ''; $('#again').hidden = s.link === 'trying';
+  $('#had').hidden = !s.pc || !!s.link; $('#which').textContent = s.pc ? `The last one was ${s.pc}.` : '';
+  $('#v').textContent = s.version || ''; $('#says').textContent = s.says || ''; $('#update').textContent = s.ready ? 'Update now' : 'Check now';
+  $('#k').placeholder = s.key ? 'A key is saved' : 'Paste the key';
+};
+const stepBack = () => { location.href = 'index.html'; return true; };
+$('#again').onclick = $('#show').onclick = () => phone.again();
+$('#forget').onclick = () => phone.forget();
+$('#update').onclick = () => phone.update();
+$('#f').onsubmit = e => { e.preventDefault(); $('#bad').hidden = phone.connect($('#a').value); };
+$('#key').onsubmit = e => { e.preventDefault(); const k = $('#k').value.trim(); if (k) { phone.key(k); $('#k').value = ''; } };
+if (phone) fromPhone(JSON.parse(phone.state()));
+// It is found again without a press, for as long as someone looks at this page and isn't typing.
+setInterval(() => { if (now.link === 'lost' && !document.hidden && !document.activeElement?.matches('input')) phone.again(); }, 10000);
+</script>
+</body>
+</html>

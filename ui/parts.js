@@ -1,0 +1,85 @@
+'use strict';
+// Small pieces that every screen uses.
+const DRAW = {
+  home: '<path d="M4 11l8-7 8 7v9h-5.5v-5.5h-5V20H4z"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>',
+  chart: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>',
+  link: '<path d="M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>',
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  truck: '<path d="M3 6h11v10H3zM14 9h4l3 3.5V16h-7"/><circle cx="7.5" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  back: '<path d="M9 5L4 10l5 5"/><path d="M4 10h10a5 5 0 010 10h-3"/>',
+  hold: '<path d="M9 6v12M15 6v12"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v2.5"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+  screen: '<rect x="3.5" y="5" width="17" height="11" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  file: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 16h6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DRAW[n]}</svg>`;
+const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', sample: 'Sample', file: 'From a file' };
+// Where an order really came from. Sample orders pretend to be from one of the stores.
+const shopOf = o => o.via || o.store;
+
+// Pictures: a company's icon, and photos of parts. Each is asked for once, when it is first on the screen, and never
+// waited for. An element with data-pic="icon:ebay" or data-pic="photo:12:stamp" fills itself in when its picture is here.
+const PICS = new Map();
+const showPic = el => { const url = PICS.get(el.dataset.pic); if (!url || el.classList.contains('has')) return; const i = new Image(); i.alt = ''; i.src = url; i.draggable = false; el.replaceChildren(i); el.classList.add('has'); };
+const askPic = key => {
+  if (PICS.has(key)) return;
+  PICS.set(key, null);
+  const [kind, id] = key.split(':');
+  // Not in line with the other calls, since some of these come from the internet.
+  invoke(kind, kind === 'icon' ? { store: id } : { id: +id }).then(url => { PICS.set(key, url); if (url) document.querySelectorAll(`[data-pic="${key}"]`).forEach(showPic); }, () => {});
+  // A few hundred photos is plenty to keep in memory.
+  if (PICS.size > 400) PICS.delete([...PICS.keys()].find(k => k.startsWith('photo')));
+};
+const nearPic = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { nearPic.unobserve(e.target); askPic(e.target.dataset.pic); showPic(e.target); } }), { rootMargin: '200px' });
+const lookPic = el => { if (!el.dataset.pic) return; if (PICS.get(el.dataset.pic)) showPic(el); else nearPic.observe(el); };
+new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) { lookPic(n); n.querySelectorAll('[data-pic]').forEach(lookPic); } }).observe(document.body, { childList: true, subtree: true });
+
+// The company's own icon. Until it is here, or when there is none, two letters in the company's color. Shippo
+// and Shopify start the same, so Shippo gets a label.
+const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] || STORE[id] || id, own = id !== 'sample' && id !== 'file'; return `<span class="logo${big ? ' l' : ''}" style="--c:var(--${id}t,var(--dim))" role="img" aria-label="${esc(name)}" title="${esc(name)}"${own ? ` data-pic="icon:${esc(id)}"` : ''}>${own ? (id === 'shippo' ? icon('label') : esc(name.slice(0, 2))) : icon(id === 'file' ? 'file' : 'box')}</span>`; };
+// The photo of a part, or a plain drawing of that kind of part. `size` is '', 'm' or 'l'. In lists use listPhoto, which
+// is empty when pictures in lists are switched off.
+const photoOf = (i, size = '') => `<span class="pic ${size}"${i?.id ? ` data-item="${i.id}"` : ''}${i?.photo && i.photo !== 'none' ? ` data-pic="photo:${i.id}:${esc(i.photo)}"` : ''} aria-hidden="true">${partArt(i)}</span>`;
+const listPhoto = (i, size) => pref('showImages') === '1' ? photoOf(i, size) : '';
+// A photo was found, changed or taken away: put the new one in place without drawing the page again.
+async function newPhoto(id) {
+  const i = find(id), now = (await call('items')).find(x => x.id === id);
+  if (!i || !now || i.photo === now.photo) return;
+  i.photo = now.photo;
+  for (const el of document.querySelectorAll(`.pic[data-item="${id}"]`)) { const t = document.createElement('template'); t.innerHTML = photoOf(i, el.className.replace(/pic|has/g, '').trim()); el.replaceWith(t.content); }
+}
+
+// Weights are kept in ounces and sizes in inches. These only change what is shown and typed.
+const GRAMS = 28.349523125, inGrams = () => pref('weightUnit') === 'g', inCm = () => pref('sizeUnit') === 'cm';
+const round = (n, d = 1) => +(+n).toFixed(d);
+const weightShown = oz => !(oz > 0) ? '' : inGrams() ? (oz * GRAMS >= 1000 ? `${round(oz * GRAMS / 1000, 2)} kg` : `${Math.round(oz * GRAMS)} g`) : oz < 16 ? `${round(oz)} oz` : `${Math.floor(round(oz) / 16)} lb${round(round(oz) % 16) ? ` ${round(round(oz) % 16)} oz` : ''}`;
+const weightBox = oz => oz > 0 ? inGrams() ? Math.round(oz * GRAMS) : round(oz, 2) : '';
+const weightTyped = v => { const n = parseFloat(String(v).replace(',', '.')) || 0; return inGrams() ? round(n / GRAMS, 3) : n; };
+const sizeBox = inches => inCm() ? round(inches * 2.54) : inches;
+const sizeTyped = v => { const n = parseFloat(String(v).replace(',', '.')) || 0; return inCm() ? round(n / 2.54, 3) : n; };
+// Goes into every toLocaleString that shows a time of day.
+const hours = () => pref('clock') ? { hour12: pref('clock') === '12' } : {};
+const cents = v => Math.round((parseFloat(String(v ?? '').replace(/[$,\s]/g, '')) || 0) * 100);
+
+const STATE = { ready: ['To ship', 'box', 'ship'], hold: ['On hold', 'hold', 'sale'], shipped: ['Shipped', 'truck', 'done'], cancelled: ['Cancelled', 'back', 'back'] };
+const tile = k => `<span class="tile ${STATE[k][2]}">${icon(STATE[k][1])}</span>`;
+const money = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const whole = c => '$' + Math.round(c / 100).toLocaleString();
+const sum = a => a.reduce((x, y) => x + y, 0);
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const nice = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+// "2 hours", "3 days"
+const age = t => {
+  const h = (Date.now() - new Date(t)) / 36e5;
+  return !(h >= 0) ? '' : h < 1 ? 'just now' : h < 24 ? many(Math.floor(h), 'hour') : many(Math.floor(h / 24), 'day');
+};

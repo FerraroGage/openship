@@ -1,0 +1,139 @@
+/* Phones and small tablets. The app's own window is never this narrow, so all of this is for the web app, the Android
+   app and the preview. Up to 900 px there is a bar at the bottom and one thing on the screen at a time, and up to
+   600 px rows of a table become cards. */
+nav>[data-view=more],.backbar,.goback{display:none}
+#link{background:var(--mark);color:var(--onmark);padding:calc(9px + env(safe-area-inset-top)) 16px 9px;font-weight:500;display:flex;gap:16px;justify-content:space-between;align-items:center}#link button{text-decoration:underline;font-weight:600;flex:none;min-height:30px}
+.far body,body.far{display:flex;flex-direction:column}.far #app{flex:1;height:auto;min-height:0}
+/* From afar the voice belongs to the PC, so only the box to type in is left. */
+.far .voicebar>:not(form){display:none}.far .cmds .buy{grid-column:span 2;align-self:center;font-weight:600;padding:0 4px}
+a.btn{text-decoration:none;color:inherit}a.btn.go{color:var(--onbtn)}
+
+@media(max-width:900px){
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{display:flex;flex-direction:column;font-size:16px;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;flex:1;height:auto;min-height:0}
+.sm,.dim.sm,td small{font-size:14.5px}
+input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea{font-size:16px!important}
+input:not([type=checkbox],[type=radio],[type=range]),select,.otools select{height:46px}
+input[type=checkbox],input[type=radio]{width:24px;height:24px}
+.btn,.btn.sq,.otools .btn.sq,.group td .btn{min-height:46px}.btn.sq,.otools .btn.sq{width:46px}
+.link,th button{min-height:44px;display:inline-flex;align-items:center}.dim .link,p .link,.warn .link{min-height:0;display:inline;padding:10px 0}
+.step{grid-template-columns:52px minmax(0,1fr) 52px}.step button{min-height:46px;font-size:20px}
+
+/* The bar at the bottom */
+nav{order:2;flex:none;flex-direction:row;justify-content:space-around;gap:0;padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:var(--bg);border-top:1px solid var(--line);overflow:visible}
+nav>button.name,nav>:is([data-view=reports],[data-view=stores],[data-view=set]),nav>.up{display:none}
+nav>button,nav>[data-view=more]{display:flex;flex:1 1 0;max-width:140px;flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:0 2px;font-size:13px;font-weight:600;position:relative;border-radius:10px;letter-spacing:-.005em}
+nav>button[aria-current]{background:none;color:var(--ink)}nav>button[aria-current] svg.i{stroke-width:2.6}nav svg.i{width:23px;height:23px}nav [data-view=more] svg.i{stroke-width:3.4!important}
+nav i{position:absolute;margin:0;top:1px;left:calc(50% + 11px);font-size:13px}
+.typing nav{display:none}
+
+/* The whole page scrolls, not boxes inside it. */
+main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 20px max(14px,env(safe-area-inset-left))}
+#link~#app main,#strip~#app main{padding-top:12px}
+.page{overflow:visible;margin:0;padding:0}
+.col,.col.three,.two,.two.tree2,.pack,.pv,.pv-left{display:flex;flex-direction:column;gap:12px}
+.pane,.side,.pv-right,.see{overflow:visible}.col>*{flex:none}
+.head{min-height:46px}.head h1{font-size:27px}.head .grow{display:none}.head>h1{flex:1 0 auto}
+.panel{padding:16px}.pane{padding:14px 16px}
+
+/* One thing at a time: the list, or what was opened from it, which starts with Back. */
+.open .col>:not(.two),.open .two>:not(:last-child),.picking .two>:last-child{display:none}
+.backbar,.goback{display:flex}.backbar{position:sticky;top:calc(-12px - env(safe-area-inset-top));margin:-14px -16px 12px;padding:8px 10px;background:var(--bg);border-bottom:1px solid var(--line);border-radius:14px 14px 0 0;z-index:3}
+.backbar .btn{border-color:transparent;padding-left:4px}.head .goback{margin-right:-2px}
+.side{padding:14px 16px}.open .side>.split>[data-none],.ptop>[data-close]{display:none}.ptop{grid-template-columns:88px minmax(0,1fr)}
+.pickbar{position:sticky;bottom:-8px;display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--ctl);border-radius:14px;padding:8px 8px 8px 16px;margin-top:12px;z-index:3}
+
+/* Home and Reports */
+.rep{margin:0 -16px;width:calc(100% + 32px)}.flag{white-space:nowrap}.split>.btn{flex:none}.rep .at{white-space:nowrap}.hero strong{font-size:56px}.hero .btn{flex:1 1 auto}
+.stack{grid-column:span 12!important}.rows>*{min-height:52px}.rows button{border-radius:0}.rows .btn{border-radius:9px}.panel>.rows[style]>:first-child{border-top:0}
+
+/* Orders */
+.ohold .head{flex-wrap:wrap}.ohold .head>.tabs{order:1;flex:1 0 100%}#oq,#q{max-width:none}
+.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}.tabs::-webkit-scrollbar{display:none}.panel .tabs,.side .tabs,.dlg .tabs{margin-inline:0;padding-inline:0}
+.tabs button{min-height:44px;flex:none}.ohold .tabs button{padding:0 11px}.panel .tabs [aria-pressed=true],.side .tabs [aria-pressed=true]{background:var(--soft)}
+.ohold #oq{flex:1 0 100%;order:2}.otools{margin:8px -14px 0;padding-inline:14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.otools::-webkit-scrollbar{display:none}.otools select,.otools :is(#store,#service,#dueBy,#osort){width:auto;flex:none;padding:0 30px 0 12px}.otools .grow{display:none}.otools>label{display:none}.otools .ck{margin:0 4px;min-height:44px;flex:none;white-space:nowrap}.otools .ck label{padding:11px 0}
+.ck label{min-height:24px}td .ck,.ck>input+label{flex:1}
+:is(th,td).ck{width:52px}.ords .ck input{margin-top:0}
+
+/* Products */
+.ptools{flex-wrap:wrap}.ptools #q{flex:1 0 100%}.ptools select{flex:1 1 28%;max-width:none!important}.ptools :is(.grow,#found){display:none}.ptools [data-by=sort]{flex:1 1 60%}
+.parts .c-pic button{min-width:44px;min-height:44px}
+.tree button{min-height:48px;align-items:center}
+.pv-head{flex-wrap:wrap}.pv-head.pv-head h1{order:1;flex:1 0 100%;white-space:normal;margin:0;font-size:22px}.pv-head .num{flex:1;text-align:right}
+.pv-pic{height:min(46vh,340px)}.pv-right{border-radius:0}.pv-nums .f{grid-template-columns:104px minmax(0,1fr) 46px}
+
+/* Packing */
+.now{display:block;padding:16px}.now h2.x{font-size:30px}.see{gap:14px}
+.cmds,.cmds.cmds{position:sticky;bottom:-20px;background:var(--bg);margin:16px -16px -16px;padding:10px 12px 12px;border-top:1px solid var(--line);border-radius:0 0 14px 14px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;z-index:2}
+.cmds .btn{min-height:56px;align-items:center;justify-content:center;text-align:center;padding:4px 6px}.cmds .btn.go,.cmds.cmds .btn:nth-child(6):last-child{grid-column:span 2}.cmds.cmds .btn:nth-child(7):last-child{grid-column:auto}.cmds small{display:none}
+.stops button{min-height:52px}.stops::before{content:"The whole list";display:block;font-weight:700;font-size:18px;padding:0 8px 6px}
+.ready{display:flex;flex-direction:column}.ready .hero{flex-direction:column;align-items:stretch}
+
+/* Stores and Settings */
+.acc{grid-template-columns:38px minmax(0,1fr)}.acc>.btn{grid-column:2;justify-self:start;margin-top:6px}
+.setp{display:block}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}#setnav button{flex:none;min-height:44px}#setnav [aria-current]{background:none;color:var(--dim);font-weight:500}
+#setlist .panel{padding:16px}.setrow{grid-template-columns:minmax(0,1fr) 250px}.setrow.switch{grid-template-columns:minmax(0,1fr) auto}
+
+/* Windows over the screen */
+.veil{padding:0;place-items:end stretch}.dlg,.dlg.big{max-width:none;border-radius:16px 16px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:calc(100% - 24px - env(safe-area-inset-top))}
+.dlg .acts .btn{flex:1 1 auto}
+#toast{bottom:calc(70px + env(safe-area-inset-bottom))}.toast button{padding:8px 0;margin:-8px 0}
+}
+
+@media(min-width:601px) and (max-width:900px){
+main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inline:20px}
+.head .grow{display:block}.head>h1{flex:none}.ohold .head>h1{flex:1}.ohold .head .grow{display:none}.otools{flex-wrap:wrap}.pv-head h1{padding-top:4px}
+.home :is(.span5,.span7):not(.hero,.stack){grid-column:span 6!important}.home .hero+.span5.span5{grid-column:span 12!important}.acc{grid-template-columns:38px minmax(0,1fr) auto}.acc>.btn{grid-column:3;margin:0}
+.ptools #q{flex:1 1 200px}.ptools select{flex:0 1 150px}.ptools [data-by=sort]{flex:0 1 230px}
+.cmds,.cmds.cmds{grid-template-columns:repeat(4,minmax(0,1fr))}.veil{place-items:center;padding:24px}.dlg,.dlg.big{max-width:600px;border-radius:14px}
+.pv-in>div{display:flex;flex-direction:column;gap:12px}
+}
+
+@media(max-width:600px){
+/* These need a big screen */
+.head :is([data-import],[data-screen],[data-phone]){display:none}
+.head>.tabs{order:1;flex:1 0 100%}.head>#note{order:2;flex:1 0 100%}
+
+/* Rows as cards */
+.ords,.ords tbody,.parts,.parts tbody{display:block}.ords thead,.parts thead{display:none}
+.pane.flat{background:none;border-radius:0}
+.ords tr[data-o]{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:2px 10px;background:var(--bg);border-radius:14px;padding:12px 14px 12px 0;margin-bottom:8px;grid-template-areas:"ck no total" "ck wh wh" "ck who due"}
+.ords.ords tr[data-o]>td{display:block;padding:0;border:0;width:auto}.ords tr.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.ords.ords tr[data-o]>td.ck{grid-area:ck;display:grid;place-items:start center;width:auto;margin:-12px 0;padding:12px 0 0}.ords td.no{grid-area:no}.ords td.wh{grid-area:wh}.ords td.c4{grid-area:who;color:var(--dim);font-size:14.5px;align-self:end}.ords.ords td.c4 small{display:inline}.ords td.c4 small::before{content:", "}.ords td.c4 small:empty::before{content:""}
+.ords.ords tr[data-o]>:is(td.c3,td.c2){display:none}.ords td:nth-child(6){grid-area:due;text-align:right;font-size:14.5px;align-self:end}.ords td:nth-child(6):not(:empty)::before{content:"Ship by ";color:var(--dim)}.ords td:nth-child(6):has(.say)::before{content:""}
+.ords td:last-child{grid-area:total;font-weight:600}.ords td:last-child small{font-weight:400}.ords.ords .pic{display:grid;width:48px;height:48px}.ords .wh1{margin:6px 0 4px}.ords td.no small{padding-left:29px}.ords .lg .all,.ords .md .all{display:none}.ords .lg .cut,.ords .md .cut{display:inline}
+.ords tr.group{display:flex;align-items:center;gap:0;padding:6px 14px 6px 0}.ords tr.group td{border:0;background:none;padding:0!important;display:block}.ords.ords tr.group td.ck{width:40px;display:grid;place-items:center;min-height:44px}.ords tr.group td:last-child{flex:1}.ords tr:has(td.empty),.ords td.empty,.parts tr:has(td.empty),.parts td.empty{display:block;background:var(--bg);border-radius:14px}
+.parts tr[data-i]{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:0 12px;background:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:8px;grid-template-areas:"pic name count" "pic no price" "pic place price"}
+.parts tr[data-i]:not(:has(.c-pic)){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name count" "no price" "place price"}
+.parts.parts tr[data-i]>td{padding:0;border:0;width:auto}.parts.parts .c-pic{grid-area:pic}.parts.parts .pic{width:56px;height:56px}.parts.parts .c-name{grid-area:name}.parts.parts .c-partNo{grid-area:no;font-weight:600}.parts.parts td.c-place{display:block;grid-area:place;color:var(--dim);font-size:14.5px}.parts.parts .c-count{grid-area:count;font-weight:600;font-size:18px}.parts.parts td.c-price{display:block;grid-area:price;align-self:start}
+.parts .c-count small{font-weight:400}
+
+/* Home and Reports */
+.home{grid-template-columns:minmax(0,1fr)}.home>*,.home>*[class]{grid-column:1!important}
+.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow button:nth-child(3)::before{display:none}.flow button:nth-child(n+3){border-top:1px solid var(--line)}
+.big4{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.big4 strong{font-size:27px}
+.pie{grid-template-columns:112px minmax(0,1fr);gap:14px}.ring{width:112px;height:112px}
+.rep :is(th,td){padding-inline:6px}.rep :is(th,td):first-child{padding-left:16px}.rep :is(th,td):last-child{padding-right:16px}.rep .wh1 .pic{display:none}
+.rep :is(th,td):nth-child(4):nth-last-child(2){display:none}.rep th{font-size:13.5px}.days{gap:2px}
+.hero li{grid-template-columns:20px minmax(0,1fr)}.hero li span:last-child{display:none}.hero li span{white-space:normal}
+.weeks{gap:4px}.weeks span{font-size:12px}.weeks div:nth-child(even) span{color:transparent}
+
+/* Forms */
+.f,.pv .f,#side .f{grid-template-columns:104px minmax(0,1fr)}.pv-nums .f{grid-template-columns:104px minmax(0,1fr) 46px}
+.set,.set.wide2{grid-template-columns:minmax(0,1fr)!important;gap:4px}.set>:is(input,select,.step,span){margin-bottom:8px}
+.setrow{grid-template-columns:minmax(0,1fr);padding:12px 0}.setrow .short,.setrow.money .short{width:130px}
+.pick{grid-template-columns:100px 52px minmax(0,1fr)}.schemes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.two2:not(.sizes){gap:8px}.ready .two2{grid-template-columns:minmax(0,1fr)}
+.qr{grid-template-columns:minmax(0,1fr);justify-items:center}.map,.dlg .map{grid-template-columns:104px minmax(0,1fr)}.map>span{grid-column:2}
+.split:has(>.tabs){flex-wrap:wrap}.linkbar.split{flex-wrap:wrap}.linkbar .btn{margin:0}.pane>.split:has(>.acts){flex-wrap:wrap}
+
+/* What to pack, big enough to read from the table */
+.things li,.things.many li{grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:start}.things .n,.things.many .n{font-size:38px;min-width:36px;grid-row:1}.things li>div{grid-column:2;grid-row:1}.things li>.pic,.things li>.pic.xl{grid-column:3;grid-row:1;width:76px;height:76px}.things .p{grid-column:1/-1;justify-self:start}.things strong,.things.many strong{font-size:clamp(19px,6vw,25px);overflow-wrap:anywhere}
+
+/* Drafts for eBay */
+[data-view=ebay] table,[data-view=ebay] :is(tbody,tr){display:block}[data-view=ebay] thead{display:none}[data-view=ebay] tr{border-bottom:1px solid var(--line);padding:12px 0}[data-view=ebay] tr:last-child{border:0}
+[data-view=ebay] td{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;border:0;padding:4px 0!important;text-align:left}[data-view=ebay] td:is(:first-child,:last-child){display:block}
+[data-view=ebay] td:nth-child(2)::before{content:"Count"}[data-view=ebay] td:nth-child(3)::before{content:"Condition"}[data-view=ebay] td:nth-child(4)::before{content:"Category no."}[data-view=ebay] td:nth-child(5)::before{content:"Price, $"}[data-view=ebay] td::before{color:var(--dim);font-size:14.5px}
+}
+@media(max-width:900px) and (max-height:500px){nav>button,nav>[data-view=more]{min-height:44px;flex-direction:row;gap:6px}nav i{position:static}.now h2.x{font-size:24px}}
