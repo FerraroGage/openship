@@ -29,8 +29,6 @@ try:
     a = App()
     a.click("[data-skipsetup]")
     wait("the first screen", lambda: a.text(".hero"))
-    a.click(".hero [data-samples]")
-    a.toast("made-up orders")
     a.click("nav [data-view=stores]")
     a.click("[data-connect=shopify]")
     for k, v in {"shop": "my-shop", "id": "i", "secret": "s"}.items():
@@ -48,6 +46,8 @@ try:
     for k, v in {"email": "secret-shop@example.com", "limitEach": "5000", "limitDay": "900000", "shipPrinter": "pdf"}.items():
         keep(k, v)
 
+    mock = lambda on: a.js("return A.mockup(arguments[0]).then(()=>1)", on)
+    mock("1")
     a.click("nav [data-view=pack]")
     a.click("[data-phone]")
     url = wait("the code", lambda: a.js("return S.dialog?.url"))
@@ -66,7 +66,10 @@ try:
     eq("answers were looked at", r.get("answers", 0) > 40, True)
     print("    ", r.get("answers"), "answers,", r.get("bytes"), "bytes", flush=True)
 
+    eq("the PC says that a phone is linked", a.js("return S.met"), True)
+
     # Nothing can be bought from there, whatever Settings allow here
+    mock("0")
     ids = a.js("return S.orders.filter(o=>o.store==='shopify'&&o.status==='ready').map(o=>o.id)")
     n = len(spent())
     eq("the tour bought nothing", n, 0)
@@ -86,6 +89,7 @@ try:
     a.click("[data-endpack]")
 
     # A change on one side shows on the other
+    mock("1")
     a.click("nav [data-view=items]")
     first = a.js("return S.items[0].id")
     r = node("both", url + "app/", id=first)

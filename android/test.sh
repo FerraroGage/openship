@@ -40,12 +40,13 @@ python3 "$here/pretend.py" "$2" & pretend=$!; trap "kill $pretend 2>/dev/null ||
 adb install -r "$1"
 adb shell am start -W -n $app/.Main
 
-# It starts with the way to the PC, and the made-up shop is one press away
-sees 'Scan the code'; shot 1-start
-tap 'Scan the code'; sees 'Point the camera\|take pictures'; shot 1-camera
-adb shell pm grant $app android.permission.CAMERA; adb shell input keyevent BACK; sleep 1
-adb shell am start -W -n $app/.Main; look; adb shell cat /sdcard/ui.xml | grep -q 'Point the camera' && adb shell input keyevent BACK
+# It finds the new version by itself, without any key, and waits
+sees 'A new version is ready'; shot 1-news; tap Later
+sees 'is ready. It goes in when you leave'; shot 1-start
+# The camera belongs to the app, so opening it isn't leaving
+adb shell pm grant $app android.permission.CAMERA
 tap 'Scan the code'; sees 'Point the camera'; sleep 4; shot 1-scan; tap Cancel; sees 'Just looking'
+[ "$(number)" = versionCode=1 ] || { echo "It is $(number)"; exit 1; }
 down; tap 'Open the made-up shop'; sees 'Start packing'; shot 2-home
 tap Orders; sees 'Get new orders'; shot 2-orders
 tap Products; sees 'Washer lid switch'; shot 3-products
@@ -53,10 +54,8 @@ tap 'Washer lid switch'; sees 'Bigger view'; shot 4-product
 adb shell input keyevent BACK; sleep 1; sees 'Add item'
 tap Pack; tap 'Start packing'; sees 'Group 1 of 6'; tap 'Print labels'; sees 'pretend label'; shot 5-pack
 
-# Updates, without any key
+# Leaving it puts the new version in
 tap 'Link my PC'; sees 'Scan the code'
-sees 'A new version is ready'; shot 8-news; tap Later; down
-sees 'is ready. It goes in when you leave'; shot 8-ready
 [ "$(number)" = versionCode=1 ] || { echo "It is $(number)"; exit 1; }
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
 adb shell input keyevent HOME

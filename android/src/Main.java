@@ -35,6 +35,8 @@ public class Main extends Activity {
     private volatile String link = "";
     private volatile boolean asking;
     private Talk talk;
+    /** The camera page is open. That is no sign of leaving. */
+    private boolean scanning;
     private static final int MIC = 1, CODE = 2;
     /** The new version that was already told about, so that it is said once. */
     private String told = "";
@@ -246,6 +248,7 @@ public class Main extends Activity {
     protected void onStart() {
         super.onStart();
         open = true;
+        scanning = false;
         clock.post(hourly);
     }
 
@@ -257,7 +260,7 @@ public class Main extends Activity {
         if (talk != null) ended_("");
         open = false;
         clock.removeCallbacks(hourly);
-        if (!isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
+        if (!scanning && !isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
     }
 
     @Override
@@ -428,6 +431,7 @@ public class Main extends Activity {
             if (root == null) runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    scanning = true;
                     startActivityForResult(new Intent(Main.this, Scan.class), CODE);
                 }
             });

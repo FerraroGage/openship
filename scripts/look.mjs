@@ -70,7 +70,7 @@ export async function tour(p, out, tag, touch, far) {
   await view('pack'); await pic('ready');
   if (!await p.locator('[data-packthese]').count()) return bad;
   await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);
-  await click('[data-do=print]'); await nap(2200); await pic('printed'); await click('#paper');
+  await click('[data-do=print]'); await nap(2200); await pic('printed'); if (await p.locator('#paper').count()) await click('#paper');
   await click('[data-do=next]'); await nap(300); if (await p.evaluate(() => S.pack.run.at === 0)) await click('[data-do=next]'); await nap(300); await pic('next');
   if (await p.evaluate(() => S.pack.run.at !== 1)) bad.push(`${tag}: Next didn't lead to the next group`);
   // Back opens it again, so the list is whole for the next size.
