@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
-const need = createRequire(`${process.env.NODE_MODULES || '/home/user/shot/node_modules'}/x.js`);
+const need = createRequire(`${process.env.NODE_MODULES}/x.js`);
 const get = async n => { const m = await import(pathToFileURL(need.resolve(n))); return m.default?.chromium ? m.default : m.default && !m.chromium ? m.default : m; };
 const { chromium } = await get('playwright-core'), chrome = await get('@sparticuz/chromium');
 export const browse = () => chromium.launch({ args: [...chrome.args.filter(a => !/single-process|no-zygote/.test(a)), '--no-proxy-server'], executablePath: process.env.CHROMIUM || undefined, headless: true }).catch(async () => chromium.launch({ args: [...chrome.args, '--no-proxy-server'], executablePath: await chrome.executablePath(), headless: true }));
