@@ -6,7 +6,7 @@
   let items, history, next, before;
   const settings = { auto: '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
-  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
+  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
     const id = next++;
     items.unshift({ ...empty, ...i, id, no: `WH-${1000 + id}`, deleted: null });

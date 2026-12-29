@@ -14,7 +14,7 @@ const S = {
 };
 let byId = {};
 const find = id => { if (byId.of !== S.items || byId.n !== S.items.length) byId = { of: S.items, n: S.items.length, all: new Map(S.items.map(i => [i.id, i])) }; return byId.all.get(id); };
-const blank = () => ({ id: 0, name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', price: '', cost: '', weight: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '' });
+const blank = () => ({ id: 0, name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', price: '', cost: '', weight: '', supplier: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '' });
 const places = but => [...new Set(S.items.filter(i => i !== but).map(i => i.place).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const shown = at => at ? at[0].toUpperCase() + at.slice(1) : at;
 
@@ -79,6 +79,7 @@ const F = {
   count: o => `<div class="f"><label for="f-count">Count</label>${stepper('f-count', o.count, 'n', 'Count')}</div>`,
   place: o => field(o, 'place', 'Place', '', 'list="places" placeholder="Garage, workbench"') + suggest('places', places(o)),
   price: o => field(o, 'price', 'Price, $', '', 'inputmode="decimal" placeholder="0.00"'),
+  supplier: o => field(o, 'supplier', 'Supplier', '', 'placeholder="Who you buy it from" list="suppliers"') + suggest('suppliers', known('supplier')),
   cost: o => field(o, 'cost', 'Cost, $', '', 'inputmode="decimal" placeholder="What you paid"'),
   weight: o => field(o, 'weight', inGrams() ? 'Weight, g' : 'Weight, oz', '', 'inputmode="decimal"'),
   notes: o => `<div class="f"><label for="f-notes" class="tall">Notes</label><textarea id="f-notes" data-f="notes" rows="3">${esc(o.notes)}</textarea></div>`,
@@ -113,13 +114,13 @@ const repeat = () => {
   return d ? `<div class="dup"><b>You already have ${esc(d.partNo || d.upc)}.</b><p class="sm">${esc(d.name)}, ${d.count}${d.place ? ` in ${esc(d.place)}` : ''}.</p><button class="btn" data-more="${d.id}">Add ${+S.draft.count || 1} to that one</button></div>` : '';
 };
 const adder = () => `<div class="pane" id="side"><h2>Add item</h2><div id="dup">${repeat()}</div>${['name', 'brand', 'kind', 'partNo', 'count', 'place', 'price'].map(f => F[f](S.draft)).join('')}
-  ${S.more ? NUMBERS.slice(1).map(([f, t, hint = '']) => field(S.draft, f, t, '', `placeholder="${hint}"`)).join('') + field(S.draft, 'fits', 'Fits models', '', 'placeholder="Model numbers"') + F.cost(S.draft) + F.weight(S.draft) : `<div class="f"><span></span><button class="btn" data-more-numbers="1">More numbers</button></div>`}${F.notes(S.draft)}
+  ${S.more ? NUMBERS.slice(1).map(([f, t, hint = '']) => field(S.draft, f, t, '', `placeholder="${hint}"`)).join('') + field(S.draft, 'fits', 'Fits models', '', 'placeholder="Model numbers"') + F.cost(S.draft) + F.supplier(S.draft) + F.weight(S.draft) : `<div class="f"><span></span><button class="btn" data-more-numbers="1">More numbers</button></div>`}${F.notes(S.draft)}
   <div class="acts"><button class="btn go" id="save" data-save${S.draft.name.trim() ? '' : ' disabled'}>Save</button><button class="btn" id="next" data-next${S.draft.name.trim() ? '' : ' disabled'}>Save and add another</button><button class="btn" data-cancel>Cancel</button></div>
   <p class="dim sm" style="margin-top:10px">Only a name is needed. Fill in the rest any time.</p></div>`;
 const past_ = () => S.history.map(h => `<li><span class="dim">${esc(when(h.at))}</span> ${esc(h.what)}</li>`).join('');
 const facts = o => {
   const g = gain(o), fits = listOf(o.fits).length;
-  return [['UPC', esc(o.upc)], ['Other numbers', esc(o.alt)], ['Your SKU', esc(o.sku)], ['Profit', g == null ? '' : `${money(g)} each`], ['Sold in 30 days', soldOf(o.id)], ['Fits', fits ? many(fits, 'model') : '']].filter(([, v]) => v !== '').map(([k, v]) => `<div><dt>${k}</dt><dd class="text">${v}</dd></div>`).join('');
+  return [['UPC', esc(o.upc)], ['Other numbers', esc(o.alt)], ['Your SKU', esc(o.sku)], ['Supplier', esc(o.supplier)], ['Profit', g == null ? '' : `${money(g)} each`], ['Sold in 30 days', soldOf(o.id)], ['Fits', fits ? many(fits, 'model') : '']].filter(([, v]) => v !== '').map(([k, v]) => `<div><dt>${k}</dt><dd class="text">${v}</dd></div>`).join('');
 };
 const doings = o => `<button class="btn" data-label="${o.id}">Print label</button>${o.onEbay ? '<button class="btn" data-view="ebay">On the eBay list</button>' : `<button class="btn" data-sell="${o.id}">Sell on eBay</button>`}<button class="btn" data-trash="${o.id}">Move to trash</button>`;
 const detail = o => `<div class="pane" id="side"><div class="ptop"><button data-big="${o.id}" title="Bigger view" aria-label="Bigger view of ${esc(o.name)}">${photoOf(o, 'm')}</button><div><h2 id="title">${esc(o.name)}</h2><p class="dim sm" id="under">${esc(under(o))}</p><p class="dim sm mono text">${o.no}</p></div><button class="btn sq" data-close aria-label="Close" title="Close">${icon('close')}</button></div>
@@ -138,7 +139,7 @@ const indexOf = i => { let x = index.get(i); if (!x) index.set(i, x = { all: [i.
 // The part that goes by exactly this number: its own first, then the ones it is also known by.
 const exactly = q => { const n = bare(q); if (n) for (const f of [i => [i.no], i => [i.partNo], i => [i.upc, i.asin, i.sku], i => listOf(i.alt), i => listOf(i.replaces)]) { const i = S.items.find(i => f(i).some(v => v && bare(v) === n)); if (i) return i; } };
 
-const PART_SORTS = { name: 'name', brand: 'brand', kind: 'type', partNo: 'part number', place: 'place', count: 'count', price: 'price', profit: 'profit', sold: 'sold lately', new: 'newest', upc: 'UPC', sku: 'your SKU', asin: 'ASIN', fits: 'models it fits', weight: 'weight', cost: 'cost' };
+const PART_SORTS = { name: 'name', brand: 'brand', kind: 'type', partNo: 'part number', place: 'place', count: 'count', price: 'price', profit: 'profit', sold: 'sold lately', new: 'newest', upc: 'UPC', sku: 'your SKU', asin: 'ASIN', fits: 'models it fits', weight: 'weight', cost: 'cost', supplier: 'supplier' };
 const VALUE = { count: i => i.count, price: i => dollars(i.price), cost: i => dollars(i.cost), profit: gain, sold: i => soldOf(i.id), new: i => i.id, fits: i => listOf(i.fits).length || null, weight: i => +i.weight || null };
 const sorting = () => { const [k, d] = (S.settings.itemSort || 'new-down').split('-'); return PART_SORTS[k] ? { by: k, down: d === 'down' } : { by: 'new', down: true }; };
 const inOrder = list => {
@@ -259,7 +260,7 @@ const V = {
         ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
         ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.notes(o))}
       </div><div>
-        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>`, `<span id="stock">${stockWord(o)}</span>`)}
+        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>`, `<span id="stock">${stockWord(o)}</span>`)}
         ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
         ${sec('orders', 'Last orders', lastOrders(o.id))}
         ${sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`)}
@@ -308,7 +309,7 @@ const D = {
       <div class="acts"><button class="btn go" data-print${S.printers?.length ? '' : ' disabled'}>Print</button><button class="btn" data-pdf>Save as PDF</button><button class="btn" data-shut>Cancel</button></div>`;
   },
   import(d) {
-    const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost'];
+    const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost', 'Supplier'];
     return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>
       ${names.map((n, f) => `<div class="map"><label for="m-${f}">${n}</label><select id="m-${f}" data-map="${f}"><option value="">Leave empty</option>${d.headers.map((h, c) => `<option value="${c}"${d.guess[f] === c ? ' selected' : ''}>${esc(h || `Column ${c + 1}`)}</option>`).join('')}</select><span class="dim sm">${esc(d.guess[f] == null ? '' : d.sample.map(r => r[d.guess[f]]).filter(Boolean).join(' / '))}</span></div>`).join('')}
       ${S.items.length ? `<h3 style="margin-top:18px">If an item is already in your list</h3>${[['skip', 'Leave mine as it is'], ['replace', 'Use the count from the spreadsheet'], ['add', 'Add the counts together']].map(([v, t]) => `<div class="ck"><input type="radio" name="rep" id="r-${v}" value="${v}"${d.repeat === v ? ' checked' : ''}><label for="r-${v}">${t}</label></div>`).join('')}` : ''}
@@ -516,7 +517,7 @@ const A = {
   async pdf() { const { labels } = job(); if (await call('save_labels', { labels })) { await printed(labels); say('Labels saved. Print the PDF at actual size.'); } },
   shut() { S.dialog = null; draw(); },
   hop,
-  async import() { const s = await call('pick_sheet'); if (s) { S.dialog = { kind: 'import', repeat: 'skip', ...s, guess: Array.from({ length: 13 }, (_, n) => s.guess[n] ?? null) }; draw(); } },
+  async import() { const s = await call('pick_sheet'); if (s) { S.dialog = { kind: 'import', repeat: 'skip', ...s, guess: Array.from({ length: 14 }, (_, n) => s.guess[n] ?? null) }; draw(); } },
   async doimport() {
     const d = S.dialog, r = await call('import', { cols: d.guess, repeat: d.repeat });
     const text = [`${many(r.added, 'item')} added`, r.changed && `${r.changed.toLocaleString()} updated`, r.skipped && `${r.skipped.toLocaleString()} already there`].filter(Boolean).join(', ') + '.';

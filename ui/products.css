@@ -56,5 +56,5 @@
 .weeks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center}.weeks div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:124px}
 .weeks i{display:block;width:100%;max-width:44px;background:var(--k1);border-radius:3px 3px 0 0}.weeks b{font-weight:600;font-size:14px}.weeks span{border-top:1px solid var(--k1);width:calc(100% + 6px);font-size:13px;color:var(--dim);padding-top:4px;white-space:nowrap}
 .pv-orders .rows{margin-top:4px}.pv-orders .rows>:first-child{border-top:0}.pv #gain{padding-left:12px}
-@container pv (min-width:560px){.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.pv .pair .f{grid-template-columns:78px minmax(0,1fr)}.pair .f:nth-of-type(3),.pair .f:last-child{grid-column:1/-1}}
+@container pv (min-width:560px){.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.pv .pair .f{grid-template-columns:78px minmax(0,1fr)}.pair .f:nth-of-type(3),.pair .f:nth-of-type(6),.pair .f:last-child{grid-column:1/-1}}
 @container pv (min-width:880px){.pv-in{flex-direction:row}.pv-in>div{display:flex;flex-direction:column;gap:12px;flex:1 1 0}.pv-in>div>*{order:0}}

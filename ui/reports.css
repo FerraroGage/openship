@@ -6,7 +6,7 @@
 .most{margin:-4px 0 12px}.days i{background:var(--k2)}.days.thin{gap:1px}
 .top .tabs.small{margin:-6px -8px -6px 0;flex-wrap:nowrap}.tabs.small button{min-height:34px;padding:0 10px;font-size:14.5px}.panel .tabs.small [aria-pressed=true]{background:var(--soft)}
 .own2{display:flex;align-items:center;gap:8px}.own2 input{width:158px}
-.split.wrap{flex-wrap:wrap}.split.foot{margin-top:12px}.cover{display:flex;align-items:center;gap:8px;white-space:nowrap}.cover select{width:112px}
+.split.wrap{flex-wrap:wrap}.split.foot{margin-top:12px}.cover{display:flex;align-items:center;gap:8px;white-space:nowrap}.cover select{width:112px}.cover #from-who{width:auto;max-width:210px}.covers{display:flex;flex-wrap:wrap;gap:8px 16px}.split:has(.covers){margin-bottom:8px}
 .rep{table-layout:auto}.rep th{white-space:nowrap}.rep th.num{text-align:right}.rep td{vertical-align:middle}.rep td.num{font-variant-numeric:normal;white-space:nowrap}
 tr[data-behind]{cursor:pointer}tr[data-behind]:hover{background:var(--soft)}
 .nmb{font-weight:500}.nmb.wh1{width:100%;align-items:center}.nmb.wh1>span:last-child{flex:1}.nmb.wh1 b{font-weight:600}

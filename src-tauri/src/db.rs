@@ -42,12 +42,14 @@ pub struct Item {
     pub weight: String,
     /// Nothing yet, "none" (looked and found nothing, or taken away by the person), or a stamp that is new for each photo.
     pub photo: String,
+    /// Who it is bought from.
+    pub supplier: String,
     /// Came with the samples and goes away with them.
     pub sample: bool,
 }
 
-/// The columns that version 3 added. Older lists get them when they are opened.
-const NEWER: [&str; 10] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo"];
+/// The columns that version 3 and later added. Older lists get them when they are opened.
+const NEWER: [&str; 11] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier"];
 
 pub fn number(id: i64) -> String {
     format!("WH-{}", 1000 + id)
@@ -97,7 +99,7 @@ pub fn now() -> String {
 }
 
 const COLS: &str =
-    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,sample";
+    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,supplier,sample";
 
 fn read(r: &Row) -> rusqlite::Result<Item> {
     let id = r.get(0)?;
@@ -125,7 +127,8 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         cost: r.get(19)?,
         weight: r.get(20)?,
         photo: r.get(21)?,
-        sample: r.get(22)?,
+        supplier: r.get(22)?,
+        sample: r.get(23)?,
     })
 }
 
@@ -156,7 +159,7 @@ impl Db {
 
     fn schema(&self) -> Result<()> {
         let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if v > 5 {
+        if v > 6 {
             bail!("This list was made by a newer version of the app. Update the app to open it.");
         }
         self.conn.execute_batch(&format!(
@@ -183,7 +186,7 @@ impl Db {
             self.column("orders", "via", "TEXT NOT NULL DEFAULT ''")?;
             self.column("lines", "image", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "packed_at", "TEXT NOT NULL DEFAULT ''")?;
-            Ok(self.conn.execute_batch("PRAGMA user_version=5; COMMIT;")?)
+            Ok(self.conn.execute_batch("PRAGMA user_version=6; COMMIT;")?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
     }
@@ -217,11 +220,11 @@ impl Db {
     fn put(&self, i: &Item) -> Result<i64> {
         let id = (i.id != 0).then_some(i.id);
         self.conn.execute(
-            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
             params![
                 id, i.name, i.brand, i.part_no, i.count, i.place, i.notes, i.condition, i.price,
                 i.category, i.on_ebay, i.deleted, i.kind, i.sku, i.upc, i.asin, i.alt, i.replaces,
-                i.fits, i.cost, i.weight, i.photo, i.sample
+                i.fits, i.cost, i.weight, i.photo, i.supplier, i.sample
             ],
         )?;
         Ok(id.unwrap_or_else(|| self.conn.last_insert_rowid()))
@@ -520,7 +523,7 @@ impl Db {
                 };
                 let mut i = Item { count, ..old.clone() };
                 // What the list doesn't know yet comes along. What it knows stays.
-                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost)] {
+                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier)] {
                     if is.is_empty() {
                         *is = new;
                     }
@@ -746,7 +749,7 @@ mod tests {
             // Opening it twice is the same as opening it once.
             for _ in 0..2 {
                 let d = Db::open(t.path()).unwrap();
-                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 5);
+                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 6);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
                 assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
@@ -760,7 +763,7 @@ mod tests {
             assert_eq!(d.add(item("b", "", 1, ""), "Added").unwrap().no, "WH-1008");
         }
         let t = tempfile::tempdir().unwrap();
-        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=6").unwrap();
+        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=7").unwrap();
         assert!(Db::open(t.path()).err().unwrap().to_string().contains("newer version"));
     }
 

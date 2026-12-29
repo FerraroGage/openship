@@ -14,7 +14,7 @@ pub struct Sheet {
     pub sample: Vec<Vec<String>>,
     pub rows: usize,
     /// The column that looks right for name, brand, part number, count, place, notes, type, UPC,
-    /// replaces, fits, other numbers, price and cost, in that order.
+    /// replaces, fits, other numbers, price, cost and supplier, in that order.
     pub guess: Vec<Option<usize>>,
 }
 
@@ -54,7 +54,7 @@ fn load(path: &Path) -> Result<Vec<Vec<String>>> {
 }
 
 fn guess(headers: &[String]) -> Vec<Option<usize>> {
-    let words: [&[&str]; 13] = [
+    let words: [&[&str]; 14] = [
         &["name", "item", "title", "product", "description"],
         &["brand", "manufacturer", "maker", "make"],
         &["part number", "part no", "part #", "mpn", "part", "model"],
@@ -68,6 +68,7 @@ fn guess(headers: &[String]) -> Vec<Option<usize>> {
         &["other numbers", "alternate", "cross reference", "other part numbers"],
         &["price", "sell price", "selling price"],
         &["cost", "unit cost", "paid"],
+        &["supplier", "vendor", "bought from", "distributor"],
     ];
     let mut used = vec![];
     let mut out = vec![None; words.len()];
@@ -132,7 +133,7 @@ pub fn rows(path: &Path, cols: &[Option<usize>]) -> Result<(Vec<Item>, Vec<Strin
             (_, None) => bad.push(format!("Row {}: the count is “{}”", n + 1, cell(3))),
             (_, Some(count)) => items.push(Item {
                 name, brand: cell(1), part_no, count, place: cell(4), notes: cell(5), kind: cell(6), upc: cell(7),
-                replaces: numbers(&cell(8)), fits: numbers(&cell(9)), alt: numbers(&cell(10)), price: money(&cell(11)), cost: money(&cell(12)), ..Default::default()
+                replaces: numbers(&cell(8)), fits: numbers(&cell(9)), alt: numbers(&cell(10)), price: money(&cell(11)), cost: money(&cell(12)), supplier: cell(13), ..Default::default()
             }),
         }
     }
@@ -228,9 +229,9 @@ fn save(path: &Path, bytes: Vec<u8>) -> Result<()> {
 
 pub fn export(path: &Path, items: &[Item]) -> Result<()> {
     let mut w = csv::Writer::from_writer(b"\xef\xbb\xbf".to_vec());
-    w.write_record(["Number", "Name", "Brand", "Part number", "Count", "Place", "Notes", "Type", "UPC", "Replaces", "Fits", "Other numbers", "Price", "Cost", "SKU", "ASIN", "Weight (oz)"])?;
+    w.write_record(["Number", "Name", "Brand", "Part number", "Count", "Place", "Notes", "Type", "UPC", "Replaces", "Fits", "Other numbers", "Price", "Cost", "SKU", "ASIN", "Weight (oz)", "Supplier"])?;
     for i in items {
-        w.write_record([&i.no, &i.name, &i.brand, &i.part_no, &i.count.to_string(), &i.place, &i.notes, &i.kind, &i.upc, &i.replaces, &i.fits, &i.alt, &i.price, &i.cost, &i.sku, &i.asin, &i.weight])?;
+        w.write_record([&i.no, &i.name, &i.brand, &i.part_no, &i.count.to_string(), &i.place, &i.notes, &i.kind, &i.upc, &i.replaces, &i.fits, &i.alt, &i.price, &i.cost, &i.sku, &i.asin, &i.weight, &i.supplier])?;
     }
     save(path, w.into_inner()?)
 }
@@ -323,7 +324,7 @@ mod tests {
         let f = file("\u{feff}Item name;Qty;MPN;Location\r\n\"Fuse; 5A\";1,200;FK-1;Garage\r\n;3;AB-2;\r\nBolt;lots;;\r\n;;;\r\nNut;;;\r\n".as_bytes());
         let s = look(f.path()).unwrap();
         assert_eq!(s.guess[..6], [Some(0), None, Some(2), Some(1), Some(3), None]);
-        assert_eq!(s.guess[6..], [None; 7]);
+        assert_eq!(s.guess[6..], [None; 8]);
         assert_eq!(s.rows, 4);
         let (items, bad) = rows(f.path(), &s.guess).unwrap();
         assert_eq!(items.iter().map(|i| (i.name.as_str(), i.count)).collect::<Vec<_>>(), [("Fuse; 5A", 1200), ("AB-2", 3), ("Nut", 1)]);
@@ -335,17 +336,17 @@ mod tests {
 
     #[test]
     fn export_reads_back() {
-        let i = Item { no: "WH-1001".into(), name: "A \"b\", c".into(), part_no: "7L".into(), count: 4, place: "Garage, shelf".into(), notes: "x\ny".into(), kind: "Drain pump".into(), sku: "S1".into(), upc: "045901893924".into(), alt: "AP1, PS2".into(), replaces: "6L, 5L".into(), fits: "M1".into(), price: "24.50".into(), cost: "9".into(), ..Default::default() };
+        let i = Item { no: "WH-1001".into(), name: "A \"b\", c".into(), part_no: "7L".into(), count: 4, place: "Garage, shelf".into(), notes: "x\ny".into(), kind: "Drain pump".into(), sku: "S1".into(), upc: "045901893924".into(), alt: "AP1, PS2".into(), replaces: "6L, 5L".into(), fits: "M1".into(), price: "24.50".into(), cost: "9".into(), supplier: "Parts Depot".into(), ..Default::default() };
         let f = file(b"");
         export(f.path(), std::slice::from_ref(&i)).unwrap();
         let s = look(f.path()).unwrap();
         let (r, _) = rows(f.path(), &s.guess).unwrap();
         assert_eq!((&r[0].name, &r[0].part_no, r[0].count, &r[0].place, &r[0].notes), (&i.name, &i.part_no, 4, &i.place, &i.notes));
-        assert_eq!((&r[0].kind, &r[0].upc, &r[0].alt, &r[0].replaces, &r[0].fits, &r[0].price, &r[0].cost), (&i.kind, &i.upc, &i.alt, &i.replaces, &i.fits, &i.price, &i.cost));
+        assert_eq!((&r[0].kind, &r[0].upc, &r[0].alt, &r[0].replaces, &r[0].fits, &r[0].price, &r[0].cost, &r[0].supplier), (&i.kind, &i.upc, &i.alt, &i.replaces, &i.fits, &i.price, &i.cost, &i.supplier));
         // The first six alone are fine too.
         assert_eq!(rows(f.path(), &s.guess[..6]).unwrap().0[0].kind, "");
         let s = look(file(b"Description,Type,Barcode,Supersedes,Models,Part #,Our cost,List price\nPump,Drain pump,1,A;B,M1|M2,P-1,$9,\"$1,024.50\"\n").path()).unwrap();
-        assert_eq!(s.guess, [0, 9, 5, 9, 9, 9, 1, 2, 3, 4, 9, 7, 6].map(|n| (n < 9).then_some(n)));
+        assert_eq!(s.guess, [0, 9, 5, 9, 9, 9, 1, 2, 3, 4, 9, 7, 6, 9].map(|n| (n < 9).then_some(n)));
         assert_eq!((numbers("A;B"), money("$1,024.50"), money("ask me")), ("A,B".into(), "1024.50".into(), String::new()));
     }
 
