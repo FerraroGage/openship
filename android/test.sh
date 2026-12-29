@@ -24,7 +24,7 @@ tap() {
     at=$(adb shell cat /sdcard/ui.xml | python3 "$here/find.py" "$1") && { adb shell input tap $at; sleep 2; return; }
     sleep 1
   done
-  echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
+  echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | python3 "$here/find.py" || true; exit 1
 }
 sees() {
   for _ in $(seq 40); do
@@ -32,7 +32,7 @@ sees() {
     adb shell cat /sdcard/ui.xml | grep -q "$1" && { echo "ok   $1"; return; }
     sleep 1
   done
-  echo "Never saw: $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | head -c 6000; exit 1
+  echo "Never saw: $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | python3 "$here/find.py" || true; exit 1
 }
 # The End key: on a slow phone a swipe can turn into a long press, which picks text.
 down() { for _ in 1 2; do adb shell input keyevent 123; sleep 1; done; }
@@ -53,7 +53,8 @@ tap 'Connect to my PC'; sees 'Link a phone'; shot 6-connect
 down; sees 'Add a GitHub key'; shot 7-updates
 tap 'Make a key'; sleep 3; adb shell dumpsys activity activities | grep -m1 ResumedActivity | tee /dev/stderr | grep -vq $app || { echo 'GitHub did not open'; exit 1; }
 adb shell am start -W -n $app/.Main; down
-tap 'Paste the key'; adb shell input text test-key; adb shell input keyevent 66; sleep 1; adb shell input keyevent 111
+# Android doesn't tell what a box for a secret is called.
+tap secret-box; adb shell input text test-key; adb shell input keyevent 66; sleep 1; adb shell input keyevent 111
 sees 'is ready. It goes in when you leave'; shot 8-ready
 [ "$(number)" = versionCode=1 ] || { echo "It is $(number)"; exit 1; }
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
