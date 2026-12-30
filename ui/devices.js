@@ -17,7 +17,7 @@ const phonePanel = () => {
   return `<div class="qr">${l.code}<div><p><b>Point your phone’s camera at the code</b>, and press the link that comes up.</p><p class="dim sm" style="margin-top:8px">The phone has to be on the same Wi-Fi.</p>${pref('phoneFind') === '1' ? `<p class="short"><span class="dim sm">No camera? Type this in the phone’s browser:</span><b>${esc(l.short)}</b><button class="link sm" data-copyshort>Copy</button></p>` : ''}</div></div>
     <div id="devphones">${phoneRows()}</div><div class="acts"><button class="btn" data-phoneallow>My phone can’t open it</button><button class="btn" data-unphone>Turn the link off</button></div>`;
 };
-D.phone = () => `<h2>Connect a phone</h2>${phonePanel()}<p class="dim sm" style="margin-top:12px">Everything opens on the phone except buying labels${pref('phoneAddresses') === '1' ? '' : ', and buyers’ streets stay here'}. Only let in people you trust. If your shop is already on your phone, scan this in the app there, under More, Move to a PC.</p><div class="acts"><button class="btn go" data-shut>Done</button><span class="grow"></span><button class="link" data-setpart="Devices">All devices</button></div>`;
+D.phone = () => `${headed('Connect a phone', `Everything opens on the phone except buying labels${pref('phoneAddresses') === '1' ? '' : ', and buyers’ streets stay here'}. If your shop is already on your phone, scan this in the app there, under More, Move to a PC.`, 'h2')}${phonePanel()}<p class="dim sm" style="margin-top:12px">Only let in people you trust.</p><div class="acts"><button class="btn go" data-shut>Done</button><span class="grow"></span><button class="link" data-setpart="Devices">All devices</button></div>`;
 D.knock = () => { const a = S.link.asks[0]; return a ? `<h2>Let this device in?</h2><p style="margin-top:4px">${esc(a.who)} wants to open your shop. Only say yes if its screen shows this number.</p><p class="digits">${esc(a.digits)}</p><div class="acts"><button class="btn go" data-letin="${esc(a.id)}">Let it in</button><button class="btn" data-letout="${esc(a.id)}">No</button></div>` : ''; };
 
 // The rest. Each one says how it is, and has one thing to press.
@@ -41,7 +41,7 @@ V.devices = () => `<div class="page"><div class="head"><h1>Devices</h1></div><di
 
 if (!ALONE) {
   BLOCKS.push(
-    { group: 'Devices', title: 'The side bar', top: true, at: 1, words: 'tab page menu add show', html: () => `<div class="setrows in">${settingRow(setBy.get('devicesTab'))}</div>` },
+    { group: 'Devices', title: 'The side bar', more: true, words: 'tab page menu add show', html: () => `<div class="setrows in">${settingRow(setBy.get('devicesTab'))}</div>` },
     { group: 'Devices', title: 'Connect a phone', top: true, at: 2, words: 'qr code link scan android iphone tablet wifi pair', html: () => `<h3>Connect a phone</h3>${phonePanel()}` },
     ...DEVICES.map(([t, html, note, words]) => ({ group: 'Devices', title: t, fold: note, words, html: () => `<h3>${t}</h3>${html()}` })));
 }

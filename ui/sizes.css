@@ -15,10 +15,12 @@ nav{position:relative;isolation:isolate}.navhi{position:absolute;left:14px;right
 @media(min-width:901px){.slim nav{padding-left:10px;overflow:visible}.slim nav>button{justify-content:center;padding:0;position:relative}.slim nav>button>span,.slim nav .up p{display:none}.slim nav>button.name{font-size:0;gap:0;padding:0}.slim nav i{position:absolute;right:2px;top:2px;font-size:12px}.slim .navhi{left:10px}.slim nav .up{padding:6px 0}.slim nav .up .btn{padding:0;font-size:13px;white-space:normal}}
 /* Drop-downs */
 .fold{border-top:1px solid var(--line);margin-top:12px}.fold+.fold,.setblock+.fold{margin-top:0}.setblock+.fold,.setrows+.fold{margin-top:16px}
-.foldh{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 4px}.foldh h3{flex:none}.foldh .i{margin-left:auto;color:var(--dim);transition:transform .22s ease-in-out}.foldh:hover .i{color:var(--ink)}.fold.open>.foldh .i{transform:rotate(180deg)}
+#setlist .foldh{padding:0}.foldh{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 4px}.foldh h3{flex:none}.foldh .sm{line-height:1.3;padding:6px 0}.foldh .i{margin-left:auto;color:var(--dim);transition:transform .22s ease-in-out}.foldh:hover .i{color:var(--ink)}.fold.open>.foldh .i{transform:rotate(180deg)}
 .foldb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease-in-out}.foldb>div{min-height:0;overflow:hidden;visibility:hidden;opacity:0;transition:opacity .24s ease-in-out,visibility 0s .24s}
 .fold.open>.foldb{grid-template-rows:1fr}.fold.open>.foldb>div{visibility:visible;opacity:1;transition:opacity .24s ease-in-out,visibility 0s}
 .foldb .setrows{margin:0 0 10px}.foldb .setblock{margin:0;padding:0 0 16px;border:0}.foldb .setblock>h3:first-child{display:none}.foldb .setblock>h3:first-child+p{margin-top:0!important}
+/* Settings under Advanced keep their headings, because more than one thing stands there */
+.deep{padding-bottom:10px}.deep .sub{margin-top:14px}.deep>.sub:first-child{margin-top:4px}.foldb .deep .setblock{margin-top:14px;padding:14px 0 0;border-top:1px solid var(--line)}.foldb .deep>.setblock:first-child{margin-top:0;padding-top:0;border-top:0}.foldb .deep .setblock>h3:first-child{display:block}
 /* Softly in and softly out */
 button,.btn,input,select,textarea,.chips button,tr[data-i],tr[data-o],.bcard{transition:background-color .15s ease-in-out,border-color .15s ease-in-out,color .15s ease-in-out,opacity .15s ease-in-out,box-shadow .15s ease-in-out}
 .btn:active,.tile:active{transform:scale(.985)}

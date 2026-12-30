@@ -6,7 +6,7 @@ const presetSays = p => [p.box && [p.box.long, p.box.wide, p.box.high].map(sizeB
 const presetPart = open => !open.length || S.far || limited() ? '' : `<div class="presets">${presetList().map((p, i) => `<button class="btn" data-preset="${i}" title="${esc(presetSays(p))}">${esc(p.name)}</button>`).join('')}<button class="link sm" data-presets>${presetList().length ? 'Edit' : 'Set up one-tap choices'}</button></div>`;
 D.presets = d => {
   const all = presetList(), t = d.typed;
-  return `<h2>One-tap choices</h2><p class="dim" style="margin-top:4px">Press one beside an order, and its box, service and the rest are set. Leave out what it shouldn’t change.</p>
+  return `${headed('One-tap choices', 'Press one beside an order, and its box, service and the rest are set. Leave out what it shouldn’t change.', 'h2')}
   ${all.length ? `<ul class="blist">${all.map((p, i) => `<li><div><b class="text">${esc(p.name)}</b><small>${esc(presetSays(p))}</small></div><button class="btn sq" data-presetgone="${i}" aria-label="Remove ${esc(p.name)}">${icon('close')}</button></li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:18px">New one</h3><div class="two2" style="margin-top:6px"><div><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="24" placeholder="Small, ground" value="${esc(t.name || '')}" autocomplete="off"></div>
   <div><label for="p-box">Box</label><select id="p-box" data-presetf="box"><option value="">Leave as it is</option>${savedBoxes().map((b, i) => `<option value="${i}"${t.box === String(i) ? ' selected' : ''}>${esc(boxName(b))}</option>`).join('')}</select></div></div>

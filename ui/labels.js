@@ -10,7 +10,7 @@ const boxName = b => `${b.name}, ${[b.long, b.wide, b.high].map(sizeBox).join(' 
 
 // Above the size of the box: the ones that were saved.
 const boxPick = () => { const all = savedBoxes(); return `<div class="split boxes1">${all.length ? `<select data-savedbox aria-label="Saved boxes"><option value="">Pick a box…</option><option value="app">Let the app pick</option>${all.map((b, i) => `<option value="${i}">${esc(boxName(b))}</option>`).join('')}</select>` : '<span class="dim sm">Use the same boxes a lot?</span>'}<button class="link" data-boxes>${all.length ? 'Change' : 'Save them'}</button></div>`; };
-D.boxes = d => `<h2>Your boxes</h2><p class="dim" style="margin-top:4px">Saved ones are one press away when you make a label.</p>
+D.boxes = d => `${headed('Your boxes', 'Saved ones are one press away when you make a label.', 'h2')}
   ${savedBoxes().length ? `<ul class="links tagl">${savedBoxes().map((b, i) => `<li><span>${esc(boxName(b))}</span><button class="link" data-boxgone="${i}">Remove</button></li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:16px">Add one</h3><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" placeholder="Small box" value="${esc(d.typed.name || '')}" autocomplete="off"></div>
   <div class="sizes" style="margin-top:8px">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="k-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="k-${k}" data-key="${k}" inputmode="decimal" value="${esc(d.typed[k] || '')}"></div>`).join('')}</div>
@@ -48,7 +48,7 @@ D.cancellabel = d => {
 };
 
 // The price of a box before there is an order.
-D.guess = d => `<h2>What would it cost?</h2><p class="dim" style="margin-top:4px">From where you ship to any ZIP code in the US. Nothing is bought.</p>
+D.guess = d => `${headed('What would it cost?', 'From where you ship to any ZIP code in the US. Nothing is bought.', 'h2')}
   <div class="sizes" style="margin-top:14px"><div><label for="k-zip">ZIP code</label><input id="k-zip" data-key="zip" inputmode="numeric" maxlength="10" value="${esc(d.typed.zip || '')}" autocomplete="off"></div><div><label for="k-w">${inGrams() ? 'Grams' : 'Ounces'}</label><input id="k-w" data-key="w" inputmode="decimal" value="${esc(d.typed.w || '')}"></div></div>
   <div class="sizes" style="margin-top:8px">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="k-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="k-${k}" data-key="${k}" inputmode="decimal" value="${esc(d.typed[k] || '')}"></div>`).join('')}</div>
   ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}

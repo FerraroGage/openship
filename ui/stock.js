@@ -21,8 +21,8 @@ D.stock = d => {
   if (!c) return `<h2>Stock counts on ${name}</h2><p class="dim">Looking…</p>`;
   const off = offs(c), lone = strays(c), named = lone.filter(l => l.sku), none = uncounted(c).length, right = c.list.length - off.length - lone.length - none, gone = off.filter(l => !l.want).length;
   const busy = d.busy ? ' disabled' : '';
-  return `<h2>Stock counts on ${name}</h2>
-    <p class="dim" style="margin-top:4px">${c.on ? 'These are kept the same by themselves, within half a minute of a change.' : `See what would change first. Nothing on ${name} changes until you press the button.`}</p>
+  return `${headed(`Stock counts on ${name}`, 'They are kept the same as your shelf by themselves, within half a minute of a change.', 'h2')}
+    ${c.on ? '' : `<p class="dim" style="margin-top:4px">See what would change first. Nothing on ${name} changes until you press the button.</p>`}
     ${d.bad || c.woe ? `<p class="warn" style="margin-top:12px">${esc(d.bad || c.woe)}</p>` : ''}
     ${d.busy === 'look' && !c.list.length ? `<p class="dim" style="margin-top:14px">Asking ${name} what you sell…</p>` : !c.list.length ? `<p class="empty">Nothing for sale was found on ${name}.</p>` : `
     <div class="stat3"><div><strong>${right}</strong><span>right already</span></div><div><strong>${off.length}</strong><span>to change</span></div><div><strong>${lone.length}</strong><span>without a part here</span></div></div>

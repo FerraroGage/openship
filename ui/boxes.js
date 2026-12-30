@@ -22,7 +22,7 @@ const joinHint = () => {
 };
 D.joins = () => {
   const d = doors();
-  return `<h2>More than one order to the same address</h2><p class="dim" style="margin-top:4px">In one box you pay for one label. Every store still gets the tracking number for its own order.</p>
+  return `${headed('More than one order to the same address', 'In one box you pay for one label. Every store still gets the tracking number for its own order.', 'h2')}
     ${d.length ? `<ul class="links joins">${d.map(g => `<li><div><b>${esc(g[0].to.name)}</b><p class="sm">${g.map(o => esc(o.no)).join(', ')}</p><p class="dim sm">${esc([g[0].to.city, g[0].to.state].filter(Boolean).join(', '))}, ${many(sum(g.map(units)), 'part')}</p></div><button class="btn" data-join="${g.map(o => o.id)}">One box</button></li>`).join('')}</ul>` : '<p class="empty">Everything is put together.</p>'}
     <div class="acts">${d.length > 1 ? `<button class="btn go" data-joinall>One box for each buyer</button>` : ''}<button class="btn${d.length ? '' : ' go'}" data-shut>${d.length ? 'Close' : 'Done'}</button></div>`;
 };
@@ -61,7 +61,7 @@ const viewIs = v => JSON.stringify(VIEWKEYS.map((_, i) => v.is[i] || ''));
 const inView = v => { const was = VIEWKEYS.map(k => S[k]); VIEWKEYS.forEach((k, i) => { S[k] = v.is[i] || ''; }); const n = seen().length; VIEWKEYS.forEach((k, i) => { S[k] = was[i]; }); return n; };
 const savedViews = () => { const all = savedList('views'); return all.length ? `<div class="saved" role="group" aria-label="Saved filters">${all.map((v, i) => { const on = viewIs(v) === viewNow(); return `<button data-saved="${i}" aria-pressed="${on}">${esc(v.name)}<span>${inView(v)}</span></button>${on ? `<button class="link" data-unsave="${i}">Remove</button>` : ''}`; }).join('')}</div>` : ''; };
 const maySave = () => (S.store || S.service || S.dueBy || S.tag || S.door || S.byWho || S.oq) && !savedList('views').some(v => viewIs(v) === viewNow());
-D.saveview = d => `<h2>Save these filters</h2><p class="dim" style="margin-top:4px">They stand above the list, one press away.</p><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" value="${esc(d.typed.name || '')}" autocomplete="off"></div><div class="acts"><button class="btn go" data-dosave>Save</button><button class="btn" data-shut>Cancel</button></div>`;
+D.saveview = d => `${headed('Save these filters', 'They stand above the list, one press away.', 'h2')}<div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" value="${esc(d.typed.name || '')}" autocomplete="off"></div><div class="acts"><button class="btn go" data-dosave>Save</button><button class="btn" data-shut>Cancel</button></div>`;
 
 // Everything to fetch for these orders, in the order of the shelves.
 S.fetched = new Set();
@@ -80,7 +80,7 @@ D.picks = d => {
     <div class="acts"><button class="btn go" data-packthese="${d.ids}">Start packing</button>${S.far ? '' : '<button class="btn" data-pickprint>Print</button>'}<button class="btn" data-shut>Close</button></div>`;
 };
 // The weight of every kind of box that has none yet, in one go.
-D.weights = d => `<h2>What do these weigh?</h2><p class="dim" style="margin-top:4px">With the box, in ${inGrams() ? 'grams' : 'ounces'}. It’s remembered for everything with the same things in it.</p>
+D.weights = d => `${headed('What do these weigh?', 'It’s remembered for everything with the same things in it.', 'h2')}<p class="dim">With the box, in ${inGrams() ? 'grams' : 'ounces'}</p>
   <ul class="links">${d.keys.map((k, i) => { const g = S.orders.filter(o => o.key === k), o = g[0], w = weighs(o).oz; return `<li class="ww"><div><b>${o.lines.map(l => esc(thing(l))).join('<br>')}</b><p class="dim sm">${many(g.filter(x => d.ids.includes(x.id)).length, 'box', 'boxes')}${w ? `, the parts weigh ${weightShown(w)}` : ''}</p></div><input id="k-w${i}" data-key="w${i}" inputmode="decimal" aria-label="Weight" value="${esc(d.typed[`w${i}`] || '')}"></li>`; }).join('')}</ul>
   <div class="acts"><button class="btn go" data-saveweights>Save</button><button class="btn" data-shut>Cancel</button></div>`;
 

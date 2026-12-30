@@ -76,9 +76,12 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 .ready{display:flex;flex-direction:column}.ready .hero{flex-direction:column;align-items:stretch}
 
 /* Stores and Settings */
-.acc{grid-template-columns:38px minmax(0,1fr)}.acc>.btn{grid-column:2;justify-self:start;margin-top:6px}
+
 #setpage .head input{flex:1 1 100%}.setp{display:block;margin-top:10px}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav:empty{display:none}.setpages button{min-height:60px}.whois button{min-height:44px;flex:1;padding:0 4px}.vgrid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.whois{padding:0 6px 6px}.vo:has(.whois){padding-right:0}
 #setlist .panel{padding:16px}.setrow{grid-template-columns:minmax(0,1fr) 250px}.setrow.switch{grid-template-columns:minmax(0,1fr) auto}
+
+/* As big as a thumb, and no taller than the line it stands on */
+.tipb{width:44px;height:44px;margin:-12px -10px -12px -6px}.tipb svg.i{width:21px;height:21px}
 
 /* Windows over the screen */
 .veil{padding:0;place-items:end stretch}.dlg,.dlg.big{max-width:none;border-radius:16px 16px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:calc(100% - 24px - env(safe-area-inset-top))}
@@ -89,7 +92,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 @media(min-width:601px) and (max-width:900px){
 main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 .head .grow{display:block}.head>h1{flex:none}.pv-head h1{padding-top:4px}
-.home :is(.span5,.span7):not(.hero,.stack){grid-column:span 6!important}.home .hero+.span5.span5{grid-column:span 12!important}.acc{grid-template-columns:38px minmax(0,1fr) auto}.acc>.btn{grid-column:3;margin:0}
+.home :is(.span5,.span7):not(.hero,.stack){grid-column:span 6!important}.home .hero+.span5.span5{grid-column:span 12!important}
 .ptools #q{flex:1 1 200px}.ptools select{flex:0 1 150px}.ptools [data-by=sort]{flex:0 1 230px}
 .cmds,.cmds.cmds{grid-template-columns:repeat(4,minmax(0,1fr))}.veil{place-items:center;padding:24px}.dlg,.dlg.big{max-width:600px;border-radius:14px}
 .pv-in>div{display:flex;flex-direction:column;gap:12px}
@@ -99,6 +102,8 @@ main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 /* These need a big screen */
 .head .micchip{display:inline-flex}.head:has(.micchip)>.btn{flex:1 0 auto;justify-content:center;padding:0 7px;font-size:15px;gap:6px}.head:has(.micchip){gap:8px 6px}.head :is([data-import],[data-screen],[data-monitors],[data-phone]){display:none}
 .head>.tabs{order:1;flex:1 0 100%}.head>#note{order:2;flex:1 0 100%}
+
+.acc:has(>div>p.dim)>.btn{grid-column:2;justify-self:start;margin-top:6px}
 
 /* Rows as cards */
 .parts,.parts tbody{display:block}.parts thead{display:none}

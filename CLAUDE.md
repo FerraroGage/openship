@@ -81,7 +81,8 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/doors.rs`, `ui/devices.js`, `ui/knock.html`, `android/src/Find.java` | Who is linked, who asks to be let in (the same four digits on both screens, and a yes on the PC), and the call every other second that lets phones find this PC (UDP 8718). The panels of the Devices page, which also stand in Settings and in the setup. Try it with `scripts/devices.py` |
 | `src-tauri/src/afar.rs` | The linked phone as a microphone and speaker. `sound.rs` treats it as one more device |
 | `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
-| `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it. `PAGES` names the pages, and one shows at a time. `openSet('Shipping')` leads to one |
+| `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it. `PAGES` names the pages, and one shows at a time. `openSet('Shipping')` leads to one, and `openSet('Stores', '.fees')` also opens the drop-down that the thing is in. `more: true` puts a setting or a block under “Advanced” at the end of its page, so that a page starts with about seven things. `help` goes behind the round “i”, `note` stays in sight |
+| `ui/parts.js` | Small pieces for every screen. `tip(text)` is the round “i” with a bubble, `headed(title, why)` a heading with one. An explanation goes in there. What to do next, what went wrong, prices, limits and warnings stay in sight |
 | `ui/voices.js` | The list of voices in Settings and the ways to add one |
 | `ui/sound.js` | Microphones, speakers and “Try it out”, in Settings and in the setup |
 | `ui/setup.js`, `setup.css` | The first setup. One entry in `STEPS` for each step. The setting `setup` keeps how far someone came. The preview shows it with `#setup` at the end of the address |

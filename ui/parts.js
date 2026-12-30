@@ -19,6 +19,7 @@ const DRAW = {
   hold: '<path d="M9 6v12M15 6v12"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.3v4.7M12 7.9h.01"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v2.5"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
@@ -31,6 +32,10 @@ const DRAW = {
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DRAW[n]}</svg>`;
+// A round “i” that keeps an explanation until somebody wants it. What to do next, what went wrong, prices and limits stay in sight.
+const tip = text => `<button data-tipof="${esc(text)}" type="button" class="tipb" aria-label="What is this?">${icon('info')}</button>`;
+// A heading with one behind it.
+const headed = (title, why, tag = 'h3') => `<div class="headed"><${tag}>${title}</${tag}>${why ? tip(why) : ''}</div>`;
 const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', wix: 'Wix', godaddy: 'GoDaddy', woo: 'WooCommerce', squarespace: 'Squarespace', bigcommerce: 'BigCommerce', magento: 'Magento', site: 'Your website', sample: 'Sample', file: 'From a file', hand: 'Made here' };
 // Where an order really came from. Sample orders pretend to be from one of the stores.
 const shopOf = o => o.via || o.store;
@@ -97,3 +102,45 @@ const age = t => {
   const h = (Date.now() - new Date(t)) / 36e5;
   return !(h >= 0) ? '' : h < 1 ? 'just now' : h < 24 ? many(Math.floor(h), 'hour') : many(Math.floor(h / 24), 'day');
 };
+
+// The bubble that tip() opens: by a press, by staying on it with the mouse, or with Enter. There is one for the whole app.
+{
+  const box = Object.assign(document.createElement('div'), { id: 'why' });
+  box.setAttribute('role', 'tooltip'); box.setAttribute('aria-live', 'polite');
+  document.body.append(box);
+  let at = null, pressed = false, soon = 0, place = null;
+  const shut = () => {
+    clearTimeout(soon); if (!at) return;
+    at.removeAttribute('aria-describedby'); at = null; pressed = false; box.classList.remove('on'); box.textContent = '';
+  };
+  const put = () => {
+    const b = at.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, W = document.documentElement.clientWidth, below = b.bottom + 6 + h <= innerHeight - 10 || b.top < h + 16;
+    place = [b.left, b.top];
+    box.style.left = `${Math.max(10, Math.min(W - w - 10, b.left + b.width / 2 - Math.min(w / 2, 40)))}px`;
+    box.style.top = `${Math.max(10, Math.min(innerHeight - h - 10, below ? b.bottom + (b.height > 30 ? -6 : 6) : b.top - h - (b.height > 30 ? -6 : 6)))}px`;
+  };
+  const show = (b, press) => {
+    if (at !== b) { shut(); at = b; box.textContent = b.dataset.tipof; b.setAttribute('aria-describedby', 'why'); box.classList.add('on'); put(); glide(box, { opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }, 160); }
+    clearTimeout(soon); pressed ||= press;
+  };
+  const near = e => e.target.closest?.('.tipb,#why');
+  // On the window, so that it comes before everything that the pages do with a press or a key.
+  addEventListener('click', e => {
+    const b = e.target.closest?.('.tipb');
+    if (b) { e.preventDefault(); e.stopPropagation(); return at === b && pressed ? shut() : show(b, true); }
+    if (at && !box.contains(e.target)) shut();
+  }, true);
+  addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    const n = near(e), b = n?.matches('.tipb') ? n : null;
+    clearTimeout(soon);
+    if (b && b !== at) soon = setTimeout(() => b.isConnected && show(b, false), 350);
+    else if (!n && at && !pressed) soon = setTimeout(shut, 180);
+  }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && at) { e.preventDefault(); e.stopImmediatePropagation(); shut(); } }, true);
+  addEventListener('focusout', e => { if (e.target === at) shut(); }, true);
+  addEventListener('scroll', e => { if (at && e.target !== box && (b => !b.width || Math.hypot(b.left - place[0], b.top - place[1]) > 2)(at.getBoundingClientRect())) shut(); }, true);
+  addEventListener('resize', shut);
+  // The page was drawn again: it stays beside its button, or goes with it.
+  new MutationObserver(() => { if (!at) return; if (!at.isConnected || box.textContent !== at.dataset.tipof) return shut(); if (!at.hasAttribute('aria-describedby')) at.setAttribute('aria-describedby', 'why'); const b = at.getBoundingClientRect(); if (Math.hypot(b.left - place[0], b.top - place[1]) > 2) put(); }).observe(document.body, { childList: true, subtree: true, attributeFilter: ['aria-describedby'] });
+}

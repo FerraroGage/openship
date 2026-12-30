@@ -89,7 +89,7 @@ const linkCard = (id, d) => {
   return `<li>${LOGOS_FOR(id)}<div><b>${a.name}</b>${state}</div>${s.ok || s.busy ? '' : s.bad ? `<button class="btn" data-linktry="${id}">Try again</button>` : miss.length && KEYS[id] ? `<button class="btn" data-linkhow="${id}">Where is it?</button>` : ''}</li>`;
 };
 const LOGOS_FOR = id => STORE[id] || CARRIERS[id] || id === 'shippo' ? logo(id, true) : `<span class="lg">${icon(['fish', 'eleven', 'cartesia'].includes(id) ? 'mic' : 'link')}</span>`;
-D.linkall = d => `<h2>Link your accounts</h2><p class="dim" style="margin-top:4px">Copy a key on any site and paste it here, or copy the whole page. OpenShip sees what it’s for and checks it.</p>
+D.linkall = d => `${headed('Link your accounts', 'Copy a key on any site and paste it here, or copy the whole page. OpenShip sees what it’s for and checks it.', 'h2')}
   <div class="f"><label for="keys">Paste here</label><textarea id="keys" rows="2" autocomplete="off" spellcheck="false" placeholder="A key, some keys, or an address"></textarea></div>
   ${d.no.map(n => `<p class="warn" style="margin-top:10px">${esc(n)}</p>`).join('')}
   ${d.ask.map(([v, ...may], n) => `<div class="which"><p>What is the key that ends in <b>${esc(v.slice(-4))}</b> for?</p><div class="chips">${may.map(m => `<button class="btn" data-linkis="${n} ${m}">${partName(m)}</button>`).join('')}<button class="btn" data-linkis="${n} ">Leave it out</button></div></div>`).join('')}

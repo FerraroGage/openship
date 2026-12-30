@@ -23,7 +23,7 @@ D.customs = d => {
     <div><label for="cu-price-${i}">Worth, each</label><input id="cu-price-${i}" data-cus="price-${i}" inputmode="decimal" value="${esc(g.typed ?? (g.price / 100).toFixed(2))}" autocomplete="off"></div></div>
     <div class="cusr"><div><label for="cu-pick-${i}">Tariff code for</label>${customsPick(`cu-pick-${i}`, [['', 'Another code'], ...TARIFFS], TARIFFS.some(t => t[0] === g.hs) ? g.hs : '')}</div>
     <div><label for="cu-hs-${i}">Tariff code</label><input id="cu-hs-${i}" data-cus="hs-${i}" inputmode="numeric" maxlength="14" placeholder="8450.90" value="${esc(g.dots ?? tariffShown(g.hs))}" autocomplete="off"></div></div></fieldset>`;
-  return `<h2>Customs form for ${esc(o.no)}</h2><p class="dim" style="margin-top:4px">To ${esc(goesTo(o))}. What you fill in for a part is there again the next time.</p>
+  return `${headed(`Customs form for ${esc(o.no)}`, 'What you fill in for a part is there again the next time.', 'h2')}<p class="dim">To ${esc(goesTo(o))}</p>
     ${f.goods.map(good).join('')}
     <div class="cusr"><div><label for="cu-kind">In the box</label>${customsPick('cu-kind', IN_BOX, f.kind)}</div><div><label for="cu-back">If it can’t be delivered</label>${customsPick('cu-back', [['RETURN', 'Send it back to me'], ['ABANDON', 'Throw it away']], f.back)}</div></div>
     <div class="cusr"><div><label for="cu-pays">Duties are paid by</label>${customsPick('cu-pays', [['DDU', 'The buyer'], ['DDP', 'Me (not with USPS)']], f.pays)}</div>${o.to.phone ? '' : `<div><label for="cu-phone">The buyer’s phone</label><input id="cu-phone" data-cus="phone" inputmode="tel" maxlength="30" value="${esc(f.phone)}" autocomplete="off"></div>`}</div>

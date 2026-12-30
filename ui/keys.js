@@ -8,7 +8,7 @@ const SHORTCUTS = [
 const keyRows = () => `<div class="keylist">${SHORTCUTS.map(([k, t]) => `<div><span>${k.split(' ').map(x => /^(to|or)$/.test(x) ? ` ${x} ` : `<kbd>${x}</kbd>`).join('')}</span><span>${t}</span></div>`).join('')}</div>`;
 D.keys = () => `<h2>Keyboard shortcuts</h2>${keyRows()}<div class="acts"><button class="btn go" data-shut>Done</button></div>`;
 Object.assign(A, { keys() { S.dialog = { kind: 'keys' }; draw(); } });
-BLOCKS.push({ group: 'Orders and packing', title: 'Keyboard shortcuts', words: 'keys hotkeys keyboard ctrl shortcut', when: () => !SMALL.matches && !S.far, html: () => '<div class="split"><div><h3>Keyboard shortcuts</h3><p class="dim" style="margin-top:2px">For pages, labels, slips and more. F1 shows them anywhere.</p></div><button class="btn" data-keys>See them</button></div>' });
+BLOCKS.push({ group: 'Orders and packing', title: 'Keyboard shortcuts', more: true, words: 'keys hotkeys keyboard ctrl shortcut', when: () => !SMALL.matches && !S.far, html: () => `<div class="split">${headed('Keyboard shortcuts', 'For pages, labels, slips and more. F1 shows them anywhere.')}<button class="btn" data-keys>See them</button></div>` });
 document.addEventListener('keydown', guard(async e => {
   if (e.key === 'F1') { e.preventDefault(); if (!S.setup && !S.dialog) A.keys(); return; }
   if (S.setup || S.dialog) return;

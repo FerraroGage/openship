@@ -144,7 +144,7 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 
 **New order** on the Orders page is for a call, a visit, or anything else that has to go out. Paste a whole address into the name box, and it sorts itself into the right fields. Add your parts by name or number, or type something that isn't on your list. The order is packed, shipped and counted like any other, and no store hears about it. **Change it** and **Delete it** work until it has a label.
 
-Tick **Keep this address for next time**, and the buyer stands in the address book. The next time they come up as soon as you start typing. The list is under **Settings, Orders and packing**.
+Tick **Keep this address for next time**, and the buyer stands in the address book. The next time they come up as soon as you start typing. The list is under **Settings, Orders and packing, Advanced**.
 
 **Change the address**, beside an order from a store, sends that one order somewhere else. The store isn't told. If the buyer changes the address there later, theirs counts again.
 
@@ -164,7 +164,7 @@ A message that comes with an order stands on it, in the list as **Message** and 
 
 What a buyer filled in for one part, like a name to put on it or a model number, stands under that part in quotation marks. Shopify, Etsy, Wix, Squarespace and BigCommerce give it that way. WooCommerce and Magento mix it with what was picked, so there it stands with the size and the color. eBay, Walmart, Amazon, GoDaddy and other websites don't say it for each part, only for the whole order or not at all. The voice says that there is a message, and never reads the buyer's words.
 
-**Settings, Orders and packing** can hold every new order with a message until you've read it.
+**Settings, Orders and packing, Advanced** can hold every new order with a message until you've read it.
 
 ## Waiting, and who packs it
 
@@ -264,13 +264,13 @@ Shipping labels are bought through your own [Shippo](https://goshippo.com) accou
 
 - Without a key, no labels can be bought or printed here.
 - A key that starts with `shippo_test_` gives test labels. They cost nothing and can't be mailed.
-- A key that starts with `shippo_live_` buys real postage. The app reads out the price and buys nothing until you say yes, unless you set a limit under **Settings**.
+- A key that starts with `shippo_live_` buys real postage. The app reads out the price and buys nothing until you say yes, unless you set a limit under **Settings, Shipping, Advanced**.
 
 Fill in where you ship from under **Settings** first.
 
-**Get the price** shows what every carrier asks, with the days it takes, and marks the cheapest and the quickest. The app picks USPS unless another carrier is cheaper by more than 50 cents. Press another one to change it. Which carrier is preferred, and how much more it may cost, is under **Settings**.
+**Get the price** shows what every carrier asks, with the days it takes, and marks the cheapest and the quickest. The app picks USPS unless another carrier is cheaper by more than 50 cents. Press another one to change it. Which carrier is preferred is under **Settings, Shipping**, and how much more it may cost is there under **Advanced**.
 
-- **Cover and signature.** In the side panel, tick the cover for what the buyer paid, or ask for a signature. Both are in the price that's shown. Under **Settings** you can have them on by themselves from a certain amount.
+- **Cover and signature.** In the side panel, tick the cover for what the buyer paid, or ask for a signature. Both are in the price that's shown. Under **Settings, Shipping, Advanced** you can have them on by themselves from a certain amount.
 - **Saved boxes.** Press **Save them** above the size of the box. After that a box is one press.
 - **A cheaper box.** **Get the price** also asks what it costs in up to three more of your saved boxes, and takes the cheapest carrier, service and box together. When that is another box than usual, it says which one and how much you save. The Pack page, the other monitors and the order show that box, because the label is only for that one. **Keep the** and the size of the old box goes back to it.
   - It never picks a box that is too small. When every part has a size under Products, it tries boxes that they fit in. Without sizes, it only tries boxes that are at least as big every way as the one you use.
@@ -310,7 +310,7 @@ If you remove an address, the orders that wait there go from the main one.
 
 With more than one address, a part shows **Where they are** under its count. Say how many are at the other address, and the rest is at the main one. What ships comes off the shelf of the address it goes from, and a delivery asks where the parts go.
 
-**Settings, Shipping, Postage** can send new orders from the address that has the parts, when the main one doesn't have all of them. What you or a rule picks stays. An order says when something isn't at its address, and where it is.
+**Settings, Shipping, Advanced** can send new orders from the address that has the parts, when the main one doesn't have all of them. What you or a rule picks stays. An order says when something isn't at its address, and where it is.
 
 ## Sending abroad
 
@@ -342,7 +342,7 @@ You don't need this to buy USPS labels. It shows USPS's own prices next to the o
 2. Under **My Apps**, add an app and accept its terms.
 3. Copy the **Consumer Key** and **Consumer Secret** into OpenShip, under **Stores**.
 
-USPS can also check addresses before you buy a label. It asks for a paid licence for that, so it is off until you turn it on under **Settings**. When USPS writes an address another way, you see both and pick one.
+USPS can also check addresses before you buy a label. It asks for a paid licence for that, so it is off until you turn it on under **Settings, Shipping, Advanced**. When USPS writes an address another way, you see both and pick one.
 
 [What each shipping company gives a small seller](shipping.md) has the details.
 
@@ -377,7 +377,7 @@ A headset works best. With speakers, the app leaves its own voice out of what it
 
 ### Turning words off
 
-**Settings, Listening, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
+**Settings, Listening, Advanced, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
 
 ### Microphone and speakers
 
@@ -387,7 +387,7 @@ Under **Settings, Listening**, every microphone has a bar that shows what it hea
 
 - **Find my microphone** listens with all of them while you say one sentence, and picks the one that hears you best. It says why. A quiet microphone can win too, because OpenShip turns it up.
 - **Lock this microphone** means that no other one is ever used. When it is unplugged, OpenShip says so and waits, and goes on by itself when it is back. Without the lock, another microphone steps in when yours is gone or gives no sound for eight seconds, and yours takes over again when it is back.
-- **Microphone boost** is automatic. Pick a fixed amount if that suits your microphone better.
+- **Microphone boost**, under **Advanced** there, is automatic. Pick a fixed amount if that suits your microphone better.
 - **Speakers**, under **Settings, Voice**: press one to use it, and it says a sentence. When they are unplugged, OpenShip reads out on others and says so.
 
 All of this counts right away, also in the middle of packing, and so do another voice, its speed and the volume. OpenShip remembers what you picked after a restart, also when Windows changes its own choice.
@@ -432,7 +432,7 @@ Under **Stores**, new orders can come in like on a real day: one, five, a rush o
 ## Reports
 
 - **Money** compares with the same number of days before, once orders here go back that far. What is left counts only orders where every part has a cost. Costs are filled in under **Products**.
-- **Fees** are empty until you fill in your percentage for each store under **Settings, Stores**. There is a place for a fixed fee on each order too, like 30 cents. Then you also see what is left after fees.
+- **Fees** are empty until you fill in your percentage for each store under **Settings, Stores, Advanced**. There is a place for a fixed fee on each order too, like 30 cents. Then you also see what is left after fees.
 - **What to order** goes by the last 90 days, or by all there is once that is 14 days. It takes off what waiting orders need. A part that sold once shows up only when it is out.
 - **Packing speed** runs from one **Next** to the following one. Breaks of more than 20 minutes don't count.
 - **Shipping** knows how long parcels take only for the ones it can follow.
@@ -456,9 +456,15 @@ Under **Reports, QuickBooks** you make a file with your sales for QuickBooks Onl
 
 QuickBooks Desktop doesn't take this file.
 
+## Settings
+
+Each page of Settings starts with what most people change. The rest is at the end of the page, under **Advanced**. The search looks through everything.
+
+A round **i** beside a word explains it. Press it, or keep the mouse on it for a moment. Warnings, prices and limits are always in sight.
+
 ## Sizes and motion
 
-Drag the gap beside the side bar, or the one between two panels, to make them wider or narrower. A very narrow side bar shows only its pictures. Press a gap twice to put it back, or use **Put them all back** under **Settings, Look**. With the keyboard, the arrow keys do the same.
+Drag the gap beside the side bar, or the one between two panels, to make them wider or narrower. A very narrow side bar shows only its pictures. Press a gap twice to put it back, or use **Put them all back** under **Settings, Look, Advanced**. With the keyboard, the arrow keys do the same.
 
 **Move things softly**, on the same page, turns the motion off.
 
@@ -484,7 +490,7 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **At the end of a list** you see how it went: orders an hour, how long it took, and what a label cost on average. **Settings, Orders and packing, Go to the next one after the label** counts a group as packed once its labels are printed, and the next one comes up by itself.
 
-**Short names.** A SKU like `2PK-WP-341241-BELT` is long to read and to say, so **Now and just packed** calls it 2PK 1241: how many are in the pack, and the end of the number. When two parts on the list would end the same, both get more of their number, so they never look alike. **Settings, Voice, How it calls a part** has the voice use these names too.
+**Short names.** A SKU like `2PK-WP-341241-BELT` is long to read and to say, so **Now and just packed** calls it 2PK 1241: how many are in the pack, and the end of the number. When two parts on the list would end the same, both get more of their number, so they never look alike. **Settings, Voice, Advanced, How it calls a part** has the voice use these names too.
 
 **The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Once there is a price it can be another one that costs less to send. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
 
@@ -494,7 +500,7 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
 
-**Settings, Devices** has everything that is connected: your phone, the printers, a scale, monitors, sound and a bar code scanner. Each one says whether it works. Tick **Show Devices in the side bar** there to get a page of its own for it.
+**Settings, Devices** has everything that is connected: your phone, the printers, a scale, monitors, sound and a bar code scanner. Each one says whether it works. Tick **Show Devices in the side bar** there, under **Advanced**, to get a page of its own for it.
 
 **Connect a phone** shows a code right on that page. Point the phone's camera at it. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks. The list under the code says who is connected.
 
@@ -510,11 +516,11 @@ If the phone can't open it, press **My phone can't open it** under the code on t
 
 **Talk through the phone.** In the OpenShip app for Android, press **Scan the code**, and then **Talk through this phone** on the Pack page. The phone is then the PC's microphone and speaker. The PC does the listening, so it needs its voice files, and nothing leaves your own Wi-Fi. It stops when you leave the app. Browsers don't allow the microphone over a link like this, so on an iPhone you press the buttons, and the phone can read out what to pack.
 
-What you say into the phone can do everything except pay. **Settings, Devices, Pay for labels by voice** changes that.
+What you say into the phone can do everything except pay. **Settings, Devices, Advanced, Pay for labels by voice** changes that.
 
 The real work stays on the PC, so OpenShip has to be open there. From another device you can look at everything, pack, print a label again, change products, counts and places, put orders on hold and write notes. Buying labels, connecting stores, importing, updates and most settings are only on the PC. Colors and sorting are kept on each device.
 
-The link inside your network isn't encrypted. That is why buyers' streets, ZIP codes and phone numbers stay on the PC. **Settings, Devices** can let them through, but then someone else on the same Wi-Fi could read them. Names and towns are shown.
+The link inside your network isn't encrypted. That is why buyers' streets, ZIP codes and phone numbers stay on the PC. **Settings, Devices, Advanced** can let them through, but then someone else on the same Wi-Fi could read them. Names and towns are shown.
 
 The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, the Android app finds it again, and a browser needs the code once more.
 

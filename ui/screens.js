@@ -21,8 +21,8 @@ const monitorMap = on => {
 const picked = () => S.scr.list.find(o => o.id === S.scr.at);
 const screenPart = (o, place) => {
   const open = S.scr.open.includes(o.id), chip = (key, now, l) => `<div class="chips" role="group">${l.map(([k, n]) => `<button data-${key}="${k}" aria-pressed="${now === k}">${n}</button>`).join('')}</div>`;
-  return `<div class="split" style="margin-top:16px"><h3>${place}</h3><span class="dim sm">Up to ${MOSTPARTS} things</span></div>
-    <p class="dim sm" style="margin:10px 0 6px">Start from a ready-made one, or put your own together.</p>${spotReady()}
+  return `<div class="split" style="margin-top:16px">${headed(place, 'Start from a ready-made one, or put your own together.')}<span class="dim sm">Up to ${MOSTPARTS} things</span></div>
+    <div style="margin-top:8px">${spotReady()}</div>
     <div class="shows">${SHOWS.map(([k, n, what]) => `<button data-screenshow="${k}" aria-pressed="${o.shows.includes(k)}"><b>${n}</b><small>${what}</small></button>`).join('')}</div>
     ${fold('spots', 'What’s on it', 'Order, size, headings, and what each part shows', `<div class="spotlist">${o.shows.map(k => spotTools(o, k)).join('')}</div>`, true)}
     <div class="sopts">${o.shows.length > 1 ? `<div><span>Lay out</span>${chip('screenlay', o.lay, [['', 'By itself'], ['row', 'Side by side'], ['col', 'Stacked']])}</div>` : ''}
@@ -33,7 +33,7 @@ const screenPart = (o, place) => {
 };
 D.monitors = () => {
   const m = S.scr.monitors, on = onMonitors(), loose = S.scr.list.filter(o => ![...on.values()].includes(o)), o = picked(), spot = o && [...on].find(([, v]) => v === o)?.[0], n = spot ? m.findIndex(a => a.at === spot) + 1 : 0;
-  return `<h2>Monitors</h2><p class="dim">${m.length > 1 ? 'Press a monitor to pick what it shows. Upright ones work too.' : 'Windows shows one monitor right now. Plug in another one, or open a window and drag it anywhere.'}</p>
+  return `${headed('Monitors', 'Each monitor can show something else, like the board or how far you are. Upright ones work too.', 'h2')}<p class="dim">${m.length > 1 ? 'Press a monitor to pick what it shows.' : 'Windows shows one monitor right now. Plug in another one, or open a window and drag it anywhere.'}</p>
     ${m.length ? monitorMap(on) : ''}
     <div class="acts wins">${loose.map((o, i) => `<button class="btn" data-pickscreen="${o.id}" aria-pressed="${S.scr.at === o.id}">Window ${i + 1}</button>`).join('')}<button class="btn" data-addscreen>Add a window</button>${m.length > 1 ? '<button class="btn" data-pointscreens>Show the numbers</button>' : ''}</div>
     ${o ? screenPart(o, n ? `Monitor ${n}` : `Window ${loose.indexOf(o) + 1}`) : m.find(a => a.at === S.scr.at)?.here ? '<p class="dim" style="margin-top:14px">OpenShip itself is on this monitor. Press Change this page on the Pack page to change what it shows.</p>' : ''}
