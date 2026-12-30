@@ -238,7 +238,7 @@ fn wire(near: bool) -> &'static ureq::Agent {
     static FAR: OnceLock<ureq::Agent> = OnceLock::new();
     static NEAR: OnceLock<ureq::Agent> = OnceLock::new();
     let make = |near: bool| {
-        let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+        let tls = ureq::tls::TlsConfig::builder().root_certs(crate::web::roots()).build();
         let c = ureq::Agent::config_builder()
             .tls_config(tls)
             .user_agent("OpenShip")

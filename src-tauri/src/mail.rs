@@ -317,7 +317,7 @@ pub fn work(app: &AppHandle) {
     let every = std::env::var("OPENSHIP_MAIL_EVERY").ok().filter(|_| cfg!(debug_assertions)).and_then(|v| v.parse().ok()).unwrap_or(60);
     loop {
         std::thread::sleep(Duration::from_secs(every));
-        if round(&app.state::<App>()) {
+        if !crate::resting() && round(&app.state::<App>()) {
             let _ = app.emit("orders", ());
         }
     }

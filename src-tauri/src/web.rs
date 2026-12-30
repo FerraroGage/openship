@@ -13,8 +13,17 @@ pub fn near(seconds: u64) -> ureq::Agent {
     ureq::Agent::new_with_config(set_up(seconds).proxy(None).build())
 }
 
+/// Who vouches for a website: whoever the system trusts. Android would need a Java class of its own for that, so there
+/// it is the list that Firefox uses.
+pub fn roots() -> ureq::tls::RootCerts {
+    #[cfg(not(feature = "alone"))]
+    return ureq::tls::RootCerts::PlatformVerifier;
+    #[cfg(feature = "alone")]
+    ureq::tls::RootCerts::WebPki
+}
+
 fn set_up(seconds: u64) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let tls = ureq::tls::TlsConfig::builder().root_certs(crate::web::roots()).build();
     ureq::Agent::config_builder()
         .tls_config(tls)
         .user_agent("OpenShip")

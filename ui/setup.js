@@ -8,7 +8,7 @@ const wait4 = what => `<div class="wait"><p>${what}</p><p class="dim">${S.got ? 
 const inputs = l => `<div class="set wide2">${l.map(x => addressBox(...x)).join('')}</div>`;
 const STEPS = [
   { name: 'Your shop' },
-  { name: 'Colors', title: 'Pick your colors', html: () => { const c = colors(), mode = modeNow(c); return `<div class="tabs pickmode">${[['', 'Match the computer'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div><div class="schemes">${schemesOf(c, mode).filter(s => s.id !== 'own' || c[mode] === 'own').map(s => lookTile(c, s)).join('')}</div><p class="dim sm foot">You can pick any other color under Settings.</p>`; } },
+  { name: 'Colors', title: 'Pick your colors', html: () => { const c = colors(), mode = modeNow(c); return `<div class="tabs pickmode">${[['', `Match the ${HERE}`], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div><div class="schemes">${schemesOf(c, mode).filter(s => s.id !== 'own' || c[mode] === 'own').map(s => lookTile(c, s)).join('')}</div><p class="dim sm foot">You can pick any other color under Settings.</p>`; } },
   { name: 'Voice files', title: 'Pack with your voice', html: () => `<p>OpenShip reads out what goes in each box, and you answer with short commands like “next one”. For that it needs some files, once. After that, everything you say stays on this computer.</p>${voiceReady() ? `<p class="good">${icon('check')}The voice files are here.</p>` : S.got ? `<div class="bar"><i class="setbar" style="width:${S.got[0] / S.got[1] * 100}%"></i></div><p class="dim sm setgot">${filesLine()}</p><p style="margin-top:12px">You can go on. It downloads while you do the rest.</p>` : `${S.setup.bad ? `<p class="warn" style="margin-top:14px">${esc(S.setup.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-getfiles>Get the voice files${S.voices ? `, ${S.voices.megabytes} MB` : ''}</button></div><p class="dim sm foot">It downloads while you do the rest.</p>`}` },
   { name: 'Microphone', title: 'Find your microphone', html: () => `<p class="dim">Say something and watch the bars, or let OpenShip find it.</p>${micBlock()}<div class="setrows in">${settingRow(setBy.get('micLock'))}</div>` },
   { name: 'Sound', title: 'Pick what you want to hear', html: () => `<h3>Speakers</h3>${speakerBlock()}<div class="setrows in">${settingRow(setBy.get('volume'))}</div><h3 style="margin-top:20px">Voice</h3>${voiceReady() ? `<p class="dim" style="margin-top:2px">Press the arrow to listen, and the name to pick it.</p>${byWho(S.voices.groups.flatMap(g => g.voices).slice(0, 18))}` : wait4('The voices show up here once their files are in.')}` },
@@ -21,6 +21,11 @@ const STEPS = [
       <div class="acts last">${shop ? '<button class="btn go" data-allset="">Open OpenShip</button>' : '<button class="btn go" data-allset="stores">Connect a store</button><button class="btn" data-allset="mockup">Look around in a made-up shop</button><button class="link" data-allset="">Just open OpenShip</button>'}</div>`;
   } },
 ];
+// The phone brings its own voice, ears and way to print, so nothing about those has to be asked there.
+const SHOWN = [...STEPS.keys()].filter(n => !ALONE || ![2, 3, 4, 7].includes(n));
+const LAST = STEPS.length - 1;
+// The next step that way, over the ones that aren't shown.
+const stepOn = (n, by) => SHOWN[Math.max(0, Math.min(SHOWN.length - 1, SHOWN.indexOf(n) + by))];
 // Trying it: big and simple, since only one thing has to be said.
 const tryBox = () => {
   const t = S.ears.tries[0], ok = S.ears.tries.find(t => /^Print the labels/.test(t.means));
@@ -30,7 +35,7 @@ const tryBox = () => {
 const heardInSetup = () => { put('#benchbox', tryBox()); if (S.ears.tries.some(t => /^Print the labels/.test(t.means))) { S.setup.did.add(5); put('#rail', rail()); S.ears.bench = false; invoke('bench', { on: false }); } };
 const seeGot = () => { document.querySelectorAll('.setgot').forEach(e => { e.textContent = filesLine(); }); document.querySelectorAll('.setbar').forEach(e => { e.style.width = `${S.got[0] / S.got[1] * 100}%`; }); };
 
-const rail = () => STEPS.map((s, n) => `<li><button data-tostep="${n}"${n === S.setup.at ? ' aria-current="step"' : ''}>${S.setup.did.has(n) && n !== S.setup.at ? icon('check') : `<i>${n + 1}</i>`}<span>${s.name}</span></button></li>`).join('');
+const rail = () => SHOWN.map((n, k) => [STEPS[n], n, k]).map(([s, n, k]) => `<li><button data-tostep="${n}"${n === S.setup.at ? ' aria-current="step"' : ''}>${S.setup.did.has(n) && n !== S.setup.at ? icon('check') : `<i>${k + 1}</i>`}<span>${s.name}</span></button></li>`).join('');
 const gotLine = () => S.got ? `<div class="gotline"><div class="bar"><i class="setbar" style="width:${S.got[0] / S.got[1] * 100}%"></i></div><p class="dim sm">Voice files, <span class="setgot">${filesLine()}</span></p></div>` : '';
 let boxAt = 0;
 function drawSetup() {
@@ -39,9 +44,10 @@ function drawSetup() {
   if (!e) { e = document.createElement('div'); e.id = 'setup'; document.body.insertBefore(e, $('#dlg')); }
   document.body.classList.add('setting'); $('#app').inert = true; p.shown = p.at;
   e.className = same ? '' : 'new';
-  e.innerHTML = p.at === 0 ? `<div class="hello"><div class="bigbox">${LOGO}</div><div class="helloside"><h1>Welcome to OpenShip</h1><p>A few steps, and you can pack hands-free. Leave out whatever you like. Everything can be changed later.</p>
-      <label for="fr-name">What is your shop called?</label><input id="fr-name" data-from="name" value="${esc(from().name)}" autocomplete="off" placeholder="It goes on your labels"><div class="acts"><button class="btn go" data-onstep="1">Start</button><button class="btn" data-skipsetup>Skip setup</button></div></div></div>`
-    : `<div class="wiz"><aside><div class="brand">${LOGO}<b>OpenShip</b></div><ol id="rail">${rail()}</ol>${p.at === 2 ? '' : gotLine()}</aside><section class="panel"><div class="sbody"><p class="dim sm count">Step ${p.at + 1} of ${STEPS.length}</p><h1>${s.title}</h1>${s.html()}</div><footer><button class="btn" data-onstep="-1">Back</button><button class="link dim sm" data-latersetup>Finish later</button><span class="grow"></span>${p.at < STEPS.length - 1 ? `<button class="btn" data-skipstep>Skip this step</button><button class="btn go" data-onstep="1">Next</button>` : ''}</footer></section></div>`;
+  e.innerHTML = p.at === 0 && p.phone ? `<div class="hello"><div class="bigbox">${LOGO}</div><div class="helloside"><h1>Bring your shop from your phone</h1><ol class="how"><li><span>In the app on your phone, press <b>More</b>, then <b>Move to a PC</b>, then <b>Scan the code</b>.</span></li><li><span>Point it at this code. Both have to be on the same Wi-Fi.</span></li></ol>${p.phone.code ? `<div class="qr">${p.phone.code}</div><p class="dim sm">If Windows asks whether to allow OpenShip on your network, press Allow.</p>` : `<p class="${p.phone.bad ? 'warn' : 'dim'}" style="margin-top:14px">${esc(p.phone.bad || 'One moment…')}</p>`}<div class="acts"><button class="btn" data-phonefirst="">Back</button>${p.phone.code ? '<button class="btn" data-phoneallow>My phone can’t reach it</button>' : ''}</div></div></div>`
+    : p.at === 0 ? `<div class="hello"><div class="bigbox">${LOGO}</div><div class="helloside"><h1>Welcome to OpenShip</h1><p>A few steps, and you can pack hands-free. Leave out whatever you like. Everything can be changed later.</p>
+      <label for="fr-name">What is your shop called?</label><input id="fr-name" data-from="name" value="${esc(from().name)}" autocomplete="off" placeholder="It goes on your labels"><div class="acts"><button class="btn go" data-onstep="1">Start</button><button class="btn" data-skipsetup>Skip setup</button></div>${ALONE || window.SAMPLE ? '' : '<p class="sm" style="margin-top:14px"><button class="link" data-phonefirst="1">My shop is on my phone</button></p>'}</div></div>`
+    : `<div class="wiz"><aside><div class="brand">${LOGO}<b>OpenShip</b></div><ol id="rail">${rail()}</ol>${p.at === 2 ? '' : gotLine()}</aside><section class="panel"><div class="sbody"><p class="dim sm count">Step ${SHOWN.indexOf(p.at) + 1} of ${SHOWN.length}</p><h1>${s.title}</h1>${s.html()}</div><footer><button class="btn" data-onstep="-1">Back</button><button class="link dim sm" data-latersetup>Finish later</button><span class="grow"></span>${p.at < LAST ? `<button class="btn" data-skipstep>Skip this step</button><button class="btn go" data-onstep="1">Next</button>` : ''}</footer></section></div>`;
   pose(p.at ? 0 : boxAt);
   if (same) $('#setup .sbody')?.scrollTo(0, top);
   seeBars();
@@ -69,7 +75,7 @@ function openSetup() {
   if (location.hash === '#setup' || /^\d$/.test(at) || at == null && empty) beginSetup(+at || 0);
 }
 function beginSetup(at) {
-  S.setup = { at: Math.min(at, STEPS.length - 1), did: new Set([...Array(at).keys()].filter(n => n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)), bad: '' };
+  S.setup = { at: SHOWN.find(n => n >= at) ?? LAST, did: new Set([...Array(at).keys()].filter(n => n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)), bad: '' };
   drawSetup();
   if (!at) openBox(); else enterStep();
 }
@@ -82,7 +88,7 @@ async function enterStep() {
 async function toStep(n) {
   const p = S.setup;
   if (S.ears.bench) await A.bench('');
-  Object.assign(p, { at: Math.max(0, Math.min(STEPS.length - 1, n)), printed: false });
+  Object.assign(p, { at: Math.max(0, Math.min(LAST, n)), printed: false });
   if (p.at === 5) S.ears.tries = [];
   if (p.at === 0) boxAt = .4;
   drawSetup();
@@ -99,8 +105,8 @@ async function endSetup(how) {
 }
 Object.assign(A, {
   // Ticked off is only what was really done, not what was passed by.
-  onstep(by) { const n = S.setup.at; if (+by > 0 && (n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)) S.setup.did.add(n); return toStep(S.setup.at + +by); },
-  skipstep: () => toStep(S.setup.at + 1),
+  onstep(by) { const n = S.setup.at; if (+by > 0 && (n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)) S.setup.did.add(n); return toStep(stepOn(S.setup.at, +by)); },
+  skipstep: () => toStep(stepOn(S.setup.at, 1)),
   tostep: n => toStep(+n),
   skipsetup: () => endSetup('done'),
   latersetup: () => endSetup(`later:${S.setup.at}`),
@@ -110,6 +116,8 @@ Object.assign(A, {
     await A.view(what === 'stores' ? 'stores' : 'home');
   },
   setupagain: () => beginSetup(0),
+  // The shop began on a phone. The same code that links one also lets it move here (moving.js).
+  async phonefirst(on) { const p = S.setup; p.phone = on ? {} : null; drawSetup(); if (!on) return; try { p.phone = await invoke('phone_on'); } catch (e) { p.phone = { bad: String(e) }; } if (S.setup === p) drawSetup(); },
   async getfiles() {
     if (S.got) return;
     S.setup.bad = ''; S.got = [0, (S.voices?.megabytes || 1) * 1e6];
@@ -133,4 +141,4 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches('#setup input:not([type=checkbox])')) { e.preventDefault(); A.onstep(1); }
   if (e.ctrlKey || e.metaKey || e.key === 'Escape' || e.key === 'Enter' && !e.target.matches('button')) e.stopImmediatePropagation();
 }, true);
-BLOCKS.push({ group: 'Updates and data', title: 'First setup', words: 'onboarding welcome again start wizard', html: () => '<div class="split"><div><h3>First setup</h3><p class="dim" style="margin-top:2px">Goes through colors, microphone, speakers, address and printer once more. Nothing is lost.</p></div><button class="btn" data-setupagain>Run the setup again</button></div>' });
+BLOCKS.push({ group: 'Updates and data', title: 'First setup', words: 'onboarding welcome again start wizard', html: () => `<div class="split"><div><h3>First setup</h3><p class="dim" style="margin-top:2px">Goes through ${ALONE ? 'colors, voice and address' : 'colors, microphone, speakers, address and printer'} once more. Nothing is lost.</p></div><button class="btn" data-setupagain>${ALONE ? 'Run it' : 'Run the setup again'}</button></div>` });

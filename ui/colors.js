@@ -1,4 +1,6 @@
 'use strict';
+// The shop runs on this phone itself, without a PC (alone.js, src-tauri/src/alone.rs).
+const ALONE = document.documentElement.hasAttribute('data-alone'), HERE = ALONE ? 'phone' : 'computer';
 // Color schemes. Backgrounds, panels and words are always gray. A scheme brings a color for buttons, one for highlights
 // and two for charts. The shades between them are worked out here, so that words stay readable whatever is picked.
 const GRAYS = { light: { ground: '#eeeeee', bg: '#ffffff', ink: '#161616' }, dark: { ground: '#111111', bg: '#1c1c1c', ink: '#f2f2f2' } };

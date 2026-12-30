@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 /**
- * The phone's own voice and ears, for the made-up shop, which has no PC. Reading aloud and listening are the phone's own
+ * The phone's own voice and ears, for a shop that has no PC. Reading aloud and listening are the phone's own
  * services here. With a PC linked, Talk does this, and the PC listens. Everything runs on the main thread.
  */
 final class Own implements RecognitionListener {
@@ -40,6 +40,7 @@ final class Own implements RecognitionListener {
     private TextToSpeech mouth;
     private boolean ready;
     private String waiting;
+    private float speed = 1;
     private int odd;
     /** Which speech service is in use: 0 for the one on the phone itself, 1 for the usual one, preferably without the internet, 2 for the usual one in any way it likes. */
     private int way;
@@ -53,8 +54,9 @@ final class Own implements RecognitionListener {
         this.told = told;
     }
 
-    void say(String text) {
+    void say(String text, float speed) {
         hush();
+        this.speed = speed;
         if (mouth == null) {
             waiting = text;
             mouth = new TextToSpeech(at, new TextToSpeech.OnInitListener() {
@@ -85,7 +87,7 @@ final class Own implements RecognitionListener {
                             over(id);
                         }
                     });
-                    if (waiting != null) say(waiting);
+                    if (waiting != null) say(waiting, Own.this.speed);
                 }
             });
             return;
@@ -94,6 +96,7 @@ final class Own implements RecognitionListener {
             waiting = text;
             return;
         }
+        mouth.setSpeechRate(speed);
         if (mouth.speak(text, TextToSpeech.QUEUE_FLUSH, null, "" + now) != TextToSpeech.SUCCESS) told.said();
     }
 

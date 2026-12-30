@@ -72,6 +72,19 @@ echo 'ok   updates by itself'
 sleep 8
 adb shell pm revoke $app android.permission.RECORD_AUDIO; adb shell pm clear-permission-flags $app android.permission.RECORD_AUDIO user-set user-fixed
 
+# The shop on the phone itself: it opens, is set up, keeps a part, and is still there after the app was closed
+adb shell am force-stop $app; adb shell am start -W -n $app/.Main
+tap 'Run my shop on this phone'; sees 'Welcome to OpenShip'; sleep 3; shot 6-alone
+tap 'Skip setup'; sees 'Connect a store'; shot 6-alone-home
+tap Products; tap 'Add item'; sees 'Part number'; shot 6-alone-add
+tap Name; adb shell input text Dryer%sbelt; adb shell input keyevent BACK; sleep 1; tap 'Add item'; sees 'Dryer belt'; shot 6-alone-item
+tap More; tap Settings; tap 'Updates and data'; tap 'Export products'; sees 'Saved in Downloads'; shot 6-alone-saved
+adb shell ls /sdcard/Download
+adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Connect a store'
+tap Products; sees 'Dryer belt'; echo 'ok   the shop on the phone is kept'
+adb shell run-as $app true 2>/dev/null || true
+tap More; tap 'Start page'; sees 'Open it'; shot 6-alone-start
+
 # The PC: only one inside the own network, only after a yes, and it is remembered
 adb shell am start -W -a android.intent.action.VIEW -d openship://8.8.8.8:8717/0123456789abcdef0123456789abcdef/app/ -p $app
 sees "isn't an address from OpenShip"; tap OK

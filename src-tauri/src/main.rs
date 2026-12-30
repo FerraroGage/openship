@@ -1,5 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(feature = "alone", allow(dead_code))]
+// android/core compiles all of this once more, with the feature "alone", for a phone without a PC.
 
+#[cfg(feature = "alone")]
+pub mod alone;
+#[cfg_attr(feature = "alone", path = "alone/afar.rs")]
 mod afar;
 mod carriers;
 mod crew;
@@ -21,6 +26,7 @@ mod helper;
 mod icons;
 mod labels;
 mod mail;
+mod moving;
 mod online;
 mod orders;
 mod origins;
@@ -30,23 +36,31 @@ mod phone;
 mod photos;
 mod pickup;
 mod practice;
+#[cfg_attr(feature = "alone", path = "alone/printer.rs")]
 mod printer;
 mod remote;
 mod rules;
 mod shelf;
 mod sites;
+#[cfg(not(feature = "alone"))]
 mod slim;
+#[cfg_attr(feature = "alone", path = "alone/scale.rs")]
 mod scale;
 mod serials;
+#[cfg_attr(feature = "alone", path = "alone/screens.rs")]
 mod screens;
 mod ship;
+#[cfg_attr(feature = "alone", path = "alone/sound.rs")]
 mod sound;
 mod station;
 mod stock;
 mod stores;
+#[cfg_attr(feature = "alone", path = "alone/update.rs")]
 mod update;
 mod usps;
+#[cfg_attr(feature = "alone", path = "alone/voice.rs")]
 mod voice;
+#[cfg_attr(feature = "alone", path = "alone/voices.rs")]
 mod voices;
 mod web;
 mod words;
@@ -810,7 +824,8 @@ struct Phone {
 #[tauri::command(async)]
 fn phone_on(app: AppHandle) -> Out<Phone> {
     let url = say(remote::on(&app))?;
-    Ok(Phone { code: phone::code(&format!("{url}app/")), url })
+    // What stands after the # stays between the screen and the camera. A phone with a shop of its own needs it to move here.
+    Ok(Phone { code: phone::code(&format!("{url}app/{}", say(moving::secret())?)), url })
 }
 
 /// A phone lends its microphone. Only the link calls this.
@@ -937,6 +952,12 @@ fn open_page(page: String) -> Out<()> {
     browse(&url)
 }
 
+#[cfg(feature = "alone")]
+pub fn browse(url: &str) -> Out<()> {
+    alone::open(url);
+    Ok(())
+}
+#[cfg(not(feature = "alone"))]
 pub fn browse(url: &str) -> Out<()> {
     let r = if cfg!(windows) {
         Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn()
@@ -948,6 +969,9 @@ pub fn browse(url: &str) -> Out<()> {
 
 /// Opens a file that was just saved, with whatever the computer has for it.
 pub fn open_file(p: &std::path::Path) {
+    #[cfg(feature = "alone")]
+    let _ = alone::file(p, false);
+    #[cfg(not(feature = "alone"))]
     let _ = browse(&p.to_string_lossy());
 }
 
@@ -984,7 +1008,30 @@ fn auto(s: &App) -> bool {
     s.with(|d| d.settings()).is_ok_and(|v| v.get("auto").is_none_or(|a| a == "1"))
 }
 
+/// Every command there is.
+macro_rules! handler {
+    () => {
+        tauri::generate_handler![
+            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
+            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
+            mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, origins::order_from, serials::serial_set, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            photo, line_photo, photo_find, photo_pick, photo_drop, icon,
+            parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
+            voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,
+            export_rows, practice::practice, practice::practice_flow, practice::practice_now,
+            bench::sound_now, bench::mic_find, bench::speaker_test, bench::bench, bench::test_page
+        ]
+    };
+}
+/// Carries out a command by its name, for a phone without a PC.
+#[cfg(feature = "alone")]
+fn carry(app: &AppHandle, name: &str, args: &tauri::Value) -> Option<Out<tauri::Value>> {
+    handler!()(app, name, args)
+}
+
 /// Asks crew.rs before anything is done.
+#[cfg(not(feature = "alone"))]
 fn gate(then: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     move |i| {
         let m = &i.message;
@@ -998,6 +1045,84 @@ fn gate(then: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static) -> im
     }
 }
 
+/// While a shop moves from this phone to a PC, and after that, nothing here goes on by itself.
+static RESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg_attr(not(feature = "alone"), allow(dead_code))]
+fn rest(on: bool) {
+    RESTS.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+fn resting() -> bool {
+    RESTS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Opens the list in that folder, and starts everything that goes on by itself.
+fn begin(app: &AppHandle, dir: PathBuf) {
+    let app2 = app.clone();
+    let db = Db::open(&dir)
+        .and_then(|mut d| {
+            d.empty_old_trash()?;
+            d.forget_addresses()?;
+            d.no_leftovers()?;
+            if std::env::args().any(|a| a == "--forget-people") {
+                d.crew_forget()?;
+            }
+            Ok(d)
+        })
+        .map_err(|e| format!("Your list couldn't be opened. {e} It is kept in {}.", dir.display()));
+    app.manage(App { db: db.into(), dir, sheet: None.into(), ready: None.into(), fetching: ().into(), ebay: Ebay::default(), passes: Default::default(), selling: ().into(), buying: ().into(), voicing: ().into(), telling: ().into(), stocking: ().into(), stock_woes: Default::default(), station: Default::default(), photos: Default::default(), quotes: Default::default(), woes: Default::default(), stop: false.into() });
+    station::learn(&app.state::<App>());
+    rest(cfg!(feature = "alone") && app.state::<App>().with(|d| Ok(d.settings()?.contains_key("movedTo"))).unwrap_or(false));
+    remote::again(app.clone());
+    let app3 = app.clone();
+    std::thread::spawn(move || {
+        let app = app3;
+        std::thread::sleep(Duration::from_secs(8));
+        loop {
+            let s = app.state::<App>();
+            // After the first screen is up, so that opening the app never waits for a copy.
+            let _ = s.with(|d| d.daily_backup());
+            let _ = voice::lighter(&voice::home(&s.dir));
+            if auto(&s) {
+                if let Ok(Some(v)) = look_for_update(&app) {
+                    let _ = app.emit("update-ready", v);
+                }
+            }
+            let _ = s.with(|d| d.forget_addresses());
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    });
+    let app4 = app.clone();
+    std::thread::spawn(move || photos::work(&app4));
+    let app5 = app.clone();
+    std::thread::spawn(move || parcels::work(&app5));
+    let app6 = app.clone();
+    std::thread::spawn(move || stock::work(&app6));
+    let app7 = app.clone();
+    std::thread::spawn(move || mail::work(&app7));
+    let app8 = app.clone();
+    std::thread::spawn(move || inbox::work(&app8));
+    let app9 = app.clone();
+    std::thread::spawn(move || news::work(&app9));
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(15));
+        if resting() {
+            continue;
+        }
+        let s = app2.state::<App>();
+        for (id, _) in stores::ALL.iter().filter(|x| linked(&s, x.0)) {
+            let _ = look_at(&s, id);
+        }
+        station::arrived(&app2);
+        tell_stores(&app2);
+        // Read again and again, so that a new setting counts right away.
+        let since = Instant::now();
+        while since.elapsed() + Duration::from_secs(15) < Duration::from_secs(60) * s.with(|d| Ok(d.number("syncMinutes", 10))).unwrap_or(10).clamp(1, 1440) as u32 {
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
+}
+
+#[cfg(not(feature = "alone"))]
 fn main() {
     // A voice from a file is tried in a second copy of the app first, because a bad one can end the program.
     let mut args = std::env::args_os().skip(1);
@@ -1027,7 +1152,6 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().with_filter(|l| !l.starts_with("point-")).build())
         .setup(|app| {
-            let app2 = app.handle().clone();
             let dir = match std::env::var_os("OPENSHIP_DATA") {
                 Some(d) => d.into(),
                 None => {
@@ -1041,64 +1165,7 @@ fn main() {
                     dir
                 }
             };
-            let db = Db::open(&dir)
-                .and_then(|mut d| {
-                    d.empty_old_trash()?;
-                    d.forget_addresses()?;
-                    d.no_leftovers()?;
-                    if std::env::args().any(|a| a == "--forget-people") {
-                        d.crew_forget()?;
-                    }
-                    Ok(d)
-                })
-                .map_err(|e| format!("Your list couldn't be opened. {e} It is kept in {}.", dir.display()));
-            app.manage(App { db: db.into(), dir, sheet: None.into(), ready: None.into(), fetching: ().into(), ebay: Ebay::default(), passes: Default::default(), selling: ().into(), buying: ().into(), voicing: ().into(), telling: ().into(), stocking: ().into(), stock_woes: Default::default(), station: Default::default(), photos: Default::default(), quotes: Default::default(), woes: Default::default(), stop: false.into() });
-            station::learn(&app.state::<App>());
-            remote::again(app.handle().clone());
-            let app3 = app.handle().clone();
-            std::thread::spawn(move || {
-                let app = app3;
-                std::thread::sleep(Duration::from_secs(8));
-                loop {
-                    let s = app.state::<App>();
-                    // After the first screen is up, so that opening the app never waits for a copy.
-                    let _ = s.with(|d| d.daily_backup());
-                    let _ = voice::lighter(&voice::home(&s.dir));
-                    if auto(&s) {
-                        if let Ok(Some(v)) = look_for_update(&app) {
-                            let _ = app.emit("update-ready", v);
-                        }
-                    }
-                    let _ = s.with(|d| d.forget_addresses());
-                    std::thread::sleep(Duration::from_secs(3600));
-                }
-            });
-            let app4 = app.handle().clone();
-            std::thread::spawn(move || photos::work(&app4));
-            let app5 = app.handle().clone();
-            std::thread::spawn(move || parcels::work(&app5));
-            let app6 = app.handle().clone();
-            std::thread::spawn(move || stock::work(&app6));
-            let app7 = app.handle().clone();
-            std::thread::spawn(move || mail::work(&app7));
-            let app8 = app.handle().clone();
-            std::thread::spawn(move || inbox::work(&app8));
-            let app9 = app.handle().clone();
-            std::thread::spawn(move || news::work(&app9));
-            std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(15));
-                let s = app2.state::<App>();
-                for (id, _) in stores::ALL.iter().filter(|x| linked(&s, x.0)) {
-                    let _ = look_at(&s, id);
-                }
-                station::arrived(&app2);
-                tell_stores(&app2);
-                // Read again and again, so that a new setting counts right away.
-                let since = Instant::now();
-                while since.elapsed() + Duration::from_secs(15) < Duration::from_secs(60) * s.with(|d| Ok(d.number("syncMinutes", 10))).unwrap_or(10).clamp(1, 1440) as u32 {
-                    std::thread::sleep(Duration::from_secs(5));
-                }
-            });
+            begin(app.handle(), dir);
             // The app is over when its main window is closed, whatever else is still open.
             if let Some(w) = app.get_webview_window("main") {
                 let app = app.handle().clone();
@@ -1110,17 +1177,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(gate(tauri::generate_handler![
-            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
-            printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
-            mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, origins::order_from, serials::serial_set, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
-            photo, line_photo, photo_find, photo_pick, photo_drop, icon,
-            parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
-            voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,
-            export_rows, practice::practice, practice::practice_flow, practice::practice_now,
-            bench::sound_now, bench::mic_find, bench::speaker_test, bench::bench, bench::test_page
-        ]))
+        .invoke_handler(gate(handler!()))
         .build(tauri::generate_context!())
         .expect("the window could not be opened")
         .run(|app, e| {

@@ -66,7 +66,7 @@ fn api() -> String {
 }
 
 fn agent() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let tls = ureq::tls::TlsConfig::builder().root_certs(crate::web::roots()).build();
     ureq::Agent::config_builder()
         .tls_config(tls)
         .user_agent("OpenShip")

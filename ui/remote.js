@@ -1,8 +1,9 @@
 'use strict';
-// Stands in for Tauri when the screens are opened over the link, from a phone, a tablet or another computer.
+// Stands in for Tauri when the screens are opened over the link, from a phone, a tablet or another computer. On a phone
+// that runs the shop itself, the link goes no further than the phone, and nothing is kept back (ALONE).
 // Commands go to the PC (src-tauri/src/remote.rs says which ones it takes), and its news comes back here.
 window.__TAURI__ || (() => {
-  const NO = 'Do this on the PC.', OFF = 'This link was turned off. Scan the new code on the PC.', LOST = 'Can’t reach the PC. Check that OpenShip is open there and that both are on the same Wi-Fi.';
+  const NO = 'Do this on the PC.', OFF = 'This link was turned off. Scan the new code on the PC.', LOST = ALONE ? 'The shop on this phone isn’t answering. Close the app and open it again.' : 'Can’t reach the PC. Check that OpenShip is open there and that both are on the same Wi-Fi.';
   // How things look is kept on this device, so that it doesn't change the PC. It starts from what the PC has.
   const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice', 'packButtons', 'tags', 'views'];
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
@@ -13,7 +14,8 @@ window.__TAURI__ || (() => {
 
   async function ask(name, args = {}) {
     // Looking for a photo takes as long as the web does.
-    const long = ['photo_find', 'line_photo', 'icon', 'pack_start'].includes(name) ? 90 : 15;
+    // A phone that runs the shop itself also waits here for a file to be picked.
+    const long = ALONE ? 650 : ['photo_find', 'line_photo', 'icon', 'pack_start'].includes(name) ? 90 : 15;
     let a;
     try { a = await fetch(`call/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(long * 1000) }); }
     catch { throw LOST; }
@@ -21,7 +23,14 @@ window.__TAURI__ || (() => {
     if (!a.ok) throw a.status === 404 ? OFF : typeof v === 'string' ? v : LOST;
     return v;
   }
-  const own = {
+  const own = ALONE ? {
+    async start() {
+      at ??= (await news(0)).at;
+      const s = await ask('start');
+      if (!following) { following = true; follow(); }
+      return s;
+    },
+  } : {
     // Who's there is asked on the PC only.
     crew_now: async () => ({ all: [], who: 0 }),
     async start() {
@@ -43,7 +52,7 @@ window.__TAURI__ || (() => {
   window.__TAURI__ = { core: { invoke: async (name, args) => own[name] ? own[name](args) : ask(name, args) }, event: { listen: (n, f) => { listeners[n] = f; } } };
 
   // News from the PC. The question stays open until there is something, and is asked again right after.
-  let at = null, stop = null, missed = 0, soon = 0;
+  let at = null, stop = null, missed = 0, soon = 0, following = false;
   const news = async after => {
     stop = new AbortController();
     const late = setTimeout(() => stop.abort(), 40000);
@@ -54,7 +63,7 @@ window.__TAURI__ || (() => {
     } finally { clearTimeout(late); }
   };
   async function refresh() {
-    if (!S.far) return;
+    if (!S.far && !ALONE) return;
     try { await reload(); await getOrders(); S.pack = await invoke('pack_view'); S.stores = await invoke('stores_now'); if (calm()) draw(); } catch { /* the loop below says so */ }
   }
   const stir = () => { clearTimeout(soon); soon = setTimeout(refresh, 250); };
@@ -67,7 +76,7 @@ window.__TAURI__ || (() => {
         if (at !== null && (n.lost || missed)) stir();
         at = n.at;
         if (missed) { missed = 0; tellLink(''); }
-        for (const [name, what] of n.news) ['changed', 'items', 'orders'].includes(name) ? stir() : listeners[name]?.({ payload: what });
+        for (const [name, what] of n.news) !ALONE && ['changed', 'items', 'orders'].includes(name) ? stir() : listeners[name]?.({ payload: what });
       } catch (e) {
         if (document.hidden) continue;
         if (++missed > 1) tellLink(e === 404 ? OFF : LOST);

@@ -231,7 +231,7 @@ pub fn work(app: &AppHandle) {
     let every = if cfg!(debug_assertions) && std::env::var_os("OPENSHIP_QUICK").is_some() { 2 } else { 120 };
     loop {
         std::thread::sleep(Duration::from_secs(every));
-        if on(&app.state::<App>()) {
+        if !crate::resting() && on(&app.state::<App>()) {
             let _ = look(app);
         }
     }

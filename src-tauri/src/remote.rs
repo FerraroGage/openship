@@ -58,7 +58,7 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow",
+    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
@@ -243,6 +243,12 @@ impl Desk for Here {
     }
     fn met(&self) {
         let _ = self.0.emit("phone-met", ());
+    }
+    fn bring(&self, salt: &str, piece: Option<(u32, u32, Vec<u8>)>) -> Option<Vec<u8>> {
+        match piece {
+            Some((n, of, b)) => crate::moving::takes(&self.0, salt, n, of, b),
+            None => crate::moving::stands(salt),
+        }
     }
     fn mark(&self) -> u64 {
         self.0.state::<App>().with(|d| Ok(d.conn.total_changes())).unwrap_or(0)

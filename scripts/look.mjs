@@ -93,7 +93,7 @@ export async function open(b, address, [width, height, touch], dark, first, then
   p.setDefaultTimeout(8000);
   p.on('pageerror', e => errors.push(`error: ${e.message}`)); p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   await first?.(p);
-  await p.goto(then || address); await p.waitForSelector('nav [data-view=home]'); await p.waitForTimeout(400);
+  await p.goto(then || address); await p.waitForSelector('nav [data-view=home],#setup h1'); await p.waitForTimeout(400);
   return { x, p, errors };
 }
 

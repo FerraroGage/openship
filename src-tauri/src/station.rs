@@ -299,6 +299,10 @@ fn usual_box(s: &App) -> orders::Parcel {
 pub fn from(s: &App) -> (orders::Address, String) {
     (serde_json::from_str(&setting(s, "from")).unwrap_or_default(), setting(s, "email"))
 }
+#[cfg(feature = "alone")]
+pub fn from_of(d: &crate::db::Db) -> orders::Address {
+    d.settings().ok().and_then(|v| serde_json::from_str(v.get("from")?).ok()).unwrap_or_default()
+}
 
 /// Clears up a purchase that was cut off, before anything else is bought for that order.
 fn clear_up(app: &AppHandle, id: i64) -> Result<bool> {

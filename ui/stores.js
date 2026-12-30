@@ -36,7 +36,7 @@ D.website = d => `<h2>Connect your website</h2><p class="dim" style="margin-top:
   <h3 class="how2">Or pick it yourself</h3><div class="sitepick">${[...SITES.slice(0, 4), 'shopify', 'site'].map(id => `<button class="btn" data-siteis="${id}">${logo(id)}${SITENAME[id] || STORE[id]}</button>`).join('')}</div>
   <div class="acts"><button class="btn" data-shut>Cancel</button></div>`;
 const POSTS = { none: 'Buys and prints shipping labels. Shippo is free for your first 30 labels a month, and you only pay the postage.', test: 'A test key is in. Labels are for practice and cost nothing.', live: 'Ready to buy postage.' };
-const HELPERS = { grok: 'Grok', openai: 'ChatGPT', gemini: 'Gemini', local: 'A model on this computer' };
+const HELPERS = { grok: 'Grok', openai: 'ChatGPT', gemini: 'Gemini', ...(ALONE ? {} : { local: 'A model on this computer' }) };
 const ok = t => `<span class="done"><span class="sayi">${icon('check')}${t}</span></span>`;
 
 V.stores = () => {
@@ -48,7 +48,7 @@ V.stores = () => {
     <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
     ${mockup() ? mockupPanel() : ''}
-    <p class="dim sm" style="padding:0 4px">Your keys stay in this computer’s own password store. Buyers’ addresses stay on this computer and are removed ${many(+pref('keepDays'), 'day')} after an order ships.</p></div></div>`;
+    <p class="dim sm" style="padding:0 4px">Your keys stay in this ${HERE}’s own password store. Buyers’ addresses stay on this ${HERE} and are removed ${many(+pref('keepDays'), 'day')} after an order ships.</p></div></div>`;
 };
 D.connect = d => {
   const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];

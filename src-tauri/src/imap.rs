@@ -42,6 +42,7 @@ fn quoted(s: &str) -> Result<String> {
 }
 
 fn encrypted(host: &str, port: u16) -> Result<Box<dyn Both>> {
+    #[cfg(not(feature = "alone"))]
     use rustls_platform_verifier::BuilderVerifierExt;
     let away = || anyhow!("The mail server for reading ({host}) doesn't answer. Check its name, and your internet.");
     let at = (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()).with_context(away)?;
@@ -54,10 +55,11 @@ fn encrypted(host: &str, port: u16) -> Result<Box<dyn Both>> {
     }
     // The same one that sends the mail. A second one would only make the app bigger.
     #[allow(deprecated)]
-    let c = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()?
-        .with_platform_verifier()?
-        .with_no_client_auth();
+    let c = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider())).with_safe_default_protocol_versions()?;
+    #[cfg(not(feature = "alone"))]
+    let c = c.with_platform_verifier()?.with_no_client_auth();
+    #[cfg(feature = "alone")]
+    let c = c.with_root_certificates(rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned())).with_no_client_auth();
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|_| anyhow!("That mail server's name doesn't look right."))?;
     Ok(Box::new(rustls::StreamOwned::new(rustls::ClientConnection::new(Arc::new(c), name)?, tcp)))
 }

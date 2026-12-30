@@ -2,6 +2,7 @@
 # Builds the Android app. Usage: build.sh <version> <out.apk>, with a version such as 0.5.0
 # Needs the Android SDK at ANDROID_HOME, or the Android tools of Debian and an android.jar of version 34 or later in
 # ANDROID_JAR. With KEY (a key store) and PASS (a file with its password) it is signed too, otherwise it isn't.
+# LIBS is the folder that core.sh made. Without it the app only works with a PC.
 # API is where to look for new versions, only for tests.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -37,6 +38,8 @@ else
   dalvik-exchange --dex --min-sdk-version=26 --output="$w/dex/classes.dex" "$w/classes" "$zxing"
 fi
 (cd "$w/dex" && zip -q "$w/app.apk" classes.dex)
+# The shop itself, for a phone without a PC, from core.sh.
+[ -z "$LIBS" ] || { cp -r "$LIBS" "$w/lib"; (cd "$w" && zip -qr -9 app.apk lib); }
 "$tools/zipalign" -f 4 "$w/app.apk" "$w/out.apk"
 [ -z "$KEY" ] || "$tools/apksigner" sign --ks "$KEY" --ks-pass "file:$PASS" --v4-signing-enabled false "$w/out.apk"
 mv "$w/out.apk" "$out"

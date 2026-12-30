@@ -27,7 +27,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
     "orders.js" "text/javascript; charset=utf-8", "shows.js" "text/javascript; charset=utf-8", "boxes.js" "text/javascript; charset=utf-8", "labels.js" "text/javascript; charset=utf-8", "customs.js" "text/javascript; charset=utf-8", "rules.js" "text/javascript; charset=utf-8", "shelf.js" "text/javascript; charset=utf-8", "bars.js" "text/javascript; charset=utf-8", "mail.js" "text/javascript; charset=utf-8", "front.js" "text/javascript; charset=utf-8", "inbox.js" "text/javascript; charset=utf-8", "news.js" "text/javascript; charset=utf-8", "stock.js" "text/javascript; charset=utf-8", "link.js" "text/javascript; charset=utf-8", "screens.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "board.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
     "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
-    "sound.js" "text/javascript; charset=utf-8", "crew.js" "text/javascript; charset=utf-8", "scale.js" "text/javascript; charset=utf-8", "books.js" "text/javascript; charset=utf-8", "origins.js" "text/javascript; charset=utf-8", "lexicon.js" "text/javascript; charset=utf-8", "serials.js" "text/javascript; charset=utf-8", "pickup.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
+    "sound.js" "text/javascript; charset=utf-8", "crew.js" "text/javascript; charset=utf-8", "scale.js" "text/javascript; charset=utf-8", "books.js" "text/javascript; charset=utf-8", "origins.js" "text/javascript; charset=utf-8", "lexicon.js" "text/javascript; charset=utf-8", "serials.js" "text/javascript; charset=utf-8", "pickup.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "alone.js" "text/javascript; charset=utf-8", "moving.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
     "icons/180.png" "image/png", "icons/192.png" "image/png", "icons/512.png" "image/png", "icons/mask.png" "image/png",
 ];
@@ -40,6 +40,8 @@ const APP_RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self'
 const MOST: usize = 512 * 1024;
 /// About eight seconds of sound, from a phone that couldn't send for a while.
 const SOUND: usize = 256 * 1024;
+/// A picture or a spreadsheet, picked on a phone that runs the shop itself.
+const FILE: usize = 40 * 1024 * 1024;
 /// How many answers are worked on side by side. Each open screen waits for news in one of them.
 const CROWD: usize = 48;
 
@@ -57,6 +59,22 @@ pub trait Desk: Send + Sync + 'static {
     fn met(&self) {}
     /// A number that is different after every change to the list.
     fn mark(&self) -> u64;
+    /// The page and the program are on the same phone (alone.rs), so everything is let out.
+    fn alone(&self) -> bool {
+        false
+    }
+    /// A piece of a shop that moves here from a phone, or the question how that stands. moving.rs knows.
+    fn bring(&self, _salt: &str, _piece: Option<(u32, u32, Vec<u8>)>) -> Option<Vec<u8>> {
+        None
+    }
+    /// A file that was picked on the page.
+    fn upload(&self, _name: &str, _b: Vec<u8>) -> bool {
+        false
+    }
+    /// A file that the app has made for its owner.
+    fn take(&self, _name: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 /// What has happened lately, for screens that ask again and again. The numbers go on from the clock, so a screen
@@ -173,6 +191,18 @@ pub fn start(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
     // The usual number may still be held by a link that was just turned off.
     let web = (0..8).find_map(|n| Server::http(("0.0.0.0", 8717)).map_err(|_| (n < 7).then(|| std::thread::sleep(Duration::from_millis(150)))).ok()).or_else(|| Server::http(("0.0.0.0", 0)).ok());
     let web = web.context("The link couldn't be started. Restart the app and try again.")?;
+    serve(desk, key, ip, web)
+}
+
+/// The same, but only for this very device.
+#[cfg_attr(not(feature = "alone"), allow(dead_code))]
+pub fn start_here(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
+    // The same number each time when it is free, because a browser keeps what a page remembers under its address.
+    let web = Server::http(("127.0.0.1", 8716)).or_else(|_| Server::http(("127.0.0.1", 0))).ok().context("The shop on this phone couldn't be opened. Restart the app and try again.")?;
+    serve(desk, key, IpAddr::from([127, 0, 0, 1]), web)
+}
+
+fn serve(desk: Arc<dyn Desk>, key: &str, ip: IpAddr, web: Server) -> Result<Link> {
     let host = format!("{ip}:{}", web.server_addr().to_ip().context("no address")?.port());
     let (off, news) = (Arc::new(AtomicBool::new(false)), Arc::new(News::new(desk.mark())));
     let link = Link { url: format!("http://{host}/{key}/"), ip, news: news.clone(), off: off.clone() };
@@ -248,7 +278,32 @@ impl Place {
                 let to = Header::from_bytes("Location", format!("/{}/app/", self.key)).unwrap();
                 let _ = r.respond(Response::empty(302).with_header(to).with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()));
             }
+            (Method::Get, "app/") if self.desk.alone() => give(r, 200, INDEX.replacen("<html", "<html data-alone", 1).into(), HTML, APP_RULES),
             (Method::Get, "app/") => give(r, 200, INDEX.into(), HTML, APP_RULES),
+            (Method::Get, w) if w.starts_with("app/file/") => match self.desk.take(&crate::ebay::decode(&w[9..])) {
+                Some(b) => give(r, 200, b, "application/octet-stream", APP_RULES),
+                None => give(r, 404, vec![], "text/plain", APP_RULES),
+            },
+            (Method::Post, "app/file") if self.desk.alone() => {
+                let name = asked.strip_prefix("name=").map(crate::ebay::decode).unwrap_or_default();
+                let Some(b) = body(&mut r, FILE) else { return give(r, 413, json!("That file is too large.").to_string().into(), JSON, APP_RULES) };
+                let ok = self.desk.upload(&name, b);
+                give(r, if ok { 200 } else { 400 }, b"{}".to_vec(), JSON, APP_RULES)
+            }
+            (m @ (Method::Get | Method::Post), "app/bring") => {
+                let of = |k: &str| asked.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).unwrap_or("").to_string();
+                let piece = if m == Method::Post {
+                    let (Ok(n), Ok(all)) = (of("n").parse(), of("of").parse()) else { return give(r, 400, vec![], "text/plain", APP_RULES) };
+                    let Some(b) = body(&mut r, crate::moving::MOST) else { return give(r, 413, vec![], "text/plain", APP_RULES) };
+                    Some((n, all, b))
+                } else {
+                    None
+                };
+                match self.desk.bring(&of("s"), piece) {
+                    Some(b) => give(r, 200, b, "application/octet-stream", APP_RULES),
+                    None => give(r, 404, vec![], "text/plain", APP_RULES),
+                }
+            }
             (Method::Get, "app/news") => {
                 let at = asked.strip_prefix("after=").and_then(|n| n.parse().ok()).unwrap_or(0);
                 let v = self.news.after(at, &self.off, || self.desk.mark(), Duration::from_secs(25));

@@ -2,8 +2,8 @@
    app and the preview. Up to 900 px there is a bar at the bottom and one thing on the screen at a time, and up to
    600 px rows of a table become cards. */
 nav>[data-view=more],.backbar,.goback{display:none}
-#mock{background:var(--mark);color:var(--onmark);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;display:flex;gap:16px;justify-content:center;align-items:center}#mock b{font-weight:700}#mock button{text-decoration:underline;font-weight:600;flex:none;min-height:30px;color:inherit}
-body:has(#mock){display:flex;flex-direction:column}body:has(#mock) #app{flex:1;height:auto;min-height:0}
+#mock,#moved{background:var(--mark);color:var(--onmark);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;display:flex;gap:16px;justify-content:center;align-items:center}#mock b,#moved b{font-weight:700}#mock button,#moved button{text-decoration:underline;font-weight:600;flex:none;min-height:30px;color:inherit}
+body:has(#mock,#moved){display:flex;flex-direction:column}body:has(#mock,#moved) #app{flex:1;height:auto;min-height:0}
 #getapp{background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 8px 6px 16px;display:flex;gap:4px 16px;align-items:center;font-size:15px}#getapp span{flex:1}#getapp a,#getapp button{min-height:44px;min-width:32px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:inherit}
 .talkbar{display:flex;align-items:center;gap:12px;margin-bottom:10px}.talkbar:empty{display:none}.talkbar .btn{flex:none}.talkbar .btn:only-child{flex:1;justify-content:center}.keep .talkbar{margin:12px 0 0}
 #link{background:var(--mark);color:var(--onmark);padding:calc(9px + env(safe-area-inset-top)) 16px 9px;font-weight:500;display:flex;gap:16px;justify-content:space-between;align-items:center}#link button{text-decoration:underline;font-weight:600;flex:none;min-height:30px}
@@ -62,7 +62,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 
 /* Products */
 .ptools{flex-wrap:wrap}.ptools #q{flex:1 0 100%}.ptools select{flex:1 1 28%;max-width:none!important}.ptools :is(.grow,#found){display:none}.ptools [data-by=sort]{flex:1 1 60%}
-.parts .c-pic button{min-width:44px;min-height:44px}
+.parts .c-pic button{min-width:44px;min-height:44px}.map select{height:44px}#toast button{min-height:44px}
 .tree button{min-height:48px;align-items:center}
 .pv-head{flex-wrap:wrap}.pv-head.pv-head h1{order:1;flex:1 0 100%;white-space:normal;margin:0;font-size:22px}.pv-head .num{flex:1;text-align:right}
 .pv-pic{height:min(46vh,340px)}.pv-right{border-radius:0}.pv-nums .f{grid-template-columns:104px minmax(0,1fr) 46px}

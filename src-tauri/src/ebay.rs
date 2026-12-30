@@ -87,6 +87,11 @@ mod store {
     }
 }
 
+/// Keys that came along with a shop from a phone.
+pub fn keep(v: serde_json::Value) -> Result<()> {
+    store::put(&serde_json::from_value(v)?)
+}
+
 fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
@@ -118,7 +123,7 @@ fn answer(address: &str, state: &str) -> Result<String> {
 }
 
 fn web() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let tls = ureq::tls::TlsConfig::builder().root_certs(crate::web::roots()).build();
     ureq::Agent::config_builder()
         .tls_config(tls)
         .user_agent("OpenShip")
@@ -236,6 +241,12 @@ pub struct New {
 }
 
 impl Ebay {
+    /// Other keys are in now, so what came from the old ones is worth nothing.
+    pub fn forget(&self) {
+        *self.token.lock().unwrap() = None;
+        *self.shopper.lock().unwrap() = None;
+    }
+
     fn older(&self, call: &str, inside: &str) -> Result<String> {
         let me = self.bearer()?;
         let body = format!("<?xml version=\"1.0\" encoding=\"utf-8\"?><{call}Request xmlns=\"urn:ebay:apis:eBLBaseComponents\"><ErrorLanguage>en_US</ErrorLanguage><WarningLevel>Low</WarningLevel>{inside}</{call}Request>");

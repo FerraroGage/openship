@@ -93,7 +93,7 @@ fn fetch_parts(parts: &[Part], home: &Path, stop: &AtomicBool, mut on: impl FnMu
         let part = home.join("part");
         if !sum(&file).is_ok_and(|s| s == p.sum) {
             let web: ureq::Agent = ureq::Agent::config_builder()
-                .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+                .tls_config(ureq::tls::TlsConfig::builder().root_certs(crate::web::roots()).build())
                 .user_agent("OpenShip")
                 .timeout_connect(Some(Duration::from_secs(20)))
                 .timeout_global(Some(Duration::from_secs(4 * 3600)))

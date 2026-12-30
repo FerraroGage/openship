@@ -154,6 +154,9 @@ pub struct Db {
     pub undo: Vec<(i64, Option<Item>)>,
 }
 
+/// The shape of the tables. Each change to it counts one up.
+pub const SCHEMA: i64 = 18;
+
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir.join("backups"))?;
@@ -168,7 +171,7 @@ impl Db {
 
     fn schema(&self) -> Result<()> {
         let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if v > 18 {
+        if v > SCHEMA {
             bail!("This list was made by a newer version of the app. Update the app to open it.");
         }
         self.conn.execute_batch(&format!(
@@ -216,7 +219,7 @@ impl Db {
             self.column("orders", "l_txn", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "packed_by", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "ship_from", "TEXT NOT NULL DEFAULT ''")?;
-            Ok(self.conn.execute_batch("PRAGMA user_version=18; COMMIT;")?)
+            Ok(self.conn.execute_batch(&format!("PRAGMA user_version={SCHEMA}; COMMIT;"))?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
     }

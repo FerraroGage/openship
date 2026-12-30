@@ -24,7 +24,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-/** Shows OpenShip from the PC, and lends it the microphone and the speaker. Without a PC there is a made-up shop to look around in. */
+/** Shows OpenShip from the PC, and lends it the microphone and the speaker. Without a PC the shop runs on the phone itself (Core), and there is a made-up one to look around in. */
 public class Main extends Activity {
     private static final String OWN = "file:///android_asset/";
     /** The stores' own icons, for the made-up shop. */
@@ -33,17 +33,22 @@ public class Main extends Activity {
     private WebView web;
     /** Where the PC's pages are while they are on the screen, or null while the app shows its own. */
     private volatile String root;
+    /** The pages on the screen come from the shop on this phone, not from a PC. */
+    private volatile boolean inside;
+    /** Where a picked file goes, and the file that waits for a place to be saved in. */
+    private ValueCallback<Uri[]> picks;
+    private java.io.File saves;
     /** How it stands with the PC: "", trying, lost or off. */
     private volatile String link = "";
     private volatile boolean asking;
     private Talk talk;
-    /** The phone's own voice and ears, only for the made-up shop. */
+    /** The phone's own voice and ears, for a shop without a PC. */
     private Own voice;
     /** The camera behind the pages, while a page asks for it. */
     private Eye eye;
     /** What the camera is for: 0 nothing, 1 the PC's code, 2 bar codes. */
     private int sees;
-    private static final int MIC = 1, CAMERA = 3;
+    private static final int MIC = 1, CAMERA = 3, PICK = 4, SAVE = 5;
     /** The new version that was already told about, so that it is said once. */
     private String told = "";
     private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -105,6 +110,20 @@ public class Main extends Activity {
                 if (r.isForMainFrame() && root != null) stopped(a.getStatusCode() == 404 ? "off" : "lost");
             }
         });
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> to, FileChooserParams how) {
+                if (picks != null) picks.onReceiveValue(null);
+                picks = to;
+                try {
+                    startActivityForResult(how.createIntent(), PICK);
+                } catch (ActivityNotFoundException e) {
+                    picks = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Phone(), "Phone");
         eye = new Eye(this, new Eye.Told() {
             @Override
@@ -128,7 +147,8 @@ public class Main extends Activity {
                 news();
             }
         };
-        if (saved() == null) web.loadUrl(OWN + "connect.html");
+        if (alone()) core();
+        else if (saved() == null) web.loadUrl(OWN + "connect.html");
         else look(true);
         if (b == null) from(getIntent());
     }
@@ -148,6 +168,80 @@ public class Main extends Activity {
         return Pc.clean(getSharedPreferences("app", 0).getString("pc", null));
     }
 
+    /** Is the shop on this phone the one to open? */
+    private boolean alone() {
+        return getSharedPreferences("app", 0).getBoolean("alone", false);
+    }
+
+    private void alone(boolean on) {
+        getSharedPreferences("app", 0).edit().putBoolean("alone", on).apply();
+    }
+
+    /** The made-up shop or the one on this phone, where the phone's own voice speaks. */
+    private boolean own() {
+        return root == null || inside;
+    }
+
+    /** Opens the shop on this phone. */
+    private void core() {
+        if (asking) return;
+        asking = true;
+        link = "opening";
+        if (web.getUrl() == null) web.loadUrl(OWN + "connect.html");
+        else tell();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String at = null, why = "";
+                try {
+                    at = Core.open(getApplicationContext());
+                } catch (Exception e) {
+                    why = String.valueOf(e.getMessage());
+                }
+                final String url = at, bad = why;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        asking = false;
+                        if (isDestroyed()) return;
+                        link = url == null ? "!" + bad : "";
+                        if (url == null) {
+                            tell();
+                            return;
+                        }
+                        root = Pc.root(url);
+                        inside = true;
+                        web.loadUrl(url);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    @Override
+    protected void onActivityResult(int n, int how, Intent i) {
+        super.onActivityResult(n, how, i);
+        if (n == PICK && picks != null) {
+            picks.onReceiveValue(android.webkit.WebChromeClient.FileChooserParams.parseResult(how, i));
+            picks = null;
+        } else if (n == SAVE && saves != null) {
+            java.io.File f = saves;
+            saves = null;
+            if (how != RESULT_OK || i == null || i.getData() == null) return;
+            try {
+                Paper.put(this, f, i.getData());
+                says("Saved: " + f.getName());
+            } catch (java.io.IOException e) {
+                says("That couldn't be saved.");
+            }
+        }
+    }
+
+    /** A line at the bottom of the shop's page. */
+    private void says(String text) {
+        if (inside && !isDestroyed()) web.evaluateJavascript("window.ownSaid&&ownSaid(" + JSONObject.quote(text) + ")", null);
+    }
+
     private void keep(String pc) {
         if (pc == null) getSharedPreferences("app", 0).edit().remove("pc").apply();
         else getSharedPreferences("app", 0).edit().putString("pc", pc).apply();
@@ -160,7 +254,7 @@ public class Main extends Activity {
         final String pc = Pc.clean(u.toString());
         if (pc == null) {
             new AlertDialog.Builder(this).setMessage("That isn't an address from OpenShip on your own network.").setPositiveButton("OK", null).show();
-        } else if (pc.equals(saved())) {
+        } else if (pc.equals(saved()) && !alone()) {
             if (root == null) look(true);
         } else {
             new AlertDialog.Builder(this).setTitle("Connect to " + Pc.name(pc) + "?").setMessage("The app then shows OpenShip from that computer. Only do this with your own.")
@@ -168,6 +262,7 @@ public class Main extends Activity {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             keep(pc);
+                            alone(false);
                             look(true);
                         }
                     }).show();
@@ -216,6 +311,7 @@ public class Main extends Activity {
                         link = now;
                         if (now.isEmpty()) {
                             root = Pc.root(pc);
+                            inside = false;
                             web.loadUrl(pc);
                         } else tell();
                     }
@@ -248,6 +344,7 @@ public class Main extends Activity {
     private void own(String page) {
         hush();
         root = null;
+        inside = false;
         web.loadUrl(OWN + page);
     }
 
@@ -306,7 +403,7 @@ public class Main extends Activity {
                 if ("true".equals(went) || isDestroyed()) return;
                 String at = web.getUrl(), r = root;
                 // The simple packing page has no steps of its own. The whole app is behind it.
-                if (r != null && at != null && !at.startsWith(r + "app/")) web.loadUrl(r + "app/");
+                if (r != null && !inside && at != null && !at.startsWith(r + "app/")) web.loadUrl(r + "app/");
                 else Main.super.onBackPressed();
             }
         });
@@ -334,9 +431,9 @@ public class Main extends Activity {
         }
     }
 
-    /** Tells the made-up shop something about the voice. */
+    /** Tells a shop without a PC something about the voice. */
     private void shop(Object... what) {
-        if (root != null) return;
+        if (!own()) return;
         try {
             JSONObject o = new JSONObject();
             for (int i = 0; i < what.length; i += 2) o.put((String) what[i], what[i + 1]);
@@ -380,7 +477,7 @@ public class Main extends Activity {
             @Override
             public void run() {
                 if (isDestroyed()) return;
-                if (root != null) web.evaluateJavascript("window.phoneTalk&&phoneTalk(" + what + ")", null);
+                if (!own()) web.evaluateJavascript("window.phoneTalk&&phoneTalk(" + what + ")", null);
                 else web.evaluateJavascript("window.ownTalk&&ownTalk(" + what + ")", null);
             }
         });
@@ -493,7 +590,7 @@ public class Main extends Activity {
     private String state() {
         String pc = saved();
         try {
-            return new JSONObject().put("version", Updates.name(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).toString();
+            return new JSONObject().put("version", Updates.name(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).put("shop", Core.has(this)).toString();
         } catch (Exception e) {
             return "{}";
         }
@@ -524,6 +621,7 @@ public class Main extends Activity {
             String pc = Pc.clean(typed);
             if (root != null || pc == null) return false;
             keep(pc);
+            Main.this.alone(false);
             again();
             return true;
         }
@@ -618,7 +716,7 @@ public class Main extends Activity {
         /** Asks for the microphone, if that wasn't done yet. The answer goes to phoneTalk. */
         @JavascriptInterface
         public void mic() {
-            if (root != null) runOnUiThread(new Runnable() {
+            if (!own()) runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Main.this.mic(true, "");
@@ -629,7 +727,7 @@ public class Main extends Activity {
 
         @JavascriptInterface
         public void talk(final String who) {
-            if (root != null && who.matches("[0-9a-f]{16}")) runOnUiThread(new Runnable() {
+            if (!own() && who.matches("[0-9a-f]{16}")) runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
                     Main.this.talk(who);
@@ -637,12 +735,100 @@ public class Main extends Activity {
             });
         }
 
-        // The made-up shop's voice
+        // The shop on this phone
+
+        /** Opens it, and does so from now on. */
+        @JavascriptInterface
+        public void alone() {
+            if (root != null) return;
+            Main.this.alone(true);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    core();
+                }
+            });
+        }
+
+        /** It has moved to that PC, so its screens are shown from now on. */
+        @JavascriptInterface
+        public void ownMoved(String to) {
+            final String pc = Pc.clean(to);
+            if (!inside || pc == null) return;
+            keep(pc);
+            Main.this.alone(false);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    look(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ownPrint(final String name) {
+            if (inside) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    java.io.File f = Paper.file(Main.this, name);
+                    try {
+                        if (f != null) Paper.print(Main.this, f);
+                    } catch (Exception e) {
+                        says("This phone can't print that.");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ownKeep(final String name) {
+            if (inside) runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    java.io.File f = Paper.file(Main.this, name);
+                    if (f == null) return;
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            Paper.keep(Main.this, f);
+                            says("Saved in Downloads: " + name);
+                        } else {
+                            saves = f;
+                            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(Paper.kind(name)).putExtra(Intent.EXTRA_TITLE, name), SAVE);
+                        }
+                    } catch (Exception e) {
+                        says("That couldn't be saved.");
+                    }
+                }
+            });
+        }
+
+        /** A web page, such as a store's sign-in, in the phone's browser. */
+        @JavascriptInterface
+        public void ownOpen(String url) {
+            if (!inside || !url.startsWith("https://")) return;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (ActivityNotFoundException e) {
+                android.util.Log.i("OpenShip", "There is no browser.");
+            }
+        }
+
+        @JavascriptInterface
+        public void ownVoices() {
+            if (!inside) return;
+            try {
+                startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+            } catch (ActivityNotFoundException e) {
+                android.util.Log.i("OpenShip", "There are no settings for voices.");
+            }
+        }
+
+        // The voice of a shop without a PC
 
         /** Asks for the microphone, if that wasn't done yet. The answer goes to ownTalk. */
         @JavascriptInterface
         public void ownMic() {
-            if (root == null) runOnUiThread(new Runnable() {
+            if (own()) runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Main.this.mic(true, "");
@@ -652,11 +838,16 @@ public class Main extends Activity {
         }
 
         @JavascriptInterface
-        public void ownSay(final String text) {
+        public void ownSay(String text) {
+            ownSay(text, 1);
+        }
+
+        @JavascriptInterface
+        public void ownSay(final String text, final float speed) {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (root == null && open) voice().say(text);
+                    if (own() && open) voice().say(text, speed);
                 }
             });
         }
@@ -666,7 +857,7 @@ public class Main extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (root == null && open && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice().hear();
+                    if (own() && open && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice().hear();
                 }
             });
         }

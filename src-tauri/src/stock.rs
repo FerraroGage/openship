@@ -233,6 +233,9 @@ pub fn work(app: &AppHandle) {
     let mut looked: Option<Instant> = None;
     loop {
         std::thread::sleep(Duration::from_secs(if cfg!(debug_assertions) && std::env::var_os("OPENSHIP_QUICK").is_some() { 2 } else { 20 }));
+        if crate::resting() {
+            continue;
+        }
         let every = Duration::from_secs(60) * s.with(|d| Ok(d.number("syncMinutes", 10))).unwrap_or(10).clamp(5, 1440) as u32;
         let fresh = AGAIN.swap(false, std::sync::atomic::Ordering::SeqCst) || looked.is_none_or(|t| t.elapsed() >= every);
         if fresh {

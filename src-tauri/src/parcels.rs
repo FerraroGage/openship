@@ -188,7 +188,7 @@ pub fn work(app: &AppHandle) {
             let on = d.settings()?.get("track").is_none_or(|v| v != "0");
             if on { d.to_look_for(d.number("trackHours", 4)) } else { Ok(vec![]) }
         }).unwrap_or_default();
-        if !all.is_empty() && look(&s, all).is_ok_and(|n| n.0 > 0) {
+        if !crate::resting() && !all.is_empty() && look(&s, all).is_ok_and(|n| n.0 > 0) {
             let _ = app.emit("orders", ());
         }
         std::thread::sleep(Duration::from_secs(600));

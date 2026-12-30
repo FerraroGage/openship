@@ -7,8 +7,8 @@ DRAW.light = '<path d="M13 3L6 13.500h5L10.500 21 18 10.500h-5.500z"/>';
 DRAW.keys = '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.500 10h.01M14 10h.01M17 10h.01M8 14h8"/>';
 const LIVE = () => !window.Phone && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 const canEye = () => !!window.Phone?.eyeOn || matchMedia('(pointer:coarse)').matches || !!S.far;
-const EYES = [['look', 'Look up', 'Point at the bar code on a part, a serial number or a shipping label.'], ['in', 'Delivery', 'Show it each part that came. Each one counts as one more.'], ['count', 'Count', 'Show it each part on the shelf. Each one counts as one more.'], ['pack', 'Pack', 'Show it each part before it goes in the box.']];
-const eyeModes = () => EYES.filter(m => m[0] !== 'pack' || S.pack?.run && S.pack.run.mode !== 'finished' && S.pack.run.stops[S.pack.run.at]);
+const EYES = [['look', 'Look up', 'Point at the bar code on a part, a serial number or a shipping label.'], ['in', 'Delivery', 'Show it each part that came. Each one counts as one more.'], ['count', 'Count', 'Show it each part on the shelf. Each one counts as one more.'], ['pack', 'Pack', 'Show it each part before it goes in the box.'], ['pc', 'PC', 'Point the camera at the square code on the PC.']];
+const eyeModes = () => S.eye?.mode === 'pc' ? [] : EYES.filter(m => m[0] !== 'pc' && (m[0] !== 'pack' || S.pack?.run && S.pack.run.mode !== 'finished' && S.pack.run.stops[S.pack.run.at]));
 // The button that opens it. An app from before 0.16 has a camera page of its own.
 const eyes = (mode = '') => window.Phone && !window.Phone.eyeOn ? window.Phone.code ? `<button class="btn" data-eyesold>${icon('scan')}Camera</button>` : '' : canEye() ? `<button class="btn" data-eyes="${mode}" aria-label="Scan with the camera">${icon('scan')}<span>Scan</span></button>` : '';
 const eyeFab = () => canEye() && SMALL.matches && !eyes().includes('eyesold') ? `<button class="fab" data-eyes="" aria-label="Scan">${icon('scan')}</button>` : '';
@@ -19,7 +19,9 @@ const labelOrder = code => { const c = squash(code), d = digitsOf(code); return 
 const orderCard = (o, why) => ({ good: true, pic: `<span class="pic">${logo(shopOf(o), true)}</span>`, title: `Order ${o.no}`, sub: `${why}${o.to.name}, ${STATE[o.status][0].toLowerCase()}`, order: o.id });
 const partCard = (i, more) => ({ good: true, item: i.id, ...more });
 async function eyeTakes(code) {
-  const e = S.eye; if (!e || e.busy) return; e.busy = true;
+  const e = S.eye; if (!e || e.busy) return;
+  if (e.mode === 'pc') { if (/#m=/.test(code)) { window.Phone?.buzz?.(true); eyeStop(); return moveTo(code); } e.last = { title: 'That is another code', sub: 'On the PC, press Pack, then Phone.' }; return drawEye(true); }
+  e.busy = true;
   try {
     const i = exactly(code); let r;
     if (e.mode === 'pack') {

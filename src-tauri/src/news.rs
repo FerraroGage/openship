@@ -354,6 +354,9 @@ pub fn work(app: &AppHandle) {
     let every = if cfg!(debug_assertions) && std::env::var_os("OPENSHIP_QUICK").is_some() { 1 } else { 60 };
     loop {
         std::thread::sleep(Duration::from_secs(every));
+        if crate::resting() {
+            continue;
+        }
         let s = app.state::<App>();
         let _ = s.with(|d| if d.mockup() { Ok(()) } else { d.remember() });
         // Without the inbox nobody could get off the list, so nothing goes out then.

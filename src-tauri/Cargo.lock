@@ -3188,6 +3188,7 @@ dependencies = [
  "mail-parser",
  "png",
  "qrcode",
+ "ring",
  "roxmltree",
  "rusqlite",
  "rustls",

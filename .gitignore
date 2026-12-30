@@ -7,3 +7,5 @@ OpenShip.AppImage
 OpenShip-Preview.html
 pub/
 __pycache__/
+android/core/target
+lib/
