@@ -39,7 +39,7 @@ D.carton = d => {
   return `<h2>Which box?</h2><p class="dim" style="margin-top:4px">It’s remembered for everything with the same things in it.</p>
     <div class="boxpicks">${all.map((b, i) => `<button data-boxuse="${i}" aria-pressed="${same(b)}">${boxArt(b)}<span><b>${esc(b.name)}</b><small>${boxSides(b)}</small></span></button>`).join('')}</div>
     <h3 style="margin-top:16px">Another size</h3><div class="sizes" style="margin-top:8px">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="k-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="k-${k}" data-key="${k}" inputmode="decimal" placeholder="${now[k] ? sizeBox(now[k]) : ''}" value="${esc(d.typed[k] || '')}"></div>`).join('')}</div>
-    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-boxtyped>Use this size</button><button class="btn" data-boxes>Your boxes</button><button class="btn" data-shut>Cancel</button></div>`;
+    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-boxtyped>Use this size</button>${S.far ? '' : '<button class="btn" data-boxes>Your boxes</button>'}<button class="btn" data-shut>Cancel</button></div>`;
 };
 const useBox = async b => {
   const key = S.dialog.key;
