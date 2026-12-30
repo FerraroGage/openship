@@ -131,6 +131,27 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 - OpenShip sends up to 300 a day, so that your mail provider doesn't block you. The PC has to be on. When it was off on the day, the email still goes out for two days.
 - For Shopify, the app needs the scope `read_customers`. For Squarespace the key needs **Profiles**, and for Wix the permission for **Contacts**.
 
+## Install videos and pictures
+
+Open a part under **Products** and make it bigger. **How to install it** shows up to three videos from YouTube.
+
+- **Use this one** picks a video for that part, and **Not this one** puts it away. **Watch** opens it in your browser.
+- **Has this part number** means that the number stands in the title or in the words under the video. **Same kind of part** means that it doesn't, so watch it first.
+- **Look on YouTube** opens a search for the part. Found a good one? Press **Share** there, copy the link, and press **Paste a link** here. That works without any key.
+- While you pack, a picked video stands beside the part as **How it fits**.
+- To send it to buyers, switch on **Send the video with the shipping mail** under **Settings, Emails**. For a code to scan on the packing slip, press **Install video** under **Settings, Shipping, Packing slip**. Only a video that you picked goes out, never one that was only found.
+
+**Let OpenShip find them.** That needs your own free Google key:
+
+1. Under **Settings, Products, Advanced**, press **Open Google** and sign in. If it asks for a project, make one with any name.
+2. Press **Enable** on the page of the YouTube Data API v3.
+3. Press **Open the keys**, then **Create credentials** and **API key**. If it asks what the key is for, pick YouTube Data API v3.
+4. Copy the key, paste it in OpenShip and press **Connect**.
+
+Google gives 100 free searches a day. OpenShip makes up to 40 by itself, what sells and what is new first, and stops at 90 with the ones that you press for. A part takes one or two. What YouTube says about a video is kept for four weeks at most, as its rules ask, and then looked up again. Linked phones show the videos, and picking one is done on the PC.
+
+**Look for more pictures**, under the photo of a part, shows up to nine from your own listings, from what is for sale on eBay, and from a free product list. It looks under the part number and the other and older numbers, and says where each one is from. Pictures from other sellers belong to them, so use your own photo when you put the part up for sale.
+
 ## Boxes, tags and filters
 
 - **One box for several orders.** When a buyer has more than one order waiting for the same address, a line above the list says so. In one box you pay for one label, and each store still gets the tracking number for its own order. **Take them apart** undoes it until the label is bought. If one of them is cancelled at the store, the other stands on its own again.

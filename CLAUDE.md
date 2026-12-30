@@ -67,6 +67,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/parcels.rs` | Keeps where parcels are and which addresses are in doubt, and looks for parcels in the background |
 | `src-tauri/src/helper.rs` | Grok, ChatGPT, Gemini, or a local model. `RULES` is its prompt |
 | `src-tauri/src/photos.rs`, `icons.rs` | Product photos and the stores' own icons, looked up on the web and kept on the computer |
+| `src-tauri/src/videos.rs`, `ui/videos.js` | “How to install it” on the page of a part. The table `videos` only has ids that a person picked (`use`) or put away (`no`). What YouTube says stands in `videos.db`, a file that no backup takes along, for 28 days, because its rules allow 30. `find` counts the searches (`MOST`, `QUIET`), `fits` ranks. Never read YouTube’s pages, never play a video in the app, and send only picked ones to buyers. `videos.js` also has the window with more pictures (`more` in photos.rs) |
 | `src-tauri/src/sample.json` | The made-up shop: real part numbers, made-up orders |
 | `src-tauri/src/practice.rs` | Orders that keep coming in Mockup mode, like real ones. Always store `sample`, so nothing is bought, told or taken off the shelf. Every sixth one has something wrong, in turn: stock, address, cancelled, weight |
 | `src-tauri/src/phone.rs` | The little server for phones and other computers on the same network: key, addresses, files, news |
@@ -150,7 +151,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
-**Typed orders, addresses, slips, one-tap choices, buyers and keys:** `python3 scripts/hand.py /tmp/out`. **Serial numbers:** `python3 scripts/serials.py /tmp/out`. **Replacements:** `python3 scripts/resends.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
+**Typed orders, addresses, slips, one-tap choices, buyers, keys, install videos and more pictures:** `python3 scripts/hand.py /tmp/out`. **Serial numbers:** `python3 scripts/serials.py /tmp/out`. **Replacements:** `python3 scripts/resends.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, also the browser that comes back by itself, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, the pickup, and a bigger box that costs less. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/places.py /tmp/out` ships from two addresses, and `python3 scripts/words.py /tmp/out` turns some off. `unpauses`, `hears_the_guide` and `hears_changes` in voice.rs say them with a voice. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 
@@ -219,6 +220,7 @@ After each release run `python3 scripts/site.py <version>` and push, so the webs
 
 ## Still open
 
+- Finding videos was only tried with a stand-in, never with a real Google key. YouTube’s `|` for “either word” in a search comes from memory of its documentation.
 - The online voices were only tried against the stand-ins, never with a real key.
 - Finding, locking and boosting microphones was only tried with pretend ones, and what Windows answers when it blocks them comes from its documentation.
 - On Windows the workflow has done all of this for real: the voice files, 72 of 72 spoken commands from recordings, photo and icon look-ups, installing, packing, printing to a PDF printer, updating, and the installer's window.

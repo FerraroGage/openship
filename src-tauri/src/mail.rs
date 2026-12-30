@@ -250,7 +250,13 @@ impl Db {
     fn letter(&self, kind: &str, o: &Order, from: &str) -> Words {
         let shop = self.shop();
         let own = (self.number("mailPage", 0) == 1 && !from.is_empty()).then(|| page(o, &shop, from)).flatten();
-        filled(&self.mail_words(kind), o, &shop, own)
+        let mut w = self.mail_words(kind);
+        let how = if kind == "shipped" { self.how_lines(o) } else { String::new() };
+        if !how.is_empty() {
+            // Under what is in the box, or at the end when somebody's own words don't say that.
+            w.body = if w.body.contains("{items}") { w.body.replacen("{items}", &format!("{{items}}\n\n{how}"), 1) } else { format!("{}\n\n{how}", w.body.trim_end()) };
+        }
+        filled(&w, o, &shop, own)
     }
 
     /// Whether this kind goes out by itself, and since when.
@@ -515,6 +521,22 @@ mod tests {
         d.conn.execute("UPDATE orders SET shipped='2020-01-02 00:00:00' WHERE id=3", []).unwrap();
         d.forget_addresses().unwrap();
         assert_eq!(d.order(3).unwrap().mail, "");
+    }
+
+    #[test]
+    fn the_picked_video_goes_along_with_the_shipping_mail() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut d = Db::open(dir.path()).unwrap();
+        let id = d.add(crate::db::Item { name: "Pump".into(), part_no: "AB1000".into(), ..Default::default() }, "Added").unwrap().id;
+        d.conn.execute("INSERT INTO videos(item,vid,state) VALUES(?,'aaaaaaaaaaa','use')", [id]).unwrap();
+        let o = Order { no: "#7".into(), lines: vec![Line { item: id, name: "Pump".into(), count: 1, ..Default::default() }], ..Default::default() };
+        let words = |d: &Db, kind: &str| d.letter(kind, &o, "").body;
+        assert!(!words(&d, "shipped").contains("youtu"));
+        d.set("videoMail", "1").unwrap();
+        assert!(words(&d, "shipped").contains("1 x Pump\n\nHow to install it: https://youtu.be/aaaaaaaaaaa\n\nTracking"));
+        assert!(!words(&d, "arrived").contains("youtu") && !words(&d, "back").contains("youtu"));
+        d.set("mailWords", &json!({ "shipped": { "subject": "Hi", "body": "It left.\n" } }).to_string()).unwrap();
+        assert_eq!(words(&d, "shipped"), "It left.\n\nHow to install it: https://youtu.be/aaaaaaaaaaa");
     }
 
     #[test]

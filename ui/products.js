@@ -42,7 +42,7 @@ const guard = f => async (...a) => { try { return await f(...a); } catch (e) { s
 
 let timer;
 function say(text, o = {}) {
-  $('#toast').innerHTML = `<div class="toast"><span>${esc(text)}</span>${o.label ? `<button data-label="${o.label}">Print label</button>` : ''}${o.view ? `<button data-view="${o.view}">${esc(o.go)}</button>` : ''}${o.page ? `<button data-page="${o.page}">${esc(o.go)}</button>` : ''}${o.undo ? '<button data-undo>Undo</button>' : ''}</div>`;
+  $('#toast').innerHTML = `<div class="toast"><span>${esc(text)}</span>${o.label ? `<button data-label="${o.label}">Print label</button>` : ''}${o.view ? `<button data-view="${o.view}">${esc(o.go)}</button>` : ''}${o.page ? `<button data-page="${o.page}">${esc(o.go)}</button>` : ''}${o.undo ? '<button data-undo>Undo</button>' : ''}${o.act ? `<button data-${o.act}>Undo</button>` : ''}</div>`;
   clearTimeout(timer);
   timer = setTimeout(quiet, 9000);
 }
@@ -224,7 +224,7 @@ const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['p
 const turns = () => { const l = matches(), o = find(S.item); return l.includes(o) ? l : inOrder(S.items); };
 const has = o => o.photo && o.photo !== 'none';
 const shot = o => `<button class="pv-pic${has(o) ? ' real' : ''}" data-zoom${has(o) ? ' aria-label="Zoom in or out" title="Click to zoom in"' : ' tabindex="-1" aria-hidden="true"'}>${photoOf(o, 'full')}</button>${has(o) ? '' : `<p class="dim sm">${o.photo === 'none' ? 'No photo, so this is a drawing.' : 'No photo yet, so this is a drawing.'}</p>`}
-  <div class="acts"><button class="btn" data-seek="${o.id}"${S.looking ? ' disabled' : ''}>${S.looking === o.id ? 'Looking…' : has(o) ? 'Find another photo' : 'Find a photo'}</button><button class="btn" data-mine="${o.id}">Use my own</button>${has(o) ? `<button class="btn" data-bare="${o.id}">Remove photo</button>` : ''}</div>`;
+  <div class="acts"><button class="btn" data-seek="${o.id}"${S.looking ? ' disabled' : ''}>${S.looking === o.id ? 'Looking…' : has(o) ? 'Find another photo' : 'Find a photo'}</button><button class="btn" data-mine="${o.id}">Use my own</button>${S.far ? '' : `<button class="btn" data-morepics="${o.id}">Look for more pictures</button>`}${has(o) ? `<button class="btn" data-bare="${o.id}">Remove photo</button>` : ''}</div>`;
 const gained = o => { const g = gain(o), p = dollars(o.price); return g == null ? '<span class="dim">Fill in price and cost</span>' : `<b>${money(g)}</b>${p ? ` <span class="dim sm">${pct(g, p)}% of the price, before postage and fees</span>` : ''}`; };
 const modelRows = o => { const q = squash(S.models), l = listOf(o.fits).filter(m => !q || squash(m).includes(q)); return l.map(m => `<li>${esc(m)}</li>`).join('') || `<li class="dim">No model like that.</li>`; };
 const models = o => {
@@ -266,6 +266,7 @@ const V = {
         ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.care(o) + F.notes(o))}
       </div><div>
         ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${roomPart(o)}${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
+        ${sec('how', 'How to install it', howPart(o), tip(HOWTIP))}
         ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
         ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
         ${sec('orders', 'Last orders', lastOrders(o.id))}
@@ -352,7 +353,7 @@ function draw() {
   else $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk', 'hand'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'pics', 'news', 'newnews', 'newsyes', 'folk', 'hand'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   if (inside && S.dialog.kind === drawnFor) morph($('#dlg'), inside); else $('#dlg').innerHTML = inside;
   drawnFor = S.dialog?.kind;
   $('#app').inert = !!S.dialog;
