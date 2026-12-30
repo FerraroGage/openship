@@ -71,7 +71,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/remote.rs` | What they may do. Every command stands in `OPEN` or `LEFT`, and a test fails until a new one does |
 | `src-tauri/src/labels.rs`, `printer.rs` | Drawing labels and slips, and printing them |
 | `src-tauri/src/main.rs` | Commands that the screens call |
-| `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. The Pack page itself is set up with `packSize`, `packList`, `packFar`, `packPics`, `packWho`, `packWords`, `packVoice` and `packButtons` (`D.packset`). `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
+| `ui/orders.js`, `pack.js`, `home.js`, `stores.js`, `products.js` | One file for each part of the screens. The Pack page itself is set up with `packSize`, `packList`, `packSort`, `packFar`, `packPics`, `packWho`, `packWords`, `packVoice` and `packButtons` in the panel `changePanel`, which `A.packset` opens and closes. `V` holds screens, `D` dialogs, `A` clicks (`data-name="value"` calls `A.name(value)`) |
 | `ui/orders.css` | The list on the Orders page: the views Simple, Medium and Most (`orderView`: nothing, `full`, `most`), light and dark rows, which columns go when it gets narrow, and its shape on a phone |
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
 | `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
@@ -97,7 +97,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/parts-art.js` | Drawings for parts without a photo |
 | `ui/remote.js` | Stands in for Tauri in a browser over the link, and takes away what only the PC does |
 | `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
-| `ui/board.*` | The board: every group by how far it is (ready, label printed, packed), and `progress()`. The Pack page (`packShows`) and the other monitors show the same one |
+| `ui/board.*` | The board: every group by how far it is (not printed yet, printed, packed), and `progress()`. The Pack page (`packShows`) and the other monitors show the same one |
 | `ui/shows.js` | What a monitor can show (`SHOWS`), and how one to four of them share it (`areas`). The app and the monitors both load it |
 | `ui/screens.js`, `src-tauri/src/screens.rs` | The Monitors window with its map, and the windows it opens (`screen-<id>`). The setting `screens` is a list of `{id, at, full, shows, big, look, lay}` |
 | `scripts/monitors.py` | Tries the screens on three pretend monitors, one of them upright |

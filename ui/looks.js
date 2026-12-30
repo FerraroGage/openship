@@ -27,6 +27,11 @@ const LOOKART = {
 };
 const lookArt = k => `<svg class="lookart" viewBox="0 0 120 76" aria-hidden="true">${FRAME_}${LOOKART[k]}</svg>`;
 
+// The same for the list: where it stands and how it is sorted.
+const listArt = (l, s, b = []) => `<svg class="lookart" viewBox="0 0 120 76" aria-hidden="true">${FRAME_}${[['s', l], ['b', b], ['', s]].map(([c, a]) => a.map(([x, y, w, h]) => `<rect${c ? ` class="${c}"` : ''} x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>`).join('')).join('')}</svg>`;
+const LISTS = [['', 'On the right', listArt([[10, 12, 66, 52]], [], [12, 22, 32, 42, 52].map(y => [83, y, 27, 6]))], ['left', 'On the left', listArt([[44, 12, 66, 52]], [], [12, 22, 32, 42, 52].map(y => [10, y, 27, 6]))], ['none', 'Hidden', listArt([[10, 12, 100, 52]], [])]];
+const LISTSORTS = [['', 'Printed or not', listArt([20, 29, 48, 57].map(y => [10, y, 100, 5]), [], [[10, 12, 34, 5], [10, 40, 24, 5]])], ['one', 'One list', listArt([12, 21, 30, 39, 48, 57].map(y => [10, y, 100, 5]), [])]];
+
 // The box, as a button that changes it.
 const boxTag = (s, big = '') => {
   const c = s.carton;
@@ -56,7 +61,7 @@ const inBoxes = s => s.boxes.length > 1 ? `<p class="each">In each of ${s.boxes.
 const placeTag = p => p ? `<span class="p">${esc(p)}</span>` : '';
 const SEE = {
   '': (r, s) => `<div class="titled"><h2 class="x">${title(s)}</h2>${boxTag(s)}</div>${scanLine(s)}${things(s)}${serialPack(s)}${weighRow(s)}${whoRow(s)}`,
-  big: (r, s) => `${scanLine(s)}${inBoxes(s)}<ul class="hugely${s.things.length > 2 ? ' many' : ''}">${theseThings(s).map(t => `<li><b class="n${scanOf(s).right.has(t.id) ? ' ok' : ''}">${t.count}</b><div><strong class="text" style="--n:${Math.max(8, (t.no || t.name).length)}">${esc(t.no || t.name)}</strong>${t.no ? `<span>${esc(t.name)}</span>` : ''}${t.options ? `<span>${esc(t.options)}</span>` : ''}</div>${placeTag(t.place)}</li>`).join('')}</ul>${boxTag(s, 'wide')}${serialPack(s)}${weighRow(s)}`,
+  big: (r, s) => `${scanLine(s)}${inBoxes(s)}<ul class="hugely${s.things.length > 2 ? ' many' : ''}">${theseThings(s).map(t => `<li><b class="n${scanOf(s).right.has(t.id) ? ' ok' : ''}">${t.count}</b><div><strong class="text" style="--n:${Math.max(8, (t.no || t.name).length)}">${esc(t.no || t.name)}</strong>${t.no ? `<span>${esc(t.name)}</span>` : ''}${t.options ? `<span>${esc(t.options)}</span>` : ''}</div>${placeTag(t.place)}</li>`).join('')}</ul><div class="boxrow">${boxTag(s, 'wide')}<div>${weighRow(s)}</div></div>${serialPack(s)}`,
   photo: (r, s) => { const one = s.things.length === 1, cap = (t, k) => { const no = t.partNo || itemOf(s, t)?.partNo || t.sku; return `<figcaption><b class="n${isRight(s, k) ? ' ok' : ''}">${t.count}</b><div>${no ? `<strong class="text">${esc(no)}</strong>` : ''}<span>${esc(t.name)}</span>${t.options ? `<span>${esc(t.options)}</span>` : ''}${t.inside?.length ? `<span class="dim">${t.inside.map(p => `${p.count * t.count} × ${esc(p.partNo || p.name)}`).join(', ')}</span>` : ''}${placeTag(t.place)}</div></figcaption>`; };
     return one ? `${scanLine(s)}<div class="shot1">${thingPic(s, 0, 'xl')}<div>${inBoxes(s)}${cap(s.things[0], 0)}${boxTag(s)}${weighRow(s)}</div></div>${serialPack(s)}` : `${scanLine(s)}${inBoxes(s)}<div class="shots">${s.things.map((t, k) => `<figure>${thingPic(s, k, 'xl')}${cap(t, k)}</figure>`).join('')}</div><div class="boxrow">${boxTag(s)}<div>${weighRow(s)}</div></div>${serialPack(s)}`; },
   steps: (r, s) => { const got = toScan(s).every(x => scanOf(s).right.has(x.id)), out = ['printed', 'practice'].includes(s.labels), step = (n, t, done, html) => `<li${done ? ' class="done"' : ''}><header><i>${done ? icon('check') : n}</i><h3>${t}</h3></header>${html}</li>`;
@@ -65,16 +70,14 @@ const SEE = {
     return `<div class="titled"><h2 class="x">${title(s)}</h2>${boxTag(s)}</div>${scanLine(s)}<p class="each">${n === l.length ? 'Everything is in the box' : `${n} of ${l.length} in the box`}</p><ul class="ticks">${l.map(t => `<li><button data-tick="${t.id}" aria-pressed="${have.has(t.id)}"><i>${have.has(t.id) ? icon('check') : ''}</i><b class="n">${t.count}</b><span><strong>${esc(t.no || t.name)}</strong>${t.no ? `<small>${esc(t.name)}${t.options ? `, ${esc(t.options)}` : ''}</small>` : ''}</span>${placeTag(t.place)}</button></li>`).join('')}</ul>${serialPack(s)}${weighRow(s)}${whoRow(s)}`; },
   slip: (r, s) => { const b = s.boxes[0], o = S.orders.find(o => o.id === b.id), a = o?.to;
     return `<div class="titled slip_"><div><h2>${title(s)}</h2>${s.boxes.length === 1 && a ? `<p>${esc(a.name)}<br>${esc(a.street1 || '')}<br>${esc([a.city, a.state].filter(Boolean).join(', '))} ${esc(a.zip || '')}</p>` : `<p class="dim">${s.boxes.slice(0, 4).map(b => esc(b.name)).join(', ')}${s.boxes.length > 4 ? ` and ${s.boxes.length - 4} more` : ''}</p>`}</div>${boxTag(s)}</div>${scanLine(s)}
-    <table class="slipt"><thead><tr><th>Count</th><th>Part number</th><th>What it is</th><th>Place</th></tr></thead><tbody>${theseThings(s).map(t => `<tr${scanOf(s).right.has(t.id) ? ' class="ok"' : ''}><td><b>${t.count}</b></td><td class="text"><b>${esc(t.no || '')}</b></td><td>${esc(t.name)}${t.options ? `, ${esc(t.options)}` : ''}</td><td>${esc(t.place || '')}</td></tr>`).join('')}</tbody></table>${o?.note ? `<p class="warn">${esc(o.note)}</p>` : ''}${serialPack(s)}${weighRow(s)}`; },
+    <table class="slipt"><thead><tr><th>Count</th><th>Part number</th><th>What it is</th><th>Place</th></tr></thead><tbody>${theseThings(s).map(t => `<tr${scanOf(s).right.has(t.id) ? ' class="ok"' : ''}><td><b>${t.count}</b></td><td class="text"><b>${esc(t.no || '')}</b></td><td>${esc(t.name)}${t.options ? `, ${esc(t.options)}` : ''}${t.place ? `<b class="at4">${esc(t.place)}</b>` : ''}</td><td>${esc(t.place || '')}</td></tr>`).join('')}</tbody></table>${o?.note ? `<p class="warn">${esc(o.note)}</p>` : ''}${serialPack(s)}${weighRow(s)}`; },
   who: (r, s) => `<div class="buyers_"><div><h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}<div class="boxrow">${boxTag(s)}<div>${weighRow(s)}</div></div>${serialPack(s)}</div><ol>${s.boxes.map((b, i) => `<li><i>${i + 1}</i><span><b>${esc(b.name || b.no)}</b><small class="nw1">${esc(b.town || b.no)}</small></span>${logo(shopOfBox(b))}</li>`).join('')}</ol></div>`,
   small: (r, s) => `<div class="titled"><h2>${title(s)}</h2>${boxTag(s, 'line')}</div>${scanLine(s)}<ul class="dense">${theseThings(s).map(t => `<li${scanOf(s).right.has(t.id) ? ' class="ok"' : ''}><b>${t.count}</b><strong class="text">${esc(t.no || '')}</strong><span>${esc(t.name)}${t.options ? `, ${esc(t.options)}` : ''}</span><em>${esc(t.place || '')}</em></li>`).join('')}</ul>${serialPack(s)}${weighRow(s)}${whoRow(s)}`,
 };
 const packNow = p => { const r = p.run, s = r.stops[r.at], k = lookNow(); return `<section class="now${k ? ` look-${k}` : ''}"><div class="see">${whereLine(r, s)}${offer(p)}${SEE[k](r, s)}</div>${cmds(p)}</section>`; };
 
-const lookTiles = () => { const on = pref('packShows') === 'board' ? 'board' : lookNow(); return `<div class="looks">${[...LOOKS_, ['board', 'Board', 'Every group, by how far it is']].map(([k, n, w]) => `<button data-packlook="${k}" aria-pressed="${on === k}">${lookArt(k)}<b>${n}</b><small>${w}</small></button>`).join('')}</div>`; };
-D.packlook = () => `<h2>How packing looks</h2><p class="dim" style="margin-top:4px">Tap one. The page behind this changes right away.</p>${lookTiles()}<div class="acts"><button class="btn go" data-shut>Done</button><button class="btn" data-packset>More choices</button></div>`;
+const lookTiles = () => tiles('packlook', pref('packShows') === 'board' ? 'board' : lookNow(), [...LOOKS_, ['board', 'Board', 'Every group, by how far it is']].map(([k, n, w]) => [k, n, lookArt(k), w]));
 Object.assign(A, {
-  packlooks() { S.dialog = { kind: 'packlook' }; draw(); },
   async packlook(k) {
     const all = [setting('packShows', k === 'board' ? 'board' : '')];
     if (k !== 'board') all.push(setting('packLook', k));

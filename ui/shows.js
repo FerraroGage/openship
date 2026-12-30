@@ -2,13 +2,13 @@
 // What a screen can show, for the screens themselves (table.js), for picking (screens.js) and for the picture of it.
 // An id, its name, what it is, and the size it was drawn for: wide and upright.
 const SHOWS = [
-  ['board', 'The board', 'Every group: ready, label printed, packed', [1100, 720], [560, 1120]],
+  ['board', 'The board', 'Every group: not printed yet, printed, packed', [1100, 720], [560, 1120]],
   ['group', 'This group', 'What goes in the box now, in big letters', [900, 640], [560, 900]],
   ['last', 'Now and just packed', 'Short names, weight and box, side by side', [1100, 660], [560, 1080]],
   ['left', 'Orders left', 'One big number: everything still to pack', [640, 460], [460, 620]],
   ['next', 'Up next', 'The groups that come after this one', [620, 640], [480, 760]],
-  ['ready', 'Ready to ship', 'Groups without a label', [420, 640], [420, 760]],
-  ['label', 'Label printed', 'Boxes to close and put out', [420, 640], [420, 760]],
+  ['ready', 'Not printed yet', 'Groups without a label', [420, 640], [420, 760]],
+  ['label', 'Printed', 'Boxes to close and put out', [420, 640], [420, 760]],
   ['packed', 'Packed', 'What is done', [420, 640], [420, 760]],
   ['far', 'How far', 'Orders packed, how fast, and what is left', [640, 420], [420, 560]],
   ['say', 'What to say', 'The words for hands-free packing', [640, 460], [420, 620]],

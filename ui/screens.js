@@ -36,7 +36,7 @@ D.monitors = () => {
   return `<h2>Monitors</h2><p class="dim">${m.length > 1 ? 'Press a monitor to pick what it shows. Upright ones work too.' : 'Windows shows one monitor right now. Plug in another one, or open a window and drag it anywhere.'}</p>
     ${m.length ? monitorMap(on) : ''}
     <div class="acts wins">${loose.map((o, i) => `<button class="btn" data-pickscreen="${o.id}" aria-pressed="${S.scr.at === o.id}">Window ${i + 1}</button>`).join('')}<button class="btn" data-addscreen>Add a window</button>${m.length > 1 ? '<button class="btn" data-pointscreens>Show the numbers</button>' : ''}</div>
-    ${o ? screenPart(o, n ? `Monitor ${n}` : `Window ${loose.indexOf(o) + 1}`) : m.find(a => a.at === S.scr.at)?.here ? '<p class="dim" style="margin-top:14px">OpenShip itself is on this monitor. Press Set up on the Pack page to change what it shows.</p>' : ''}
+    ${o ? screenPart(o, n ? `Monitor ${n}` : `Window ${loose.indexOf(o) + 1}`) : m.find(a => a.at === S.scr.at)?.here ? '<p class="dim" style="margin-top:14px">OpenShip itself is on this monitor. Press Change this page on the Pack page to change what it shows.</p>' : ''}
     <div class="acts" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn go" data-shut>Done</button>${S.scr.list.length > 1 ? '<button class="btn" data-allscreens="1">Open all</button>' : ''}${S.scr.open.length > 1 ? '<button class="btn" data-allscreens="">Close all</button>' : ''}<span class="grow"></span><label class="ck"><input type="checkbox" data-set="bigScreen" id="set-bigScreen"${pref('bigScreen') === '1' ? ' checked' : ''}> Open when packing starts</label></div>`;
 };
 const keepScreens = async () => { draw(); await setting('screens', JSON.stringify(S.scr.list)); };

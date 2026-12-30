@@ -72,7 +72,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 .now{display:block;padding:16px}.now h2.x{font-size:30px}.see{gap:14px}
 .cmds,.cmds.cmds{position:sticky;bottom:-20px;background:var(--bg);margin:16px -16px -16px;padding:10px 12px 12px;border-top:1px solid var(--line);border-radius:0 0 14px 14px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;z-index:2}
 .cmds .btn{min-height:56px;align-items:center;justify-content:center;text-align:center;padding:4px 6px}.cmds .btn.go,.cmds.cmds .btn:nth-child(6):last-child{grid-column:span 2}.cmds.cmds .btn:nth-child(7):last-child{grid-column:auto}.cmds small{display:none}
-.stops button{min-height:52px}.stops::before{content:"The whole list";display:block;font-weight:700;font-size:18px;padding:0 8px 6px}
+.stops button{min-height:52px}.stops.plain::before{content:"The whole list";display:block;font-weight:700;font-size:18px;padding:0 8px 6px}
 .ready{display:flex;flex-direction:column}.ready .hero{flex-direction:column;align-items:stretch}
 
 /* Stores and Settings */
@@ -144,7 +144,7 @@ main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 /* While packing on a phone, the part itself has to be on the first screen, so what stands above it takes two rows. */
 @media(max-width:600px){
 .packhead.packhead{flex-wrap:wrap;gap:8px}.packhead h1{font-size:24px;margin-right:auto}.packhead :is(.left_,.grow){display:none}.packhead>[data-practice],.packhead>[data-flow]{display:none}
-.packhead .views button{padding:0 12px}.packhead>:is([data-packmenu],.micchip,.eyebtn){width:46px;min-width:46px;padding:0;justify-content:center;flex:none}.packhead>:is([data-packmenu],.micchip) span{display:none}
+.packhead .views button{padding:0 12px}.packhead>:is([data-packset],.micchip,.eyebtn){width:46px;min-width:46px;padding:0;justify-content:center;flex:none}.packhead>:is([data-packset],.micchip) span{display:none}
 .packhead .farbar{flex:1 1 50%;order:8}.packhead>.eyebtn{order:9}.packhead>[data-endpack]{order:10;flex:none;padding:0 16px}.packhead>[data-endpack] span{display:none}
 .titled .boxis:not(.tall,.wide){padding:5px 12px 5px 6px;gap:10px}.titled .boxis:not(.tall,.wide) .boxart{width:46px;height:37px}.titled .boxis:not(.tall,.wide) b{font-size:20px}.titled .boxis:not(.tall,.wide)>span{flex-flow:row wrap;gap:0 9px;align-items:baseline}.titled .boxis:not(.tall,.wide) small:last-child{display:none}
 .now h2.x{font-size:26px}

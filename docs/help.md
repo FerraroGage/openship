@@ -457,7 +457,7 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. Scan a packing slip or a label, and the page goes to the group with that order. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
-**Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. **Now and just packed** has this order and the last one side by side, with a photo, the weight and the box, in letters that read from across the room. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. F11 fills the monitor, and Esc goes back to a window.
+**Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what isn’t printed yet, what is printed or packed, how far you are, or what to say. **Now and just packed** has this order and the last one side by side, with a photo, the weight and the box, in letters that read from across the room. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. F11 fills the monitor, and Esc goes back to a window.
 
 **Orders left** is one big number: everything that still has to be packed, from every store. An order whose label is printed still counts until it's in its box. Under the number stand the late ones, the ones due today, the ones on hold, and how many each store has. It shows before packing starts too, and goes down as you pack.
 
@@ -469,9 +469,11 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
 
-**Look** on the Pack page has nine ways for the page to look: Standard, Big, Photo, Steps, Checklist, Slip, Buyers, Small and the Board. Tap one, and the page changes right away.
+**What is printed and what isn’t.** The list beside the group has three parts, each with its count. **Not printed yet** comes first and still needs labels. **Printed** has its label and waits to be packed. **Packed** is one line that opens when you press it. Every row says how many boxes, which part, where it is and who it’s for. Press one to go there. The Board on the Pack page and on other monitors has the same three.
 
-**Set up** on the Pack page changes that page: how big it is, which group comes first, where the list stands, which parts are shown and which buttons there are. Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
+**Change this page** on the Pack page opens a panel beside it, and the page changes while you press. **Layout** has nine pictures to pick from: Standard, Big, Photo, Steps, Checklist, Slip, Buyers, Small and the Board. Below it are the size, what the page shows, which buttons there are, where the list stands and how it is sorted, and which group comes first. **Put it back to normal** undoes all of it. **Done** or Esc closes the panel. On a narrow window the panel takes the place of the list, and on a phone it fills the screen. It opens before you start too, with your own orders as an example.
+
+Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
 
 **Settings, Devices** has everything that is connected: your phone, the printers, a scale, monitors, sound and a bar code scanner. Each one says whether it works. Tick **Show Devices in the side bar** there to get a page of its own for it.
 

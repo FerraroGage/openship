@@ -28,7 +28,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Tells other programs, like Zapier, when an order comes in, ships or comes back, and lets them ask for orders and parts.
 - Takes returns back: the good parts are counted on the shelf again, and Reports shows why things come back.
 - Sends a replacement when a part was lost, broken, wrong or missing: pick what goes out again, and it is packed and shipped like any other order.
-- Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too. One of them can show how many orders are left, and every screen is changed right where it hangs: drag, resize, rename or take off what you don't need.
+- Shows a live board while you pack: what isn't printed yet, what is printed and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too. One of them can show how many orders are left, and every screen is changed right where it hangs: drag, resize, rename or take off what you don't need.
 - Shows which box each group goes in, and has nine looks for the packing page.
 - Runs on an Android phone alone, and moves to a PC later by scanning a code.
 - Works from a phone on the same Wi-Fi: scan a code, and it opens in the browser. With the Android app, the phone is also the microphone and the speaker.
