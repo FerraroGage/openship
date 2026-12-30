@@ -67,6 +67,7 @@ try:
         eq(f"{id}: the unpaid one waits, and a test order stays out", a.js("return S.orders.filter(o=>o.store===arguments[0]).map(o=>o.status).sort().join()", id), "ready" if id == "squarespace" else "hold,ready")
     eq("each found its part", a.js("return S.orders.every(o=>o.lines.length===1&&o.lines[0].item)"), True)
     a.click("nav [data-view=stores]")
+    eq("no button lies on what a store says", a.js("return [...document.querySelectorAll('.acc')].filter(c=>{const b=c.querySelector('.two'),d=c.querySelector(':scope>div'),t=document.createRange();if(!b)return false;t.selectNodeContents(d);const x=t.getBoundingClientRect(),y=b.getBoundingClientRect();return x.right>y.left+1&&x.bottom>y.top+1}).map(c=>c.querySelector('h2').textContent)"), [])
     a.shot("site-stores")
     a.click("nav [data-view=orders]")
     a.shot("site-orders")
