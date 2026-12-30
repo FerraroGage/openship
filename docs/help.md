@@ -146,9 +146,21 @@ Tick **Keep this address for next time**, and the buyer stands in the address bo
 
 **Change the address**, beside an order from a store, sends that one order somewhere else. The store isn't told. If the buyer changes the address there later, theirs counts again.
 
+## How to pack it
+
+**How to pack it**, on every product under **Products**, is for things like "It breaks, wrap it twice." It shows in color right under that part on the Pack page, whatever look it has, on the wall screens and on the phone, and also beside its orders. A part inside a kit has its own. A spreadsheet can bring it in with a column called **How to pack it**, and **Export** puts it in there too. That is also the quick way to fill it in for many parts. **Notes** on a product stays for everything else.
+
+**Note for this part**, under each part beside an order, is for that one order. **Note to yourself**, further down, is for the whole order. When a group has several orders, the Pack page says which box a note is for. New orders from the store don't undo your notes, and they stay with the part when an order is split into boxes.
+
+The voice reads how to pack it when the group comes up: "Careful: it breaks, wrap it twice." A long one is cut short. It also says when an order has a note. At the lowest step of **How much it says** it's only "Note on this one." Ask "what's the note?" to hear all of it.
+
+Your notes never go on a packing slip, to a buyer or to a store. With an online voice, what stands on a product is sent there to be read out, and your notes on orders are read by the voice on your computer.
+
 ## What the buyer wrote
 
 A message that comes with an order stands on it, in the list as **Message** and big on the Pack page. The voice says that there is one. OpenShip reads it from eBay, Shopify, Etsy, Wix, WooCommerce, Squarespace, BigCommerce, Magento and order files. A gift message is printed on the packing slip.
+
+What a buyer filled in for one part, like a name to put on it or a model number, stands under that part in quotation marks. Shopify, Etsy, Wix, Squarespace and BigCommerce give it that way. WooCommerce and Magento mix it with what was picked, so there it stands with the size and the color. eBay, Walmart, Amazon, GoDaddy and other websites don't say it for each part, only for the whole order or not at all. The voice says that there is a message, and never reads the buyer's words.
 
 **Settings, Orders and packing** can hold every new order with a message until you've read it.
 

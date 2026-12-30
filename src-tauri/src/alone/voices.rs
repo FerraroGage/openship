@@ -43,6 +43,9 @@ impl Secrets {
     pub fn new(_: &[String], _: &[String], _: &[String]) -> Secrets {
         Secrets
     }
+    pub fn with(self, _: Vec<String>) -> Secrets {
+        self
+    }
 }
 
 pub struct Booth;

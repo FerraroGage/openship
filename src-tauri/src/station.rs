@@ -81,12 +81,13 @@ fn secrets(s: &App) -> Secrets {
 }
 pub fn hidden(all: &[orders::Order]) -> Secrets {
     let (mut who, mut numbers, mut things) = (vec![], vec![], vec![]);
+    let notes: Vec<String> = all.iter().flat_map(crate::pack::own_words).collect();
     for o in all.iter().cloned() {
         numbers.extend([o.no, o.to.zip, o.to.phone]);
         who.extend([o.to.name, o.to.company, o.to.street1, o.to.street2, o.to.city]);
         things.extend(o.lines.into_iter().flat_map(|l| [l.name, l.options, l.place, l.kind]));
     }
-    Secrets::new(&who, &numbers, &things)
+    Secrets::new(&who, &numbers, &things).with(notes)
 }
 
 /// A switch in Settings, and how it stands when nobody has touched it.
@@ -666,6 +667,14 @@ pub fn arrived(app: &AppHandle) {
     // Never in the middle of a sentence. When it ends, voice_on asks again.
     if !said && !s.station.speaking.load(SeqCst) {
         tell_news(app);
+    }
+}
+
+/// A note was written for a part or an order. The group on the table shows it right away.
+pub fn noted(app: &AppHandle) {
+    if st(app).station.run.lock().unwrap().is_some() {
+        arrived(app);
+        show(app);
     }
 }
 

@@ -16,9 +16,9 @@ const SHOWS = [
 const MOSTPARTS = 4;
 // What can be taken off a part, and the headings that can be called something else.
 const SPOTBITS = {
-  last: [['pic', 'Photo'], ['nick', 'Short name'], ['sku', 'SKU'], ['box', 'Weight and box'], ['who', 'Who it’s for'], ['sum', 'How it went, at the end']],
+  last: [['pic', 'Photo'], ['nick', 'Short name'], ['sku', 'SKU'], ['box', 'Weight and box'], ['care', 'How to pack it'], ['who', 'Who it’s for'], ['sum', 'How it went, at the end']],
   left: [['due', 'Due today and late'], ['stores', 'By store'], ['done', 'Packed today'], ['hold', 'On hold']],
-  group: [['pic', 'Photo'], ['place', 'Shelf'], ['box', 'Box'], ['say', 'What the voice says']],
+  group: [['pic', 'Photo'], ['place', 'Shelf'], ['box', 'Box'], ['care', 'How to pack it and notes'], ['say', 'What the voice says']],
   next: [['pic', 'Photo'], ['more', 'Shelf, buyer and box']],
   far: [['time', 'Speed and time left']],
 };

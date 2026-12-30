@@ -34,6 +34,12 @@ pub fn wrote<'a>(all: impl IntoIterator<Item = &'a Value>) -> String {
     out.join("\n")
 }
 
+/// What a buyer filled in for one part, each with what it was for. The same length limit as for everything they write.
+pub fn asked_for(all: impl Iterator<Item = (String, String)>) -> String {
+    let all: Vec<Value> = all.filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| Value::String(if k.trim().is_empty() { v } else { format!("{}: {v}", k.trim().trim_end_matches(':')) })).collect();
+    wrote(&all)
+}
+
 pub fn s(v: &Value) -> String {
     v.as_str().unwrap_or("").trim().to_string()
 }
@@ -167,7 +173,7 @@ impl Passes {
     }
 
     fn shopify(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
-        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL note shippingLine{title discountedPriceSet{shopMoney{amount}}} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
+        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL note shippingLine{title discountedPriceSet{shopMoney{amount}}} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE customAttributes{key value} currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
         let (mut out, mut after) = (vec![], Value::Null);
         // A shop that keeps its pictures or its buyers' emails from the app still gives its orders.
         let asks = [("image{url} ", "email "), ("image{url} ", ""), ("", "")].map(|(p, e)| Q.replace("PICTURE ", p).replace("EMAIL ", e));
@@ -533,7 +539,7 @@ fn from_shopify(o: &Value) -> Option<FromStore> {
         .filter(|l| l["requiresShipping"] != false && l["currentQuantity"].as_i64().unwrap_or(0) > 0)
         .map(|l| {
             let options = s(&l["variantTitle"]);
-            Line { ext: s(&l["id"]), sku: s(&l["sku"]), name: s(&l["title"]), options: if options == "Default Title" { String::new() } else { options }, count: l["currentQuantity"].as_i64().unwrap_or(1), price: cents(&l["originalUnitPriceSet"]["shopMoney"]["amount"]), image: s(&l["image"]["url"]), ..Default::default() }
+            Line { ext: s(&l["id"]), sku: s(&l["sku"]), name: s(&l["title"]), options: if options == "Default Title" { String::new() } else { options }, count: l["currentQuantity"].as_i64().unwrap_or(1), price: cents(&l["originalUnitPriceSet"]["shopMoney"]["amount"]), image: s(&l["image"]["url"]), said: asked_for(list(&l["customAttributes"]).filter(|a| !s(&a["key"]).starts_with('_')).map(|a| (s(&a["key"]), s(&a["value"])))), ..Default::default() }
         })
         .collect();
     let (paid, sent) = (s(&o["displayFinancialStatus"]), s(&o["displayFulfillmentStatus"]));
@@ -765,6 +771,13 @@ mod tests {
         let sent = walmart_shipped(&Order { lines: o.lines, label: Label { carrier: "USPS".into(), tracking: "9400".into(), ..Default::default() }, ..Default::default() });
         let l = &sent["orderShipment"]["orderLines"]["orderLine"];
         assert_eq!((l.as_array().unwrap().len(), &l[1]["lineNumber"], &l[1]["orderLineStatuses"]["orderLineStatus"][0]["statusQuantity"]["amount"]), (2, &json!("2"), &json!("1")));
+    }
+
+    #[test]
+    fn what_was_typed_in_for_one_part() {
+        let v = json!({ "id": "1", "name": "#1", "displayFinancialStatus": "PAID", "lineItems": { "nodes": [{ "id": "l", "title": "Sign", "currentQuantity": 1, "variantTitle": "Oak", "customAttributes": [{ "key": "Name on it", "value": "Kim" }, { "key": "_app", "value": "7" }, { "key": "Date", "value": "" }] }] } });
+        let l = from_shopify(&v).unwrap().lines.remove(0);
+        assert_eq!((l.options.as_str(), l.said.as_str(), l.picked().as_str()), ("Oak", "Name on it: Kim", "Oak, Name on it: Kim"));
     }
 
     #[test]

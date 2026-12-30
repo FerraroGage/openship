@@ -42,7 +42,7 @@ fn text(v: &Option<Value>, k: &str) -> String {
 fn told(o: &Order, buyer: bool) -> Value {
     let mut v = json!({
         "id": o.id, "number": o.no, "store": o.store, "status": o.status, "placed": o.placed, "ship_by": o.due, "total": dollars(o.total), "note": o.note, "tags": o.tags,
-        "lines": o.lines.iter().map(|l| json!({ "part_number": l.part_no, "sku": l.sku, "name": l.name, "options": l.options, "count": l.count, "price": dollars(l.price) })).collect::<Vec<_>>(),
+        "lines": o.lines.iter().map(|l| json!({ "part_number": l.part_no, "sku": l.sku, "name": l.name, "options": l.picked(), "count": l.count, "price": dollars(l.price) })).collect::<Vec<_>>(),
     });
     if o.label.state == "bought" {
         v["label"] = json!({ "carrier": o.label.carrier, "service": o.label.service, "tracking": o.label.tracking, "cost": dollars(o.label.cost) });

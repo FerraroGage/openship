@@ -5,7 +5,7 @@ use crate::files::state;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::sites::{address, part, says, time, titled};
 use crate::stock::Listing;
-use crate::stores::{list, page, s, wrote, MANY};
+use crate::stores::{asked_for, list, page, s, wrote, MANY};
 use crate::web::{ask, cents, encode, host, Answer, Body};
 use anyhow::{bail, ensure, Result};
 use serde_json::{json, Value};
@@ -74,10 +74,12 @@ fn from_big(o: &Value, lines: &Value, to: &Value) -> Option<FromStore> {
     let lines: Vec<Line> = list(lines)
         .filter(|l| l["type"] != "digital" && l["type"] != "giftcertificate")
         .map(|l| {
-            let options = list(&l["product_options"]).map(|x| s(&x["display_value"])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
+            // What the buyer typed in, and not what was picked from a list.
+            let typed = |x: &&Value| matches!(x["type"].as_str(), Some("Text field" | "Multi-line text field"));
+            let options = list(&l["product_options"]).filter(|x| !typed(x)).map(|x| s(&x["display_value"])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
             // What went out before from the store itself doesn't go out again.
             let gone = number(&l["quantity_refunded"]) + if is == Is::Ready { number(&l["quantity_shipped"]) } else { 0 };
-            Line { ext: l["id"].to_string(), sku: s(&l["sku"]), name: s(&l["name"]), options, count: number(&l["quantity"]) - gone, price: cents(&l["price_inc_tax"]), ..Default::default() }
+            Line { ext: l["id"].to_string(), sku: s(&l["sku"]), name: s(&l["name"]), options, count: number(&l["quantity"]) - gone, price: cents(&l["price_inc_tax"]), said: asked_for(list(&l["product_options"]).filter(typed).map(|x| (s(&x["display_name"]), s(&x["display_value"])))), ..Default::default() }
         })
         .filter(|l| l.count > 0)
         .collect();
@@ -358,9 +360,9 @@ mod tests {
     fn orders_are_read() {
         let o = json!({ "id": 118, "status_id": 11, "date_created": "Wed, 30 Dec 2026 10:15:00 +0000", "total_inc_tax": "49.9000", "shipping_cost_inc_tax": "7.2500", "refunded_amount": "10.0000", "billing_address": { "email": "bea@example.com" } });
         let to = json!([{ "first_name": "Bea", "last_name": "Commerce", "street_1": "5 Cart Way", "street_2": "", "city": "Boise", "state": "Idaho", "zip": "83702", "country_iso2": "US", "shipping_method": "Ground" }]);
-        let lines = json!([{ "id": 9, "sku": "WP1", "name": "Pump", "quantity": 3, "quantity_shipped": 1, "quantity_refunded": 0, "price_inc_tax": "24.9500", "type": "physical", "product_options": [{ "display_value": "White" }] }, { "id": 10, "name": "Manual", "quantity": 1, "type": "digital" }]);
+        let lines = json!([{ "id": 9, "sku": "WP1", "name": "Pump", "quantity": 3, "quantity_shipped": 1, "quantity_refunded": 0, "price_inc_tax": "24.9500", "type": "physical", "product_options": [{ "display_value": "White", "type": "Multiple choice" }, { "display_name": "Name on it", "display_value": "Kim", "type": "Text field" }] }, { "id": 10, "name": "Manual", "quantity": 1, "type": "digital" }]);
         let f = from_big(&o, &lines, &to).unwrap();
-        assert_eq!(f.ship_paid, 725);
+        assert_eq!((f.ship_paid, f.lines[0].said.as_str()), (725, "Name on it: Kim"));
         assert_eq!((f.no.as_str(), f.total, f.placed.as_str(), f.to.state.as_str(), f.lines.len(), f.lines[0].count, f.lines[0].options.as_str()), ("#118", 3990, "2026-12-30T10:15:00Z", "ID", 1, 2, "White"));
         assert!(from_big(&json!({ "id": 1, "status_id": 0 }), &Value::Null, &Value::Null).is_none());
         let m = json!({ "entity_id": 7, "increment_id": "000000007", "state": "processing", "created_at": "2026-12-30 09:00:00", "grand_total": 30.5, "shipping_amount": 6, "shipping_discount_amount": 1.5, "customer_email": "mag@example.com", "shipping_description": "Flat Rate", "items": [

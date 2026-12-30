@@ -7,7 +7,7 @@
 use crate::carts;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
-use crate::stores::{list, now_utc, once, page, s, wrote, MANY};
+use crate::stores::{asked_for, list, now_utc, once, page, s, wrote, MANY};
 use crate::web::{ask, basic, cents, cut, encode, fetch, host, https, Answer, Body};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -202,8 +202,10 @@ fn from_wix(o: &Value) -> Option<FromStore> {
         .filter_map(|l| {
             // What was paid back and put on the shelf again isn't sent any more.
             let count = l["quantity"].as_i64().unwrap_or(1) - if paid == "PARTIALLY_REFUNDED" { l["restockQuantity"].as_i64().unwrap_or(0) } else { 0 };
-            let options = list(&l["descriptionLines"]).map(|d| s(&d["plainText"]["original"]) + &s(&d["colorInfo"]["original"])).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
-            (count > 0).then(|| Line { ext: s(&l["id"]), sku: s(&l["physicalProperties"]["sku"]), name: s(&l["productName"]["original"]), options, count, price: cents(&l["price"]["amount"]), image: s(&l["image"]["url"]), ..Default::default() })
+            // What the buyer typed in stands among the descriptions too.
+            let typed: Vec<(String, String)> = l["catalogReference"]["options"]["customTextFields"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), s(v))).collect();
+            let options = list(&l["descriptionLines"]).filter(|d| !typed.iter().any(|(k, v)| *k == s(&d["name"]["original"]) && *v == s(&d["plainText"]["original"]))).map(|d| s(&d["plainText"]["original"]) + &s(&d["colorInfo"]["original"])).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
+            (count > 0).then(|| Line { ext: s(&l["id"]), sku: s(&l["physicalProperties"]["sku"]), name: s(&l["productName"]["original"]), options, count, price: cents(&l["price"]["amount"]), image: s(&l["image"]["url"]), said: asked_for(typed.into_iter()), ..Default::default() })
         })
         .collect();
     if ship["pickupDetails"].is_object() || lines.is_empty() && is == Is::Ready {
@@ -723,8 +725,8 @@ fn from_squarespace(o: &Value) -> Option<FromStore> {
     let lines: Vec<Line> = list(&o["lineItems"])
         .filter(|l| matches!(l["lineItemType"].as_str(), None | Some("PHYSICAL_PRODUCT" | "CUSTOM")))
         .map(|l| {
-            let options = list(&l["variantOptions"]).chain(list(&l["customizations"])).map(|x| s(&x["value"])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
-            Line { ext: s(&l["id"]), sku: s(&l["sku"]), name: s(&l["productName"]), options, count: l["quantity"].as_i64().unwrap_or(1), price: cents(&l["unitPricePaid"]["value"]), image: s(&l["imageUrl"]), ..Default::default() }
+            let options = list(&l["variantOptions"]).map(|x| s(&x["value"])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
+            Line { ext: s(&l["id"]), sku: s(&l["sku"]), name: s(&l["productName"]), options, count: l["quantity"].as_i64().unwrap_or(1), price: cents(&l["unitPricePaid"]["value"]), image: s(&l["imageUrl"]), said: asked_for(list(&l["customizations"]).map(|x| (s(&x["label"]), s(&x["value"])))), ..Default::default() }
         })
         .collect();
     // No address means that the buyer picks it up.
@@ -968,6 +970,17 @@ mod tests {
         for (page, want) in [("<script src=https://static.parastorage.com/a.js>", "wix"), ("<img src=//img1.wsimg.com/isteam/ip/1.jpg>", "godaddy"), ("<link href=/wp-content/themes/a.css>", "woo"), ("static1.squarespace.com", "squarespace"), ("cdn.shopify.com/s", "shopify"), ("<h1>Hi</h1>", "site")] {
             assert_eq!(made_with(page), want);
         }
+    }
+
+    #[test]
+    fn what_was_typed_in_for_one_part() {
+        let wix = json!({ "id": "a", "number": "1", "status": "APPROVED", "paymentStatus": "PAID", "lineItems": [{ "id": "1", "quantity": 1, "catalogReference": { "options": { "customTextFields": { "Name on it": "Kim" } } },
+            "descriptionLines": [{ "name": { "original": "Size" }, "plainText": { "original": "Small" } }, { "name": { "original": "Name on it" }, "plainText": { "original": "Kim" } }] }] });
+        let l = from_wix(&wix).unwrap().lines.remove(0);
+        assert_eq!((l.options.as_str(), l.said.as_str()), ("Small", "Name on it: Kim"));
+        let square = json!({ "id": "b", "orderNumber": "2", "paymentState": "PAID", "shippingAddress": { "address1": "1 Example St" }, "lineItems": [{ "id": "1", "quantity": 1, "variantOptions": [{ "optionName": "Size", "value": "Large" }], "customizations": [{ "label": "Name on it:", "value": "Kim" }] }] });
+        let l = from_squarespace(&square).unwrap().lines.remove(0);
+        assert_eq!((l.options.as_str(), l.said.as_str()), ("Large", "Name on it: Kim"));
     }
 
     #[test]

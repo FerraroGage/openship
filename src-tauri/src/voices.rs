@@ -433,6 +433,14 @@ impl Secrets {
         s
     }
 
+    /// Whole phrases that stay here too, already as `plain` writes them.
+    pub fn with(mut self, more: Vec<String>) -> Secrets {
+        self.phrases.extend(more.into_iter().map(|p| format!(" {p} ")));
+        self.phrases.sort();
+        self.phrases.dedup();
+        self
+    }
+
     pub fn has(&self, sentence: &str) -> bool {
         let p = plain(sentence);
         let w: Vec<&str> = p.split(' ').collect();

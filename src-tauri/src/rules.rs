@@ -103,13 +103,13 @@ impl Test {
             "weight" => amount(parts.ounces(o)),
             "state" => words(vec![o.to.state.clone()]),
             "country" => words(vec![if o.to.country.is_empty() { "US".into() } else { o.to.country.clone() }]),
-            "said" => words(vec![o.said.clone(), o.gift.clone()]),
+            "said" => words([o.said.clone(), o.gift.clone()].into_iter().chain(o.lines.iter().map(|l| l.said.clone())).collect()),
             "service" => words(vec![o.service.clone()]),
             "buyer" => words(vec![o.to.name.clone(), o.to.company.clone()]),
             "part" => {
                 let one = |want: &str| {
                     let bare = squash(want);
-                    o.lines.iter().any(|l| l.name.to_lowercase().contains(want) || l.options.to_lowercase().contains(want) || !bare.is_empty() && (squash(&l.sku).contains(&bare) || parts.numbers.get(&l.item).is_some_and(|n| n.contains(&bare))))
+                    o.lines.iter().any(|l| l.name.to_lowercase().contains(want) || l.picked().to_lowercase().contains(want) || !bare.is_empty() && (squash(&l.sku).contains(&bare) || parts.numbers.get(&l.item).is_some_and(|n| n.contains(&bare))))
                 };
                 let hit = any.iter().any(|w| one(w));
                 hit != (self.how == "not")

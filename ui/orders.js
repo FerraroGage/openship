@@ -42,7 +42,7 @@ const sorted = list => {
 Object.assign(S, { service: '', dueBy: '', door: '', byWho: '', sifting: false });
 const hoursLeft = o => o.due ? (new Date(o.due) - Date.now()) / 36e5 : NaN;
 const urgent = o => o.status !== 'ready' && o.status !== 'hold' ? '' : hoursLeft(o) < 0 ? 'late' : hoursLeft(o) < 24 ? 'today' : '';
-const passes = o => parcelOk(o) && (!S.door || (doorIn(o).id || 'main') === S.door) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.byWho || (S.byWho === '-' ? !o.whose : o.whose === S.byWho)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : S.dueBy === 'said' ? !!(o.said || o.gift) : !!urgent(o)));
+const passes = o => parcelOk(o) && (!S.door || (doorIn(o).id || 'main') === S.door) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.byWho || (S.byWho === '-' ? !o.whose : o.whose === S.byWho)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : S.dueBy === 'said' ? wroteIn(o) : !!urgent(o)));
 const ordersIn = tab => S.orders.filter(o => o.status === tab && passes(o));
 const numbers = i => i ? [i.no, i.partNo, i.sku, i.upc, i.asin, i.alt, i.replaces] : [];
 const seen = () => {
@@ -50,7 +50,7 @@ const seen = () => {
   const list = ordersIn(S.tab).filter(o => {
     if (!words.length) return true;
     const parts = o.lines.map(l => items.get(l.item)), nos = [...(o.serials || []).map(s => s.no), ...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
-    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, o.said, o.gift, o.whose, o.resend ? 'replacement' : '', fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
+    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, o.said, o.gift, o.whose, o.resend ? 'replacement' : '', fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place, l.said, l.note]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
     const flat = nos.toLowerCase().replace(/[-. ]/g, '');
     // Numbers are found with or without their dashes, even when typed with spaces.
     return words.every(w => all.includes(w) || flat.includes(squash(w) || w)) || (whole && flat.includes(whole));
@@ -164,12 +164,12 @@ const waitingNeed = () => {
 };
 // True when there isn't enough of something in it for all the orders that wait.
 const isShort = o => ['ready', 'hold'].includes(o.status) && o.lines.some(l => { const i = find(l.item); return i && waitingNeed().get(l.item) > i.count; });
-const lineCard = (l, need, waiting) => {
+const lineCard = (l, need, waiting, under = '') => {
   const i = find(l.item), pn = partOf(l), left = i && i.count - (need.get(l.item) || 0), all = i && waiting && waitingNeed().get(i.id);
   const stock = !i ? 'Not in your products' : !waiting ? `${i.count.toLocaleString()} in stock` : left < 0 ? '' : `${left.toLocaleString()} left after ${need.get(l.item) > l.count ? 'these' : 'this'}`;
   // A line added up over several orders is shown with the picture from the first of them.
   const same = x => x.name === l.name && x.sku === l.sku && x.options === l.options, from = S.orders.find(o => o.lines.some(same));
-  return `<li>${from ? linePhoto(from, from.lines.findIndex(same)) : photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span></li>`;
+  return `<li>${from ? linePhoto(from, from.lines.findIndex(same)) : photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span>${unders(careBar(careOf(l)) + inKit(l) + under)}</li>`;
 };
 const paper = list => {
   const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), post = sum(list.filter(o => o.label.state === 'bought').map(o => o.label.cost)), none = !list.some(o => o.label.state === 'bought');
@@ -183,7 +183,7 @@ function shipPanel(list) {
   const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
   const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">${one.resend ? 'Made' : 'Placed'} ${esc([clockTime(one.placed), howOld(one.placed)].filter(Boolean).join(', '))}</p>${one.shipPaid ? `<p class="sm">Paid for shipping ${money(one.shipPaid)}</p>` : ''}${one.packedBy && one.packedAt ? `<p class="dim sm">Packed by ${esc(one.packedBy)}</p>` : ''}` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
   const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
-  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}${toShip ? roomShort(list) : ''}`;
+  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map((l, n) => lineCard(l, need, toShip, one ? lineTold(one, l, n) : '')).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${one ? '' : notesOf(list)}${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}${toShip ? roomShort(list) : ''}`;
   const adds = weighs(open[0] || list[0]), late = one && urgent(one);
   const buy = !waiting ? '' : !open.length ? '' : `${doubts(open)}${customsPart(open)}<div class="sec"><h3>Box</h3>${keys.length === 1
       ? `<p class="dim sm" style="margin:2px 0 8px">${!open[0].parcel && adds.oz ? `The parts weigh ${weightShown(adds.oz)} without the box.` : 'Remembered for everything with the same things in it.'}${hasBox(open[0].carton) && ['fits', 'big'].includes(open[0].carton.why) ? ` <span class="boxwhy">${esc(open[0].carton.name ? `${open[0].carton.name}: ` : '')}${boxWhy(open[0].carton).toLowerCase()}.</span>` : ''}</p>${boxPick()}${box(open[0].parcel || usual(open[0]))}`
