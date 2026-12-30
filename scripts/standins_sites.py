@@ -180,9 +180,21 @@ def answer(who, web, how, path, q, b, part, at, here):
     if who == "woo":
         # This one has no readable addresses, and its host keeps the key in the header from WordPress.
         route = q.get("rest_route", [""])[0]
+        if path == "/" and route == "/":
+            return give({"name": "Shop", "namespaces": ["wp/v2", "wc/v3"], "authentication": {"application-passwords": {"endpoints": {"authorization": f"{here}/woo/authorize-application"}}}})
+        if path == "/authorize-application":
+            # Whoever opens it is logged in there and says yes, and WordPress adds a password to the address it was given.
+            back = q["success_url"][0]
+            if not back.startswith("http://127.0.0.1:") or "-" not in q["app_id"][0]:
+                return give(b"The URL must be served over a secure connection.", 403, "text/html")
+            web.send_response(302)
+            web.send_header("Location", f"{back}&site_url=x&user_login=woody&password=AppPass123")
+            web.send_header("Content-Length", "0")
+            return web.end_headers()
         if path != "/" or not route.startswith("/wc/v3/"):
             return give(b"<html>Not found</html>", 404, "text/html")
-        if (q.get("consumer_key"), q.get("consumer_secret")) != (["ck_good"], ["cs_good"]):
+        app = web.headers.get("Authorization") == "Basic " + base64.b64encode(b"woody:AppPass123").decode()
+        if not app and (q.get("consumer_key"), q.get("consumer_secret")) != (["ck_good"], ["cs_good"]):
             return give({"code": "woocommerce_rest_cannot_view", "message": "Sorry, you cannot list resources."}, 401)
         r = route.removeprefix("/wc/v3/")
         if r == "orders":

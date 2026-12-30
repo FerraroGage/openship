@@ -1,5 +1,5 @@
-//! Etsy, with an app of the seller's own. Signing in works like eBay's: the browser ends on an address that the person
-//! pastes here. Etsy hands out a new pass for signing in each time one is used, so the newest is always kept.
+//! Etsy, with an app of the seller's own. Signing in works like eBay's: the browser comes back by itself (logins.rs), or
+//! ends on an address that the person pastes here. Etsy hands out a new pass for signing in each time one is used, so the newest is always kept.
 //!
 //! Etsy won't have a listing with none left. A sold out one is taken off instead, and only those that were taken off
 //! from here come back by themselves.
@@ -15,8 +15,9 @@ use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Etsy only sends people back to an address that starts with https. Nothing answers at this one, and nothing has to.
-pub const BACK: &str = "https://localhost/openship";
+/// Etsy only sends people back to an address that starts with https, and only to one that their app has there. This is
+/// what apps were told until 0.22. Nothing answers at it, so the answer has to be pasted.
+pub const OLDER: &str = "https://localhost/openship";
 const SCOPES: &str = "transactions_r transactions_w listings_r listings_w shops_r";
 
 struct Start {
@@ -24,6 +25,8 @@ struct Start {
     secret: String,
     state: String,
     proof: String,
+    /// Where Etsy sends the browser. The same has to be said again afterwards.
+    back: String,
 }
 static START: Mutex<Option<Start>> = Mutex::new(None);
 static PASS: Mutex<Option<(String, Instant)>> = Mutex::new(None);
@@ -38,17 +41,17 @@ fn random() -> Result<String> {
     Ok(BASE64_URL_SAFE_NO_PAD.encode(b))
 }
 
-/// The page to sign in on.
-pub fn begin(id: &str, secret: &str) -> Result<String> {
+/// The page to sign in on. `state` is the word that has to come back.
+pub fn begin(id: &str, secret: &str, state: &str, back: &str) -> Result<String> {
     let (id, secret) = (id.trim(), secret.trim());
     ensure!(!id.is_empty() && !secret.is_empty(), "Fill in both.");
     ensure!([id, secret].iter().all(|t| t.bytes().all(|b| b.is_ascii_alphanumeric())), "Etsy's keys are only letters and digits. Copy them again.");
-    let (state, proof) = (random()?, random()?);
+    let proof = random()?;
     let url = format!(
         "{}/oauth/connect?response_type=code&client_id={id}&redirect_uri={}&scope={}&state={state}&code_challenge={}&code_challenge_method=S256",
-        host("etsysign", "https://www.etsy.com"), encode(BACK), encode(SCOPES), BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(&proof))
+        host("etsysign", "https://www.etsy.com"), encode(back), encode(SCOPES), BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(&proof))
     );
-    *START.lock().unwrap() = Some(Start { id: id.into(), secret: secret.into(), state, proof });
+    *START.lock().unwrap() = Some(Start { id: id.into(), secret: secret.into(), state: state.into(), proof, back: back.into() });
     Ok(url)
 }
 
@@ -80,7 +83,7 @@ pub fn finish(address: &str) -> Result<()> {
     let mut start = START.lock().unwrap();
     let t = start.as_ref().context("Start again from the keys.")?;
     let code = answer(address, &t.state)?;
-    let (pass, next, lasts) = grant(&t.id, vec![("grant_type", "authorization_code".into()), ("redirect_uri", BACK.into()), ("code", crate::ebay::decode(&code)), ("code_verifier", t.proof.clone())])?;
+    let (pass, next, lasts) = grant(&t.id, vec![("grant_type", "authorization_code".into()), ("redirect_uri", t.back.clone()), ("code", crate::ebay::decode(&code)), ("code_verifier", t.proof.clone())])?;
     let mut k = json!({ "id": t.id, "secret": t.secret, "refresh": next });
     let me = send(&k, &pass, "GET", "/users/me", None)?;
     if me.status == 401 || me.status == 403 {
@@ -385,15 +388,17 @@ mod tests {
 
     #[test]
     fn signing_in() {
-        assert!(begin("", "x").is_err() && begin("a b", "x").is_err());
-        let url = begin(" abc123 ", "s3cret").unwrap();
+        assert!(begin("", "x", "s", OLDER).is_err() && begin("a b", "x", "s", OLDER).is_err());
+        let url = begin(" abc123 ", "s3cret", "50123-ab", OLDER).unwrap();
         let get = |k: &str| url.split(['?', '&']).find_map(|p| p.strip_prefix(&format!("{k}="))).unwrap().to_string();
         assert_eq!((get("client_id").as_str(), get("redirect_uri").as_str(), get("code_challenge").len(), url.contains("s3cret")), ("abc123", "https%3A%2F%2Flocalhost%2Fopenship", 43, false));
         let state = get("state");
-        assert_eq!(answer(&format!("{BACK}?code=C0-de_&state={state}"), &state).unwrap(), "C0-de_");
-        assert!(answer(BACK, &state).unwrap_err().to_string().contains("whole address"));
-        assert!(answer(&format!("{BACK}?code=x&state=old"), &state).unwrap_err().to_string().contains("older try"));
-        assert!(answer(&format!("{BACK}?error=access_denied&state={state}"), &state).unwrap_err().to_string().contains("didn't allow"));
+        assert_eq!(state, "50123-ab");
+        assert!(begin("a", "b", "s", crate::logins::PAGE).unwrap().contains("redirect_uri=https%3A%2F%2Fferrarogage.github.io%2Fopenship%2Fsigned-in.html&"));
+        assert_eq!(answer(&format!("{OLDER}?code=C0-de_&state={state}"), &state).unwrap(), "C0-de_");
+        assert!(answer(OLDER, &state).unwrap_err().to_string().contains("whole address"));
+        assert!(answer(&format!("{OLDER}?code=x&state=old"), &state).unwrap_err().to_string().contains("older try"));
+        assert!(answer(&format!("{OLDER}?error=access_denied&state={state}"), &state).unwrap_err().to_string().contains("didn't allow"));
     }
 
     #[test]

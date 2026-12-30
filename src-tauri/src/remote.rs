@@ -41,7 +41,7 @@ pub const LEFT: &[&str] = &[
     // Carriers and parcels
     "track_now", "track_page", "track_number", "address_decide", "carriers_now", "carrier_link", "carrier_unlink",
     // Stores, and what they are told
-    "store_link", "store_unlink", "site_kind", "stock_now", "stock_look", "stock_send", "stock_off", "stock_parts", "ebay_begin", "ebay_finish", "etsy_begin", "etsy_finish", "ebay_send", "sync", "mark_shipped",
+    "store_link", "store_unlink", "site_kind", "stock_now", "stock_look", "stock_send", "stock_off", "stock_parts", "ebay_begin", "ebay_finish", "etsy_begin", "etsy_finish", "login_begin", "login_stop", "ebay_send", "sync", "mark_shipped",
     // Practice orders
     "practice", "practice_flow", "practice_now",
     // Files and pictures from this computer

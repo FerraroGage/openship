@@ -2,6 +2,13 @@
 number goes back, and the counts are kept the same. Starts like real.py, on ports of its own."""
 import base64, json, os, pathlib, sqlite3, sys, urllib.request
 
+# The page to log in on opens in a pretend browser, which writes down where it was sent.
+web = pathlib.Path("/tmp/sites-browser")
+web.mkdir(exist_ok=True)
+(web / "xdg-open").write_text(f'#!/bin/sh\necho "$1" > {web}/went\n')
+(web / "xdg-open").chmod(0o755)
+(web / "went").unlink(missing_ok=True)
+os.environ["PATH"] = f"{web}:{os.environ['PATH']}"
 src = (pathlib.Path(__file__).parent / "real.py").read_text()
 for was, now in [("4445", "4455"), ("9911", "9921"), ('":97"', '":88"'), ('standins.py"))', 'standins.py"), "9921")')]:
     src = src.replace(was, now)
@@ -196,6 +203,22 @@ try:
     eq("and says where", got["url"], "https://my-shop.myshopify.com/products/door-bin")
     f({"price": 1500, "live": False})
     eq("Shopify has the change", (sites()["up"]["shopify"]["variants"][0]["price"], sites()["up"]["shopify"]["status"]), ("15.00", "DRAFT"))
+    # WordPress once more, by logging in instead of with a key
+    a.js("return invoke('store_unlink',{store:'woo'}).then(relink).then(()=>{A.connect('woo');return 1})")
+    eq("the log-in comes first, and the key is folded away", a.js("return [document.querySelector('#dlg [data-login]').innerText,!!document.querySelector('#dlg .fold:not(.open) #k-secret')]"), ["Log in with WordPress", True])
+    a.fill("#k-url", "myshop.com")
+    a.shot("site-login")
+    a.click("[data-login]")
+    went = wait("the browser", lambda: (web / "went").exists() and (web / "went").read_text().strip())
+    eq("WordPress is asked where to send the password", went, lambda t: "authorize-application?app_name=OpenShip" in t and "success_url=http%3A%2F%2F127.0.0.1%3A" in t)
+    wait("it waits", lambda: "Log in to WordPress" in (a.text("#dlg") or ""))
+    a.shot("site-login-waits")
+    # This one follows WordPress back to the app, as a browser does
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(went, timeout=20) as r:
+        eq("the browser may be closed", "You can close this page" in r.read().decode(), True)
+    wait("WordPress is linked", lambda: a.js("return S.stores.find(s=>s.id==='woo').linked && !S.busy && !S.dialog"))
+    kept = json.loads((out / "keys/woo").read_text())
+    eq("with a password of its own that never stands in an address", (kept["id"], kept["secret"], kept["loose"]), ("woody", "AppPass123", False))
     a.close()
 finally:
     for p in reversed(procs):

@@ -28,6 +28,7 @@ mod news;
 mod helper;
 mod icons;
 mod labels;
+mod logins;
 mod mail;
 mod moving;
 mod online;
@@ -322,25 +323,43 @@ fn ebay(app: AppHandle, s: St) -> Out<Option<usize>> {
 
 /// Checks the keys as far as it can, and opens eBay's sign-in in the browser.
 #[tauri::command(async)]
-fn ebay_begin(s: St, id: String, secret: String, ru: String) -> Out<()> {
-    browse(&say(s.ebay.begin(&id, &secret, &ru))?)
+fn ebay_begin(app: AppHandle, s: St, id: String, secret: String, ru: String) -> Out<()> {
+    if secret.trim().is_empty() {
+        return Err("Fill in all three.".into());
+    }
+    let door = logins::Door::open();
+    browse(&say(s.ebay.begin(&id, &secret, &ru, &door.state))?)?;
+    door.follow(app, "ebay", ebay_in);
+    Ok(())
 }
 
-#[tauri::command(async)]
-fn ebay_finish(s: St, address: String) -> Out<()> {
-    say(s.ebay.finish(&address))?;
+/// What eBay sent the browser back with. New photos can be looked for once it is linked.
+fn ebay_in(s: &App, address: &str) -> Result<()> {
+    s.ebay.finish(address)?;
     s.photos.nudge();
     Ok(())
 }
 
 #[tauri::command(async)]
-fn etsy_begin(id: String, secret: String) -> Out<()> {
-    browse(&say(etsy::begin(&id, &secret))?)
+fn ebay_finish(s: St, address: String) -> Out<()> {
+    say(ebay_in(&s, &address))?;
+    logins::stop();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn etsy_begin(app: AppHandle, id: String, secret: String, older: bool) -> Out<()> {
+    let door = logins::Door::open();
+    browse(&say(etsy::begin(&id, &secret, &door.state, if older { etsy::OLDER } else { logins::PAGE }))?)?;
+    door.follow(app, "etsy", |_, a| etsy::finish(a));
+    Ok(())
 }
 
 #[tauri::command(async)]
 fn etsy_finish(address: String) -> Out<()> {
-    say(etsy::finish(&address))
+    say(etsy::finish(&address))?;
+    logins::stop();
+    Ok(())
 }
 
 /// The product photo, ready for the screen.
@@ -429,12 +448,14 @@ struct Store {
     id: &'static str,
     name: &'static str,
     linked: bool,
+    /// There is a log-in that needs no keys.
+    login: bool,
     woe: String,
 }
 
 #[tauri::command(async)]
 fn stores_now(s: St) -> Vec<Store> {
-    stores::ALL.iter().map(|(id, name)| Store { id, name, linked: linked(&s, id), woe: s.woes.lock().unwrap().get(*id).cloned().unwrap_or_default() }).collect()
+    stores::ALL.iter().map(|(id, name)| Store { id, name, linked: linked(&s, id), login: logins::can(id), woe: s.woes.lock().unwrap().get(*id).cloned().unwrap_or_default() }).collect()
 }
 
 #[tauri::command(async)]
@@ -1096,7 +1117,7 @@ fn auto(s: &App) -> bool {
 macro_rules! handler {
     () => {
         tauri::generate_handler![
-            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
+            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, logins::login_begin, logins::login_stop, ebay_send, preview, save_labels,
             printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, order_why, hold_until, order_whose, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, screens::orders_left, screens::screen_edit, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, rooms::room_set, programs::programs_now, programs::tell_link, programs::tell_unlink, programs::ask_key, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,

@@ -44,8 +44,8 @@ You need a seller account that Walmart has approved. Sign in to the [Developer P
 1. Sign in at [developer.ebay.com](https://developer.ebay.com/my/keys) and open **Application Keys**. Under **Production**, make a keyset.
 2. eBay asks how you deal with deleted accounts before it turns the keys on. The answer is yours to give. This app keeps a buyer's name and address on your own computer until 30 days after the order ships, and the rest of the order after that.
 3. Copy the **App ID** and **Cert ID** into OpenShip.
-4. Next to the App ID, open **User Tokens**. Under **Get a Token from eBay via Your Application**, add a redirect URL. Leave the accepted and declined addresses as they are. Copy the **RuName** into OpenShip.
-5. Press **Sign in to eBay**, sign in and press **Agree**. Copy the whole address of the page you end on and paste it into OpenShip. Be quick, because it only works for a few minutes.
+4. Next to the App ID, open **User Tokens**. Under **Get a Token from eBay via Your Application**, add a redirect URL. Give it `https://ferrarogage.github.io/openship/signed-in.html` as the accepted address, and copy the **RuName** into OpenShip.
+5. Press **Sign in to eBay**, sign in and press **Agree**. OpenShip goes on by itself. If the browser stops on another page, copy its whole address and paste it into OpenShip. Be quick, because it only works for a few minutes.
 
 If you linked eBay in the first version, disconnect it and connect it again, so that eBay lets the app send tracking numbers.
 
@@ -65,9 +65,11 @@ Until then, download the **unshipped orders** report in Seller Central and open 
 You need an app of your own at Etsy. One for your own shop is enough.
 
 1. Open [Your apps](https://www.etsy.com/developers/your-apps) at Etsy, signed in as the owner of the shop, and make a new one.
-2. Give it this callback URL, letter for letter: `https://localhost/openship`
+2. Give it this callback URL, letter for letter: `https://ferrarogage.github.io/openship/signed-in.html`
 3. In OpenShip, press **Connect** beside Etsy and paste the keystring and the shared secret.
-4. Your browser opens Etsy. Allow it. The page after that can't be opened, and that's how it should be: copy its whole address and paste it in OpenShip.
+4. Your browser opens Etsy. Allow it, and OpenShip goes on by itself. If the browser stops on another page, copy its whole address and paste it in OpenShip.
+
+An app that you made at Etsy before has the older address, `https://localhost/openship`. Add the new one there, or press **Sign in with that** in OpenShip and paste the address of the page that can't be opened.
 
 - Etsy only takes tracking numbers from apps that it has let in for that. If yours isn't, write to developers@etsy.com and ask. Until then, fill in the numbers on Etsy.
 - Etsy won't show a listing with none left. With stock counts on, OpenShip takes a sold out one off, and brings it back when there are more. One that you took off yourself stays off.
@@ -79,7 +81,7 @@ Under **Stores**, press **Connect** next to **Your own website** and type its ad
 
 - **Wix**: an API key and the ID of the site. Counts can be kept the same.
 - **GoDaddy**: an access key and the ID of the store, from GoDaddy's developer page. It works with stores that take payments through GoDaddy Payments. GoDaddy has no place for a tracking number, so it goes into the notes of the order. Counts stay as they are.
-- **WordPress**: a WooCommerce key with **Read/Write**. Counts can be kept the same.
+- **WordPress**: press **Log in with WordPress**, log in on your own website and approve OpenShip. That needs WordPress 7.0. On an older one, or when a plugin doesn't allow it, use a WooCommerce key with **Read/Write**. [More about logging in](logins.md). Counts can be kept the same.
 - **Squarespace**: an API key, which Squarespace gives with its Commerce Advanced plan. Counts can be kept the same.
 - **BigCommerce**: a store-level API account with its token and API path. Counts can be kept the same.
 - **Magento** (Adobe Commerce): the access token of an integration. Counts can be kept the same.

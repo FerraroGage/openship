@@ -138,7 +138,7 @@ fn known(url: &str) -> bool {
 }
 
 /// Test builds may fetch from the stand-in.
-fn stand_in(url: &str) -> bool {
+pub fn stand_in(url: &str) -> bool {
     cfg!(debug_assertions) && std::env::var("OPENSHIP_WEB").is_ok_and(|w| url.strip_prefix(&w).is_some_and(|r| r.starts_with('/')))
 }
 
