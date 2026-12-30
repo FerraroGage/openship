@@ -165,7 +165,7 @@ impl Db {
 
     fn schema(&self) -> Result<()> {
         let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if v > 14 {
+        if v > 15 {
             bail!("This list was made by a newer version of the app. Update the app to open it.");
         }
         self.conn.execute_batch(&format!(
@@ -180,12 +180,13 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::parcels::TABLES,
             crate::stock::TABLES,
             crate::extras::TABLES,
             crate::customs::TABLES,
+            crate::crew::TABLES,
             crate::shelf::TABLES,
             crate::mail::TABLES,
             crate::front::TABLES,
@@ -208,7 +209,8 @@ impl Db {
             self.column("orders", "again", "INTEGER NOT NULL DEFAULT 0")?;
             self.column("orders", "mail", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "l_txn", "TEXT NOT NULL DEFAULT ''")?;
-            Ok(self.conn.execute_batch("PRAGMA user_version=14; COMMIT;")?)
+            self.column("orders", "packed_by", "TEXT NOT NULL DEFAULT ''")?;
+            Ok(self.conn.execute_batch("PRAGMA user_version=15; COMMIT;")?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
     }
@@ -789,7 +791,7 @@ mod tests {
             // Opening it twice is the same as opening it once.
             for _ in 0..2 {
                 let d = Db::open(t.path()).unwrap();
-                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 14);
+                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 15);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
                 assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
@@ -803,7 +805,7 @@ mod tests {
             assert_eq!(d.add(item("b", "", 1, ""), "Added").unwrap().no, "WH-1008");
         }
         let t = tempfile::tempdir().unwrap();
-        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=15").unwrap();
+        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=16").unwrap();
         assert!(Db::open(t.path()).err().unwrap().to_string().contains("newer version"));
     }
 

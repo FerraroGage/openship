@@ -332,6 +332,7 @@ fn want(s: &App, fast: bool, only: Option<Carrier>) -> Want {
 }
 
 pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) -> Result<Quote> {
+    crate::crew::may_buy()?;
     let s = st(app);
     let mut have = vec![];
     for id in ids {

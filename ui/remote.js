@@ -22,6 +22,8 @@ window.__TAURI__ || (() => {
     return v;
   }
   const own = {
+    // Who's there is asked on the PC only.
+    crew_now: async () => ({ all: [], who: 0 }),
     async start() {
       // The PC may still be starting, or the Wi-Fi may be on its way.
       let s;

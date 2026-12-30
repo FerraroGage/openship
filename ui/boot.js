@@ -2,11 +2,13 @@
 let opened = false;
 async function start() {
   try {
+    if (await waitForWho()) return;
     const s = await call('start');
     take(s.items);
     Object.assign(S, { orders: s.orders, settings: s.settings, version: s.version, update: s.update });
     if (s.settings.colors && s.settings.colors !== localStorage.colors) { localStorage.colors = s.settings.colors; paint(); }
     if (!opened && V[pref('startPage')]) S.view = pref('startPage');
+    if (limited()) S.view = 'pack';
     if (!opened) openSetup();
     opened = true;
     draw();
@@ -14,8 +16,8 @@ async function start() {
     news();
     // The rest is asked for side by side, because some of it takes a moment.
     const get = (what, how) => invoke(what).then(how);
-    await Promise.all([relink(), getBuys(), seeFronts(), seeMail().then(() => mailOn() && seeInbox()), get('pack_view', x => { S.pack = x; }), get('voices', x => { S.voices = x; })]);
-    if (!S.dialog) draw();
+    await Promise.all([relink(), getBuys(), seeFronts(), seeMail().then(() => mailOn() && !limited() && seeInbox()), get('pack_view', x => { S.pack = x; }), get('voices', x => { S.voices = x; })]);
+    if (!S.dialog && (S.setup || calm())) draw(); // Not under a number that is being typed.
   } catch (e) {
     $('#app').innerHTML = `<div class="empty text" style="grid-column:1/-1">${esc(e)}</div>`;
   }
@@ -27,6 +29,7 @@ const news = () => {
   $('#news').innerHTML = S.update && S.told !== S.update ? `<div class="newsbox"><h3>OpenShip ${esc(S.update)} is ready</h3><p class="dim">Finish what you’re doing first. It goes in when you restart or close the app, and your list stays as it is.</p><div class="acts"><button class="btn go" data-install>Restart now</button><button class="btn" data-later>Later</button></div></div>` : '';
 };
 A.later = () => { S.told = S.update; news(); };
+listen('crew', async () => { const was = S.crew.who; S.crew = await invoke('crew_now'); if (locked() ? S.dialog?.kind !== 'whois' : was !== S.crew.who && !S.dialog) return start(); });
 listen('update-ready', e => { S.update = e.payload; news(); if (calm()) draw(); });
 // A phone changed something in the list.
 listen('items', async () => { await reload(); await getBuys(); if (calm()) draw(); });

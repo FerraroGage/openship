@@ -8,7 +8,7 @@
 //   block  the title of the block that shows it, when it doesn't stand in the plain list.
 //   when   show it only when this is true.   after  do this once it has changed.   id  for the box, when a script needs it.
 // Anything bigger than one box, like the address, goes in BLOCKS.
-const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'Products', 'Stores', 'Emails', 'Look', 'Updates and data', 'Advanced'];
+const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'People', 'Products', 'Stores', 'Emails', 'Look', 'Updates and data', 'Advanced'];
 const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
 // Only the stores that someone really sells at.
 const packAgain = () => { if (S.view === 'pack') draw(); };

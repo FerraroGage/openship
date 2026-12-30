@@ -45,7 +45,7 @@ Amazon has to approve you first, and that can take a while. You need a Professio
 3. Once approved, add an app client, authorize it for your own shop, and copy the Client ID, Client secret and refresh token into OpenShip.
 4. For stock counts, also copy your **Merchant Token**. It stands in Seller Central under **Account Info**.
 
-Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
+Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify, TikTok Shop and Walmart.
 
 ## Etsy
 
@@ -347,6 +347,20 @@ The browser preview and the made-up shop in the Android app save nothing. They c
 ## The helper
 
 The app understands its commands and plain questions by itself. For the rest you can add Grok, ChatGPT or Gemini with your own key, or a small model on your own computer through [Ollama](https://ollama.com/download) or LM Studio. A model of 1 to 3 GB is plenty. Commands never wait for it.
+
+## People
+
+Does somebody else pack with you? Under **Settings**, **People**, press **Add people** and start with yourself. You need a PIN. Then add the others and pick what each may do:
+
+- **Everything.**
+- **Packing and buying labels.** They see Orders, Pack and Products.
+- **Only packing.** The same, without buying labels.
+
+OpenShip then asks who's there when it opens, and shows the name at the bottom left. Press it to switch. Each order remembers who packed it, and Reports adds it up.
+
+This keeps people apart who share a PC. It's no lock against somebody who knows their way around Windows. A linked phone can never buy labels or change settings, whoever is there.
+
+Forgot your PIN? Close OpenShip, press the Windows key and R, and start it once with `--forget-people` after its name. The list of people is empty then, and everything else stays.
 
 ## Your data
 

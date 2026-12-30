@@ -224,7 +224,7 @@ V.reports = () => {
     ${box('By brand', groups('brand'), 'span6')}
     ${box('Stores', stores, 'span12')}
     ${box('When orders come in', heat(list), 'span7')}
-    ${box('Packing speed', speed, 'span5')}
+    ${box('Packing speed', speed + (packedBy(p).length ? `<h3 style="margin-top:16px">Who packed</h3><ul class="links">${packedBy(p).map(([who, n]) => `<li><span>${esc(who)}</span><span class="num">${many(n, 'order')}</span></li>`).join('')}</ul>` : ''), 'span5')}
     ${box('Shipping', ship, 'span6')}
     ${box('Cancelled and refunded', returns + whys, 'span6')}</div></div>`;
 };

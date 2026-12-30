@@ -177,3 +177,7 @@ code{font:14px ui-monospace,Consolas,"DejaVu Sans Mono",monospace;background:var
 .sub{font-size:15px;color:var(--dim);margin-top:20px}.sub+.setrows{margin-top:2px}.setrows+.sub{padding-top:2px}
 .steps5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--ctl);border-radius:10px;overflow:hidden;margin-top:10px}.steps5 button{min-height:44px;padding:0 4px;font-weight:500}.steps5 button+button{border-left:1px solid var(--line)}.steps5 [aria-pressed=true]{background:var(--btn);color:var(--onbtn);font-weight:600}
 .heard5{margin-top:12px}.heard5::before{content:'“'}.heard5::after{content:'”'}@media(max-width:600px){.steps5 button{font-size:14px;padding:0 1px}}
+
+/* People */
+nav>button.here{margin-top:auto;border-top:1px solid var(--line);border-radius:0 0 10px 10px;min-height:46px}nav>.here small{margin-left:auto;font-weight:500}nav>.here~.up{margin-top:8px}.links.whol li{grid-template-columns:minmax(0,1fr) auto}.plinks{display:flex;gap:16px;flex:none}.whos{display:grid;gap:8px;margin-top:14px}.whos .btn{min-height:52px;font-size:17px;justify-content:center}.pin{width:100%;margin-top:12px;font-size:22px;letter-spacing:.3em;text-align:center;min-height:52px}
+.few :is([data-phone],[data-cancellabel],[data-boxes],[data-saveview],[data-newtag],[data-ordersfile],[data-rules],[data-mailset],[data-import],[data-export]){display:none}

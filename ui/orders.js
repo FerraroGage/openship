@@ -156,14 +156,14 @@ const lineCard = (l, need, waiting) => {
 const paper = list => {
   const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), post = sum(list.filter(o => o.label.state === 'bought').map(o => o.label.cost)), none = !list.some(o => o.label.state === 'bought');
   const row = (t, v, c = '') => `<div class="split${c}"><span>${t}</span><span class="num">${v}</span></div>`;
-  if (!paid) return '';
+  if (!paid || limited()) return '';
   return `<div class="sums">${row('Paid', money(paid), ' tot')}${cost == null ? '' : row('Cost of the parts', money(-cost)) + (none ? row('Postage', 'Not bought yet') : row('Postage', money(-post))) + (list.some(o => o.refunded || o.status === 'cancelled') ? '' : row(none ? 'Before fees and postage' : 'Before fees', money(paid - cost - post), ' tot'))}</div>`;
 };
 function shipPanel(list) {
   const post = mockup() && S.postage !== 'test' ? 'mockup' : S.postage;
   const one = list.length === 1 && list[0], keys = [...new Set(list.map(o => o.key))], waiting = list.every(o => o.status === 'ready'), labelled = list.filter(o => o.label.state === 'bought' || o.label.state === 'practice');
   const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
-  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">Placed ${esc(clockTime(one.placed))}</p>` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
+  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">Placed ${esc(clockTime(one.placed))}</p>${one.packedBy && one.packedAt ? `<p class="dim sm">Packed by ${esc(one.packedBy)}</p>` : ''}` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
   const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
   const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}`;
   const adds = weighs(open[0] || list[0]), late = one && urgent(one);
@@ -174,7 +174,7 @@ function shipPanel(list) {
       ${['none', 'mockup'].includes(post) ? '' : `<div class="tabs" style="margin:8px 0 0"><button data-fast="0" aria-pressed="${pref('fast') !== '1'}">Cheapest</button><button data-fast="1" aria-pressed="${pref('fast') === '1'}">Fastest</button></div>`}
       ${extraPart(open)}
       ${q ? (q.practice ? '' : `<div class="bill"><span>${esc(q.service)}</span><strong>${money(q.total)}</strong></div><p class="dim sm">For ${many(q.rates.length, 'label')}</p>${rateList(q)}`) : ''}
-      <div class="acts">${post === 'none' ? '<button class="btn go wide" data-view="stores">Connect postage</button>' : q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : post === 'mockup' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
+      <div class="acts">${limited() && !nowHere()?.may ? '<p class="dim sm">Labels are made by somebody who may buy them.</p>' : post === 'none' ? '<button class="btn go wide" data-view="stores">Connect postage</button>' : q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : post === 'mockup' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
   const a = one && one.to, l = one && one.label;
   return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div><button class="btn sq" data-none aria-label="Close">${icon('close')}</button></div>
     <div class="sec">${what}</div>

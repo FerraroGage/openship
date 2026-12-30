@@ -140,7 +140,7 @@ pub fn rows(path: &Path, cols: &[Option<usize>]) -> Result<(Vec<Item>, Vec<Strin
     Ok((items, bad))
 }
 
-/// Orders from a file that a store lets you download. Amazon, eBay, Etsy, Shopify and Walmart all have
+/// Orders from a file that a store lets you download. Amazon, eBay, Etsy, Shopify, TikTok Shop and Walmart all have
 /// one, and each names its columns its own way. Rows with the same order number are one order.
 pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
     let mut all = load(path)?;
@@ -153,26 +153,28 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
     let first = |lists: &[&[&str]]| lists.iter().find_map(|l| col(l));
     let c = [
         first(&[ORDER]),
-        col(&["recipient name", "ship name", "ship to name", "shipping name", "buyer name", "full name", "customer name", "name"]),
-        col(&["ship address 1", "ship to address 1", "shipping address1", "shipping street", "shipping address 1", "street 1", "address 1", "ship address1", "address1"]),
-        col(&["ship address 2", "ship to address 2", "shipping address2", "shipping address 2", "street 2", "address 2", "ship address2", "address2"]),
+        col(&["recipient name", "ship name", "ship to name", "shipping name", "buyer name", "full name", "customer name", "recipient", "name"]),
+        col(&["ship address 1", "ship to address 1", "shipping address1", "shipping street", "shipping address 1", "street 1", "address 1", "ship address1", "address1", "address line 1"]),
+        col(&["ship address 2", "ship to address 2", "shipping address2", "shipping address 2", "street 2", "address 2", "ship address2", "address2", "address line 2"]),
         col(&["ship city", "ship to city", "shipping city", "city"]),
         col(&["ship state", "ship to state", "shipping province", "shipping state", "state"]),
-        col(&["ship postal code", "ship to zip", "shipping zip", "ship zipcode", "ship zip", "zip", "zip code", "postal code"]),
+        col(&["ship postal code", "ship to zip", "shipping zip", "ship zipcode", "ship zip", "zip", "zip code", "zipcode", "postal code"]),
         col(&["ship country", "ship to country", "shipping country", "country"]),
-        col(&["ship phone number", "ship to phone", "shipping phone", "customer phone number", "phone"]),
-        col(&["sku", "custom label", "lineitem sku", "custom label (sku)"]),
+        col(&["ship phone number", "ship to phone", "shipping phone", "customer phone number", "phone", "phone #"]),
+        col(&["sku", "custom label", "lineitem sku", "custom label (sku)", "seller sku"]),
         col(&["product name", "item title", "item name", "lineitem name", "item description", "title", "product"]),
         col(&["quantity to ship", "quantity purchased", "quantity", "qty", "lineitem quantity", "number of items"]),
-        col(&["item price", "sold for", "price", "lineitem price", "item cost"]),
-        col(&["purchase date", "sale date", "order date", "created at", "date"]),
+        col(&["item price", "sold for", "price", "lineitem price", "item cost", "sku unit original price"]),
+        col(&["purchase date", "sale date", "order date", "created at", "created time", "date"]),
         col(&["variation details", "variations", "variation", "options"]),
-        col(&["order item id", "transaction id", "item number", "listing id", "line#"]),
+        col(&["order item id", "transaction id", "item number", "listing id", "line#", "sku id"]),
         col(&["email", "buyer email", "customer email", "ship to email", "contact email"]),
     ];
     if c[10].is_none() {
         bail!("I can't find a column with the names of the things that sold.");
     }
+    // TikTok explains its columns in the row under them, and puts every order in the file, also the ones that are gone.
+    let tiktok = col(&["order substatus"]);
     let mut out: Vec<FromStore> = vec![];
     for r in all {
         let cell = |n: usize| c[n].and_then(|k| r.get(k)).map(|s| s.trim().trim_start_matches('\'').to_string()).unwrap_or_default();
@@ -180,8 +182,14 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
         if no.is_empty() || title.is_empty() {
             continue;
         }
+        if let Some(k) = tiktok {
+            let is = r.get(k).map(|s| s.trim().to_lowercase()).unwrap_or_default();
+            if !no.bytes().all(|b| b.is_ascii_digit()) || !(is.is_empty() || is.starts_with("awaiting") || is == "to ship") {
+                continue;
+            }
+        }
         let count = self::count(&cell(11)).unwrap_or(1).max(1);
-        let price = crate::web::cents(&serde_json::Value::String(cell(12))) / if heads.iter().any(|h| h == "quantity to ship" || h == "quantity purchased") { count } else { 1 };
+        let price = crate::web::cents(&serde_json::Value::String(cell(12).trim_end_matches(|c: char| c.is_alphabetic() || c == ' ').into())) / if heads.iter().any(|h| h == "quantity to ship" || h == "quantity purchased") { count } else { 1 };
         let line = Line { ext: cell(15), sku: cell(9), name: title, options: cell(14), count, price, ..Default::default() };
         if let Some(o) = out.iter_mut().find(|o| o.no == no) {
             o.total += line.price * line.count;
@@ -192,11 +200,12 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
             "" | "USA" | "United States" => "US".to_string(),
             other => other.to_string(),
         };
+        let state = if country == "US" { state(cell(5)) } else { cell(5) };
         out.push(FromStore {
             ext: no.clone(),
             no,
             mail: cell(16),
-            to: Address { name: cell(1), street1: cell(2), street2: cell(3), city: cell(4), state: cell(5), zip: cell(6), country, phone: cell(8), ..Default::default() },
+            to: Address { name: cell(1), street1: cell(2), street2: cell(3), city: cell(4), state, zip: cell(6), country, phone: cell(8), ..Default::default() },
             total: line.price * line.count,
             placed: day(&cell(13)),
             lines: vec![line],
@@ -209,6 +218,20 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
     Ok(out)
 }
 
+/// Labels want two letters, and some files write a state out.
+const STATES: [(&str, &str); 52] = [
+    ("alabama", "AL"), ("alaska", "AK"), ("arizona", "AZ"), ("arkansas", "AR"), ("california", "CA"), ("colorado", "CO"), ("connecticut", "CT"), ("delaware", "DE"),
+    ("district of columbia", "DC"), ("florida", "FL"), ("georgia", "GA"), ("hawaii", "HI"), ("idaho", "ID"), ("illinois", "IL"), ("indiana", "IN"), ("iowa", "IA"),
+    ("kansas", "KS"), ("kentucky", "KY"), ("louisiana", "LA"), ("maine", "ME"), ("maryland", "MD"), ("massachusetts", "MA"), ("michigan", "MI"), ("minnesota", "MN"),
+    ("mississippi", "MS"), ("missouri", "MO"), ("montana", "MT"), ("nebraska", "NE"), ("nevada", "NV"), ("new hampshire", "NH"), ("new jersey", "NJ"), ("new mexico", "NM"),
+    ("new york", "NY"), ("north carolina", "NC"), ("north dakota", "ND"), ("ohio", "OH"), ("oklahoma", "OK"), ("oregon", "OR"), ("pennsylvania", "PA"), ("rhode island", "RI"),
+    ("south carolina", "SC"), ("south dakota", "SD"), ("tennessee", "TN"), ("texas", "TX"), ("utah", "UT"), ("vermont", "VT"), ("virginia", "VA"), ("washington", "WA"),
+    ("west virginia", "WV"), ("wisconsin", "WI"), ("wyoming", "WY"), ("puerto rico", "PR"),
+];
+fn state(s: String) -> String {
+    STATES.iter().find(|x| x.0 == s.to_lowercase()).map_or(s, |x| x.1.into())
+}
+
 const ORDER: &[&str] = &["order id", "order number", "sales record number", "order#", "order no", "po#"];
 
 /// Stores write dates in many ways. One that can't be read counts as today.
@@ -216,6 +239,11 @@ fn day(s: &str) -> String {
     let clock = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%SZ").to_string();
     if let Ok(t) = chrono::DateTime::parse_from_rfc3339(s).or_else(|_| chrono::DateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S %z")) {
         return clock(t.naive_utc());
+    }
+    for f in ["%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S"] {
+        if let Ok(t) = chrono::NaiveDateTime::parse_from_str(s, f) {
+            return clock(t);
+        }
     }
     for f in ["%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%b-%d-%y", "%b %d, %Y"] {
         if let Ok(d) = chrono::NaiveDate::parse_from_str(s, f) {
@@ -384,5 +412,8 @@ mod tests {
         let o = orders(file(etsy.as_bytes()).path()).unwrap();
         assert_eq!((o[0].lines[0].count, o[0].total, o[0].to.country.as_str(), o[0].lines[0].options.as_str()), (3, 4200, "US", "Color:Blue"));
         assert!(orders(file(b"a,b\n1,2\n").path()).is_err());
+        let tiktok = "Order ID,Order Status,Order Substatus,SKU ID,Seller SKU,Product Name,Variation,Quantity,SKU Unit Original Price,Created Time,Recipient,Phone #,Country,State,City,Zipcode,Address Line 1,Address Line 2\nPlatform unique order ID.,Current order status.,Current order substatus.,Platform unique SKU ID.,Seller's own SKU.,Product name.,Variation.,SKU sold quantity.,Price.,Time.,Recipient name.,Phone.,Country.,State.,City.,Zip.,Address.,Address.\n576461234567890123,To ship,Awaiting shipment,17,BIN-1,Door bin,Default,2,14.00 USD,12/27/2026 10:15:00 AM,Theo L,5550100,United States,Idaho,Boise,83702,1 Example St,\n576461234567890124,Shipped,In transit,17,BIN-1,Door bin,Default,1,14.00 USD,12/26/2026 10:15:00 AM,Ann,5550100,United States,Idaho,Boise,83702,2 Example St,\n";
+        let o = orders(file(tiktok.as_bytes()).path()).unwrap();
+        assert_eq!((o.len(), o[0].no.as_str(), o[0].to.name.as_str(), o[0].to.state.as_str(), o[0].lines[0].sku.as_str(), o[0].total, o[0].placed.as_str()), (1, "576461234567890123", "Theo L", "ID", "BIN-1", 2800, "2026-12-27T10:15:00Z"));
     }
 }

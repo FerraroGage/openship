@@ -27,6 +27,7 @@ input[type=checkbox],input[type=radio]{width:24px;height:24px}
 /* The bar at the bottom */
 nav{order:2;flex:none;flex-direction:row;justify-content:space-around;gap:0;padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:var(--bg);border-top:1px solid var(--line);overflow:visible}
 nav>button.name,nav>:is([data-view=reports],[data-view=stores],[data-view=set]),nav>.up{display:none}
+nav>button.here{margin:0;border:0;min-height:52px}nav>.here small{display:none}
 nav>button,nav>[data-view=more]{display:flex;flex:1 1 0;max-width:140px;flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:0 2px;font-size:13px;font-weight:600;position:relative;border-radius:10px;letter-spacing:-.005em}
 nav>button[aria-current]{background:none;color:var(--ink)}nav>button[aria-current] svg.i{stroke-width:2.6}nav svg.i{width:23px;height:23px}nav [data-view=more] svg.i{stroke-width:3.4!important}
 nav i{position:absolute;margin:0;top:1px;left:calc(50% + 11px);font-size:13px}

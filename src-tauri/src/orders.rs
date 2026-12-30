@@ -115,6 +115,8 @@ pub struct Order {
     /// When it was marked as packed and when it was shipped, in this computer's time. Empty when that isn't known.
     pub packed_at: String,
     pub shipped_at: String,
+    /// Who packed it, when the app knows its people.
+    pub packed_by: String,
     pub note: String,
     /// Why it came back or was cancelled: one of `WHYS`, or nothing.
     pub why: String,
@@ -199,7 +201,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -228,6 +230,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         extra: serde_json::from_str(&r.get::<_, String>(28)?).ok(),
         again: r.get(29)?,
         mail: r.get(31)?,
+        packed_by: r.get("packed_by")?,
         ..Default::default()
     })
 }
@@ -422,7 +425,7 @@ impl Db {
         // One moment for the whole group, because that is how the reports see which ones were packed together.
         let at = if packed { now() } else { String::new() };
         for id in ids {
-            self.conn.execute("UPDATE orders SET packed=?, packed_at=? WHERE id=?", params![packed, at, id])?;
+            self.conn.execute("UPDATE orders SET packed=?1, packed_at=?2, packed_by=CASE WHEN ?1 THEN COALESCE((SELECT v FROM settings WHERE k='who'),'') ELSE '' END WHERE id=?3", params![packed, at, id])?;
         }
         Ok(())
     }
