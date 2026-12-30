@@ -49,7 +49,7 @@ try:
     mock = lambda on: a.js("return A.mockup(arguments[0]).then(()=>1)", on)
     mock("1")
     a.click("nav [data-view=pack]")
-    if a.js("return !!document.querySelector('[data-packmenu]')"): a.click("[data-packmenu]")
+    if not a.js("return !!document.querySelector('[data-phone]')"): a.click("[data-packset]")
     a.click("[data-phone]")
     url = wait("the code", lambda: a.js("return S.dialog?.url"))
     a.shot("phone-link")

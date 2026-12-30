@@ -55,6 +55,18 @@ try:
     eq("a tick puts it in the box", a.js("return document.querySelector('[data-tick]').getAttribute('aria-pressed')"), "true")
     a.js("A.packlook('')")
 
+    # The list says what has a label and what hasn't, and one panel changes the page
+    eq("the list is in three parts", a.js("return [...document.querySelectorAll('.stops h3')].map(h=>h.textContent)"), ["Not printed yet", "Printed", "Packed"])
+    a.click("[data-packset]")
+    eq("the panel stands beside the page, not over it", a.js("return [!!document.querySelector('#change'),!!document.querySelector('#dlg .dlg'),document.querySelectorAll('#change [data-packlook]').length]"), [True, False, 9])
+    a.shot("change")
+    a.click("[data-packsize='.1']")
+    eq("the size changes right away", wait("the size", lambda: a.js("return document.querySelector('.packbox').style.zoom")), "1.1")
+    a.click("[data-packsort=one]")
+    a.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    eq("Esc closes it, and the list is one", a.js("return [!!document.querySelector('#change'),document.querySelectorAll('.stops h3').length]"), [False, 0])
+    a.js("return A.packplain().then(()=>1)")
+
     # Sizes and drop-downs are still there after a start
     a.js("return keepSizes({nav:240,side:420}).then(()=>1)")
     eq("the parts are as wide as they were made", a.js("return [document.querySelector('#nav').offsetWidth,document.querySelector('.stops').offsetWidth]"), [240, 420])

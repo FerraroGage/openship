@@ -87,7 +87,7 @@ export async function tour(p, out, tag, touch, far) {
   if (!await p.locator('[data-packthese]').count()) return bad;
   await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);
   for (const k of await p.evaluate(() => LOOKS_.map(l => l[0]).filter(Boolean))) { await p.evaluate(k => A.packlook(k), k); await nap(80); await pic(`pack-${k}`, small); }
-  await p.evaluate(() => A.packlook('')); await p.evaluate(() => A.packlooks()); await pic('packlook'); await click('#dlg [data-shut]'); await click('[data-boxfor]'); await pic('box'); await click('#dlg [data-shut]');
+  await p.evaluate(() => A.packlook('')); await click('.packhead [data-packset]'); await pic('packchange', small); await click('#change [data-packset]'); await click('[data-boxfor]'); await pic('box'); await click('#dlg [data-shut]');
   await click('[data-do=print]'); await nap(2200); await pic('printed'); if (await p.locator('#paper').count()) await click('#paper');
   await click('[data-do=next]'); await nap(300); if (await p.evaluate(() => S.pack.run.at === 0)) await click('[data-do=next]'); await nap(300); await pic('next');
   if (await p.evaluate(() => S.pack.run.at !== 1)) bad.push(`${tag}: Next didn't lead to the next group`);

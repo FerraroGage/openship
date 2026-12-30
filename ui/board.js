@@ -18,8 +18,8 @@ const boardParts = (p, { pic, mark = () => '' }) => {
   // The one on the table is on top, then the others in the order they come.
   const first = l => [...l].sort((a, b) => (b === now) - (a === now));
   const columns = [
-    ['ready', 'Ready to ship', 'No label yet', first(rest.filter(s => !out(s)))],
-    ['label', 'Label printed', 'Box these up', first(rest.filter(out))],
+    ['ready', 'Not printed yet', 'No label yet', first(rest.filter(s => !out(s)))],
+    ['label', 'Printed', 'Box these up', first(rest.filter(out))],
     ['packed', 'Packed', 'All done', r.stops.filter(s => s.done).reverse()],
   ];
   const whose = (s, most) => `<ul class="who">${s.boxes.slice(0, most).map(b => `<li>${mark(b)}<span>${e(b.name || b.no)}</span></li>`).join('')}${s.boxes.length > most ? `<li class="dim">and ${s.boxes.length - most} more</li>` : ''}</ul>`;

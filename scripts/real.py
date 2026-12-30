@@ -464,7 +464,7 @@ try:
     eq("it isn't told who", [w for w in ["Shopper", "Example St", "03-10001", "112-0000001"] if w in told], [])
 
     # The phone
-    if a.js("return !!document.querySelector('[data-packmenu]')"): a.click("[data-packmenu]")
+    if not a.js("return !!document.querySelector('[data-phone]')"): a.click("[data-packset]")
     a.click("[data-phone]")
     url = wait("the code", lambda: a.js("return S.dialog?.url"))
     a.shot("phone-link")
@@ -486,14 +486,14 @@ try:
     a.click("[data-shut]")
 
     # The other monitors
-    if a.js("return !!document.querySelector('[data-packmenu]')"): a.click("[data-packmenu]")
+    if not a.js("return !!document.querySelector('[data-monitors]')"): a.click("[data-packset]")
     a.click("[data-monitors]")
     wait("the map", lambda: a.js("return document.querySelector('.mmap [data-monitor]') && 1"))
     a.shot("monitors")
     a.click("[data-screen='1']")
     other = wait("the big screen", lambda: next((w for w in ask("GET", a.at + "/window/handles")["value"] if w != a.main), None))
     ask("POST", a.at + "/window", {"handle": other})
-    eq("the board is on the second monitor", wait("the board", lambda: a.js("return [...document.querySelectorAll('.bcol h3')].map(h => h.textContent).join()")), "Ready to ship,Label printed,Packed")
+    eq("the board is on the second monitor", wait("the board", lambda: a.js("return [...document.querySelectorAll('.bcol h3')].map(h => h.textContent).join()")), "Not printed yet,Printed,Packed")
     time.sleep(1)
     a.shot("board")
     # Two things on it, picked on the PC's own screen
