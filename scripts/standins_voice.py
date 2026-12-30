@@ -1,6 +1,7 @@
 """Pretends to be Fish Audio, ElevenLabs and Cartesia, for scripts/standins.py. The sound is a hum that comes in
 pieces, a little slower than it could, like the real ones do. The name of a voice says how it behaves: "slow" takes
-two seconds to begin, and "bad" gives an error. The key "wrong" isn't accepted. /fish/ports lists the connections that sentences came over, to see whether they were used again."""
+two seconds to begin, and "bad" gives an error. The key "wrong" isn't accepted, the key "sk-fish-broke" has
+no credit, and "sk-fish-busy" is always asked to wait. /fish/ports lists the connections that sentences came over, to see whether they were used again."""
 import json, math, struct, time
 
 ID = {"fish": "%032x", "eleven": "Voice%015d", "cartesia": "00000000-0000-4000-8000-%012d"}
@@ -50,6 +51,10 @@ def answer(who, web, how, path, q, b):
     # Like the real one, Fish Audio lists its voices to anybody, also with a wrong key.
     if key_of(web) in ("", "wrong") and not (who == "fish" and path.startswith("/model")):
         return web.give({"status": 401, "message": "Invalid token", "detail": {"message": "Invalid API key"}, "title": "Unauthorized"}, 401)
+    if who == "fish" and path == "/wallet/self/api-credit":
+        return web.give({"_id": "1", "user_id": "1", "credit": "0" if key_of(web) == "sk-fish-broke" else "4.2", "cumulative_top_up": "5"})
+    if who == "fish" and how == "POST" and key_of(web) in ("sk-fish-broke", "sk-fish-busy"):
+        return web.give({"status": 402, "message": "Insufficient balance"}, 402) if key_of(web) == "sk-fish-broke" else web.give({"status": 429, "message": "Too many"}, 429)
     ids = [ID[who] % (n + 1) for n in range(len(NAMES))]
     kind = lambda i: NAMES[ids.index(i)].split()[0].lower() if i in ids else ""
     if how == "POST":

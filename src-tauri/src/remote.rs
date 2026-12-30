@@ -56,7 +56,7 @@ pub const LEFT: &[&str] = &[
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper
-    "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
+    "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_check", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
     "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
 ];

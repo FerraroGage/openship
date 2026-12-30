@@ -25,7 +25,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/sound.rs` | Microphones and speakers: which there are, which one counts (`choose`), the lock, stepping in, bringing quiet ones up (`Boost`), and finding the best one (`judge`) |
 | `src-tauri/src/bench.rs` | “Try it out”, level bars, the finder's command, the test sentence and the test page. While it is on, nothing that is heard reaches an order |
 | `src-tauri/src/voices.rs` | Every kind of voice, evening out how loud they are, sentences kept on disk, which sentences may go online, and who steps in |
-| `src-tauri/src/online.rs` | Fish Audio, ElevenLabs and Cartesia |
+| `src-tauri/src/online.rs` | Fish Audio, ElevenLabs and Cartesia. `speak` always fails with words for a person, and asks a second time only where that can't cost twice (`Again`). `check` is the test on the voices page. Its tests have a pretend Fish Audio of their own |
 | `src-tauri/src/aloud.rs`, `sounds.bz2` | How numbers, part numbers and places are said, and what each word sounds like (from Misaki, Apache 2.0) |
 | `src-tauri/src/station.rs` | Joins the list to voice, postage, helper and phone |
 | `src-tauri/src/orders.rs` | Orders in the database. `key()` decides which orders are "the same" |

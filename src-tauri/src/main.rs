@@ -776,6 +776,8 @@ struct Voices {
 struct VoiceGroup {
     id: &'static str,
     linked: bool,
+    /// The last four characters of the key, where there is one.
+    ending: String,
     megabytes: u64,
     voices: Vec<voices::One>,
 }
@@ -792,12 +794,12 @@ fn voices(s: St) -> Voices {
     let (extra, size) = voice::extra(&p.files);
     let some = |e: &str, all: &[(&str, i32)]| all.iter().map(|(n, i)| voices::One { id: format!("{e}:{i}"), name: n.to_string(), about: String::new(), who: if voices::WOMEN.contains(n) { "woman" } else { "man" }.into() }).collect::<Vec<_>>();
     let mut groups = vec![
-        VoiceGroup { id: "supertonic", linked: true, megabytes: 0, voices: some("supertonic", &voices::FIRST) },
-        VoiceGroup { id: "kokoro", linked: extra, megabytes: if extra { 0 } else { size }, voices: if extra { some("kokoro", &voices::MORE) } else { vec![] } },
-        VoiceGroup { id: "file", linked: true, megabytes: 0, voices: voices::filed(&p) },
+        VoiceGroup { id: "supertonic", linked: true, ending: String::new(), megabytes: 0, voices: some("supertonic", &voices::FIRST) },
+        VoiceGroup { id: "kokoro", linked: extra, ending: String::new(), megabytes: if extra { 0 } else { size }, voices: if extra { some("kokoro", &voices::MORE) } else { vec![] } },
+        VoiceGroup { id: "file", linked: true, ending: String::new(), megabytes: 0, voices: voices::filed(&p) },
     ];
     let kept = kept_voices(&s);
-    groups.extend(online::ALL.iter().map(|o| VoiceGroup { id: o.id, linked: o.linked(), megabytes: 0, voices: kept.iter().filter(|v| v.id.split(':').next() == Some(o.id)).cloned().collect() }));
+    groups.extend(online::ALL.iter().map(|o| { let key = o.ending(); VoiceGroup { id: o.id, linked: key.is_some(), ending: key.unwrap_or_default(), megabytes: 0, voices: kept.iter().filter(|v| v.id.split(':').next() == Some(o.id)).cloned().collect() } }));
     Voices { ready: voice::ready(&p.files), megabytes: voice::megabytes(&p.files), voice: station::tone(&s).voice, groups, mics: all.0.clone(), speakers: all.1.clone() }
 }
 
@@ -837,20 +839,40 @@ fn voice_drop(s: St, id: String) -> Out<()> {
     Ok(())
 }
 
+/// Keeps a key once it works. One that was there before stays until then.
 #[tauri::command(async)]
-fn voice_link(service: String, key: String) -> Out<()> {
-    say(online::link(&service, &key))
+fn voice_link(app: AppHandle, service: String, key: String) -> Out<()> {
+    say(online::link(&service, &key))?;
+    station::forgive(&app);
+    Ok(())
 }
 
-/// Takes the key out, and the voices with it.
+/// Takes the key out. The voice that comes from this computer reads from then on. With `all`, everything else about that
+/// service goes too: its voices, its model, and the sentences that were kept.
 #[tauri::command(async)]
-fn voice_unlink(s: St, service: String) -> Out<()> {
+fn voice_unlink(app: AppHandle, s: St, service: String, all: Option<bool>) -> Out<()> {
     say(online::unlink(&service))?;
     let own = format!("{service}:");
-    let all = kept_voices(&s);
-    let left: Vec<_> = all.into_iter().filter(|v| !v.id.starts_with(&own)).collect();
-    say(s.with(|d| d.set("voicesKept", &serde_json::to_string(&left)?)))?;
-    say(s.with(|d| if d.settings()?.get("voice").is_some_and(|v| v.starts_with(&own)) { let spare = d.settings()?.remove("voiceSpare").unwrap_or_default(); d.set("voice", &voices::known(&spare)) } else { Ok(()) }))
+    if all == Some(true) {
+        let left: Vec<_> = kept_voices(&s).into_iter().filter(|v| !v.id.starts_with(&own)).collect();
+        say(s.with(|d| {
+            d.set("voicesKept", &serde_json::to_string(&left)?)?;
+            let mut who: HashMap<String, String> = d.settings()?.get("voiceWho").and_then(|w| serde_json::from_str(w).ok()).unwrap_or_default();
+            who.retain(|k, _| !k.starts_with(&own));
+            d.set("voiceWho", &serde_json::to_string(&who)?)?;
+            if service == "fish" { d.set("fishModel", "") } else { Ok(()) }
+        }))?;
+        station::forget_said(&app, &service);
+    }
+    say(s.with(|d| if d.settings()?.get("voice").is_some_and(|v| v.starts_with(&own)) { let spare = d.settings()?.remove("voiceSpare").unwrap_or_default(); d.set("voice", &voices::known(&spare)) } else { Ok(()) }))?;
+    station::forgive(&app);
+    Ok(())
+}
+
+/// Tests Fish Audio step by step.
+#[tauri::command(async)]
+fn voice_check(app: AppHandle, voice: String) -> Vec<online::Step> {
+    station::check_fish(&app, &voice)
 }
 
 #[tauri::command(async)]
@@ -1138,7 +1160,7 @@ macro_rules! handler {
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, screens::orders_left, screens::screen_edit, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, rooms::room_set, programs::programs_now, programs::tell_link, programs::tell_unlink, programs::ask_key, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
-            voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,
+            voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_check, voice_search, voice_keep,
             export_rows, practice::practice, practice::practice_flow, practice::practice_now,
             bench::sound_now, bench::mic_find, bench::speaker_test, bench::bench, bench::test_page
         ]
