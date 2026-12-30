@@ -22,10 +22,10 @@ pub const TABLES: &str = "CREATE TABLE IF NOT EXISTS hooked(ord INTEGER NOT NULL
 
 const TELL: &str = "tell";
 const ASK: &str = "ask";
-/// What can be told, and which orders have it.
+/// What can be told, and which orders have it. What went out at ShipStation before the move is no news.
 const WHATS: [(&str, &str); 3] = [
-    ("order.new", "o.status IN ('ready','hold','shipped')"),
-    ("order.shipped", "o.status='shipped'"),
+    ("order.new", "o.status IN ('ready','hold','shipped') AND o.l_state<>'moved'"),
+    ("order.shipped", "o.status='shipped' AND o.l_state<>'moved'"),
     ("order.returned", "EXISTS(SELECT 1 FROM returned r WHERE r.ord=o.id)"),
 ];
 static WOE: Mutex<String> = Mutex::new(String::new());

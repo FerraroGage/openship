@@ -19,7 +19,7 @@ pub struct Sheet {
     pub guess: Vec<Option<usize>>,
 }
 
-fn load(path: &Path) -> Result<Vec<Vec<String>>> {
+pub fn load(path: &Path) -> Result<Vec<Vec<String>>> {
     if std::fs::metadata(path)?.len() > 50_000_000 {
         bail!("That file is too big. The limit is 50 MB.");
     }
@@ -122,12 +122,12 @@ fn count(s: &str) -> Option<i64> {
 }
 
 /// Some sheets put a line or a semicolon between numbers.
-fn numbers(s: &str) -> String {
+pub fn numbers(s: &str) -> String {
     s.replace([';', '\n', '\r', '|'], ",")
 }
 
 /// "$1,024.50" is kept as 1024.50, and words are left out.
-fn money(s: &str) -> String {
+pub fn money(s: &str) -> String {
     let n = s.replace(['$', ',', ' '], "");
     if n.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0) { n } else { String::new() }
 }
@@ -140,7 +140,7 @@ fn per(head: &str) -> f64 {
 }
 
 /// "8", "8 oz", "1.5 lb" or "1 lb 4 oz" in ounces.
-fn ounces(s: &str) -> Option<f64> {
+pub fn ounces(s: &str) -> Option<f64> {
     let low = s.to_lowercase().replace(',', "");
     if let Ok(n) = low.trim().parse::<f64>() {
         return (n > 0.0 && n < 100_000.0).then_some(n);

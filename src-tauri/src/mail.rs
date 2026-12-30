@@ -272,7 +272,7 @@ impl Db {
         let later = (chrono::Local::now() - chrono::Duration::minutes(LATER)).format("%Y-%m-%d %H:%M:%S").to_string();
         for (kind, extra) in [("shipped", "o.l_tracking<>'' AND o.shipped<=?3"), ("arrived", "o.shipped<=?3 AND EXISTS(SELECT 1 FROM tracks t WHERE t.ord=o.id AND t.state=?4)")] {
             let Some(since) = self.mail_since(kind) else { continue };
-            let mut q = self.conn.prepare(&format!("SELECT o.id FROM orders o LEFT JOIN mails m ON m.ord=o.id AND m.kind=?1 WHERE o.status='shipped' AND o.joined=0 AND o.mail<>'' AND o.store NOT IN ({THEIRS}) AND o.l_state<>'practice' AND o.shipped>=?2 AND {extra} AND COALESCE(m.sent,0)=0 AND COALESCE(m.tries,0)<{TRIES} AND (?4<>'') ORDER BY o.shipped"))?;
+            let mut q = self.conn.prepare(&format!("SELECT o.id FROM orders o LEFT JOIN mails m ON m.ord=o.id AND m.kind=?1 WHERE o.status='shipped' AND o.joined=0 AND o.mail<>'' AND o.store NOT IN ({THEIRS}) AND o.l_state NOT IN ('practice','moved') AND o.shipped>=?2 AND {extra} AND COALESCE(m.sent,0)=0 AND COALESCE(m.tries,0)<{TRIES} AND (?4<>'') ORDER BY o.shipped"))?;
             let ids = q.query_map(params![kind, since, later, Place::Delivered.word()], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
             out.extend(ids.into_iter().filter(|id| !hidden.contains(id)).map(|id| (id, kind)));
         }
@@ -415,6 +415,7 @@ pub fn mail_send(app: AppHandle, s: St, id: i64, kind: String, subject: String, 
     say((|| {
         let o = s.with(|d| { if d.mockup() { bail!(MOCKUP); } d.order(id) })?;
         ensure!(!o.mail.is_empty(), "There is no email address on this order.");
+        ensure!(o.label.state != crate::switch::MOVED, "That order went out at ShipStation, so its emails came from there.");
         ensure!(!relay(&o.mail) && !THEIRS.contains(&format!("'{}'", o.store)), "{} writes to its buyers itself. Use the messages there.", crate::stores::name(&o.store));
         let p = post()?.context("Link your email first, under Settings, Emails.")?;
         let file = if kind == "back" {

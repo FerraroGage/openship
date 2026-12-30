@@ -12,12 +12,48 @@ Below is where each key comes from.
 
 ## Coming from ShipStation
 
-You can run both for a few days. Each store gets linked here as well, and an order that ships on one side shows as shipped on the other once the store knows. So ship every order from one of the two, never from both.
+Open **Stores** and press **Start** beside **Coming from ShipStation?**. The first setup has the same button. OpenShip only reads at ShipStation. Nothing there is changed, and it goes on working.
 
-1. In ShipStation, open **Products**, select nothing, and press **Export**. That gives you a CSV file with every product.
-2. Here, open **Products** and press **Import spreadsheet**. OpenShip knows the columns of that file: the SKU, the name, the shelf, the weight, and the length, width and height of the box.
-3. From then on an order for one of a part has its weight and its box right away. What you weighed here yourself stays as it is.
-4. The file has no counts. New parts start at 0, so count them before you turn on **Stock counts**.
+Link your stores here first. Orders come from the stores themselves, and ShipStation only adds what they don't know.
+
+### With a key
+
+This brings everything at once. ShipStation gives keys with its **Standard** plan and higher (looked up in December 2026).
+
+1. In ShipStation, press the gear, then **Account Settings**. Open **Account**, then **API Settings**.
+2. Pick **V1** and press **Generate API Key**. ShipStation sends you an email first. Open its link, press the button once more, and pick how long the key lasts.
+3. Copy the key and the secret into OpenShip, and press **Look at ShipStation**. They're shown only once there.
+
+The key is kept in your computer's own password store, and **Take the key out** removes it. ShipStation answers 40 questions a minute, so a big shop takes a few minutes. A key for V2 doesn't work here.
+
+### With files
+
+This works with every plan. Drop the files on the page, all together. OpenShip knows each one by its headings.
+
+- **Products**: open **Products**, pick none, and press **Export**.
+- **Orders that wait**: open **Orders**, then **Other Actions**, **Export Orders**. Pick a custom format with Order - Number, Order - Status, Market - Store Name, Market - Marketplace Name, Tags, Notes - Internal, Date - Hold Until, Weight - TotalOz, the three Dimensions, and everything that starts with Ship To. For the parts, export the order line items too.
+- **Past shipments**: open **Shipments**, pick the days, and press **Export Shipments**. The parts are in the export of the shipment line items.
+
+Files have no colors for tags and none of the addresses that you ship from.
+
+### What comes over
+
+You see what was found before anything happens, and tick what you want.
+
+- **Products**, found by SKU: name, shelf, weight, box size, UPC, price, cost, internal notes and customs details. What you have here stays, and only blanks are filled in. Counts don't come along, so new products start at 0. Count them before you turn on **Stock counts**.
+- **Waiting orders**: tags, internal notes, hold dates, who packs it, and the weight and box that were picked. They go onto the same order here, found by its number and store.
+- **Tags** with the closest color, and the **addresses that you ship from**.
+- **Boxes** that you used three times or more lately. ShipStation doesn't give out its own list of saved packages.
+- **Past shipments** of the last 3 months, 12 months, or all of them, up to 30,000. Reports, a buyer's earlier orders and the search by tracking number have them. They count as shipped at ShipStation, so OpenShip offers no label for them, writes no emails about them, and tells no store. The file for QuickBooks leaves them out too.
+- **Waiting orders that no linked store has** and **buyers for the address book** are off until you tick them.
+
+After that, a list says what came, and what was left out and why. **Take it all back** undoes the last move. What you changed or used since then stays. A backup is made before each move as well. You can do it again any time, and nothing comes twice.
+
+If a store is linked later and brings an order that came from ShipStation, the two become one.
+
+### Before you switch
+
+The page ends with a short list: stores, postage, label printer, address, and a test label. Run both side by side for a few days, and never print the same order in both. Once a store knows that an order has shipped, it shows as shipped on the other side too.
 
 Labels are bought through your own Shippo account, so look at a few prices next to the ones you pay now. **Postage**, further down, says how.
 

@@ -51,6 +51,7 @@ V.stores = () => {
     <section class="panel acc">${logo('site', true)}<div>${headed(S.stores.some(s => s.linked && SITES.includes(s.id)) ? 'Another website' : 'Your own website', BACK, 'h2')}<p class="dim">Wix, GoDaddy, WordPress, Squarespace, BigCommerce, Magento and most others</p></div><button class="btn" data-website>Connect</button></section>
     <section class="panel acc">${logo('shippo', true)}<div>${headed('Postage, through Shippo', 'Buys and prints shipping labels.', 'h2')}${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
+    ${fromShipStation()}
     ${mockup() ? mockupPanel() : ''}</div></div>`;
 };
 // Logging in on the store's own page, and what to do there.

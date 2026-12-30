@@ -58,7 +58,7 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_check", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
+    "set", "mockup", "move_take", "move_out", "move_back", "switch_now", "switch_look", "switch_files", "switch_run", "switch_undo", "switch_stop", "switch_forget", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.

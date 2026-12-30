@@ -47,6 +47,7 @@ function stepBack() {
   else if (S.view === 'orders' && (S.order || S.picked.size)) A.none();
   else if (S.view === 'inbox' && SMALL.matches && S.talk) { S.talk = ''; draw(); }
   else if (S.view === 'places' && S.sub) { S.sub = false; draw(); }
+  else if (S.view === 'switch') A.view('stores');
   else if (['places', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
   else if (S.view === 'set' && SMALL.matches && (S.part >= 0 || S.sq)) { S.part = -1; S.sq = ''; draw(); }
   else if (['reports', 'stores', 'set'].includes(S.view) && SMALL.matches) A.view('more');
