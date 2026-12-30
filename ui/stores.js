@@ -8,10 +8,10 @@ const KEYS = {
   amazon: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret'], ['refresh', 'Refresh token'], ['seller', 'Merchant Token', 'Only for stock counts']],
     steps: ['Amazon has to approve this first, and that can take a while. Until then, use <b>Open a file from a store</b> with your unshipped orders report.', 'You need a Professional selling plan. In Seller Central, open <b>Apps and Services</b>, then <b>Develop Apps</b>. <button class="link" data-page="amazon">Open it</button>', 'Register as a private developer. Ask for the roles for orders, for shipping to customers, and Product Listing for stock counts.', 'Once approved, press <b>Add new app client</b>, then <b>Authorize</b> it for your own shop to get the refresh token.', 'Copy all three here. For stock counts, add the Merchant Token from <b>Account Info</b>.'] },
   ebay: { what: 'Orders come in, tracking numbers go back, and drafts go out.', fields: [['id', 'App ID'], ['secret', 'Cert ID'], ['ru', 'RuName']],
-    steps: ['Open eBay’s developer page, signed in as the seller. <button class="link" data-page="keys">Open it</button>', 'Under <b>Production</b>, make a keyset and copy the App ID and Cert ID.', 'Under <b>User Tokens</b>, add a redirect URL and copy the RuName. <button class="link" data-page="help">Show me how</button>'] },
+    steps: ['Open eBay’s developer page, signed in as the seller. <button class="link" data-page="keys">Open it</button>', 'Under <b>Production</b>, make a keyset and copy the App ID and Cert ID.', 'Under <b>User Tokens</b>, add a redirect URL. Give it this address for “accepted”, and copy the RuName: <code>https://ferrarogage.github.io/openship/signed-in.html</code> <button class="link" data-copyback>Copy it</button> <button class="link" data-page="help">Show me how</button>'] },
 };
 KEYS.etsy = { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Keystring'], ['secret', 'Shared secret']],
-  steps: ['Open Etsy’s page for apps, signed in as the owner of the shop, and make one for your own shop. <button class="link" data-page="etsy">Open it</button>', 'Give it this callback URL, letter for letter: <code>https://localhost/openship</code> <button class="link" data-copyback>Copy it</button>', 'Copy the <b>Keystring</b> and the <b>Shared secret</b> here.'] };
+  steps: ['Open Etsy’s page for apps, signed in as the owner of the shop, and make one for your own shop. <button class="link" data-page="etsy">Open it</button>', 'Give it this callback URL, letter for letter: <code>https://ferrarogage.github.io/openship/signed-in.html</code> <button class="link" data-copyback>Copy it</button>', 'Copy the <b>Keystring</b> and the <b>Shared secret</b> here.'] };
 KEYS.usps = { what: 'Shows USPS’s own prices next to the others, and follows parcels sent with your own USPS account. It sells no labels here.', fields: [['id', 'Consumer key'], ['secret', 'Consumer secret']],
   steps: ['Make a USPS Business Account, or sign in to yours, in the USPS Business Portal. <button class="link" data-page="usps">Show me how</button>', 'Open <b>My Apps</b>, add an app, and accept its terms.', 'Open the app, and copy the Consumer Key and Consumer Secret under <b>Credentials</b> here.', 'USPS only shows parcels that were sent with your own USPS account. Labels from Shippo are followed through Shippo. <button class="link" data-page="shipping">Read more</button>'] };
 // A company's own website. Each kind is a store of its own, and the Stores page shows only the ones that are linked.
@@ -54,12 +54,25 @@ V.stores = () => {
     ${mockup() ? mockupPanel() : ''}
     <p class="dim sm" style="padding:0 4px">Your keys stay in this ${HERE}’s own password store. Buyers’ addresses stay on this ${HERE} and are removed ${many(+pref('keepDays'), 'day')} after an order ships.</p></div></div>`;
 };
+// Logging in on the store's own page, and what to do there.
+const EASY = { woo: 'Log in on your own website and say yes. WordPress makes a password for OpenShip alone. It may do there what you may, and you can take it back any time under your profile.', ebay: 'Log in on eBay’s own page and press Agree. OpenShip never sees your password.' };
+const WAITS = { woo: 'Your website is open in your browser. Log in as an administrator or shop manager if it asks, and approve OpenShip.', ebay: 'eBay is open in your browser. Sign in and press Agree.', etsy: 'Etsy is open in your browser. Sign in and allow it.' };
 D.connect = d => {
   const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];
   const name = post ? 'postage' : CARRIERS[d.id] || STORE[d.id];
-  if (d.step === 2) return `<h2>Connect ${STORE[d.id]}</h2><p style="margin-top:6px">${d.id === 'etsy' ? 'Etsy is open in your browser. Sign in and allow it. Then comes a page that can’t be opened, and that’s how it should be. Copy its whole address from the top of the browser and paste it here.' : 'eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.'}</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
-  return `<h2>Connect ${SITENAME[d.id] && d.id !== 'site' ? SITENAME[d.id] : name}</h2>${d.found ? `<p style="margin-top:6px">${esc(d.found)}</p>` : ''}<ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
-    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : ['ebay', 'etsy'].includes(d.id) ? `Sign in to ${STORE[d.id]}` : 'Connect'}</button>${d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>'}</div>`;
+  const site = SITENAME[d.id] && d.id !== 'site' ? SITENAME[d.id] : name, bad = d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : '';
+  if (d.step === 2) return `<h2>Log in to ${site}</h2><p style="margin-top:6px">${WAITS[d.id]} OpenShip goes on by itself after that.</p>
+    ${d.id === 'woo' ? '<p class="dim sm" style="margin-top:12px">Does WordPress say that the address isn’t secure? Then it’s older than 7.0. Update it, or press Back and use a key.</p>' : `<p class="dim sm" style="margin-top:12px">Did it stop on another page? Copy its whole address from the top of the browser and paste it here.</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.id === 'etsy' && !d.older ? '<p class="dim sm" style="margin-top:12px">Does Etsy not know the address? Then your app there still has the older one. <button class="link" data-oldback>Sign in with that</button></p>' : ''}`}
+    ${bad}<div class="acts">${d.id === 'woo' ? '' : '<button class="btn go" data-finish>Finish</button>'}<button class="btn" data-loginback>Back</button><button class="btn" data-shut>Cancel</button></div>`;
+  // The website's address counts for both ways, so it stands above them.
+  const easy = S.stores?.find(s => s.id === d.id)?.login, top = k.fields.filter(f => easy && f[0] === 'url');
+  const box = ([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`;
+  const away = d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>', byKey = `<button class="btn${easy ? '' : ' go'}" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : ['ebay', 'etsy'].includes(d.id) ? `Sign in to ${STORE[d.id]}` : 'Connect'}</button>`;
+  if (easy) return `<h2>Connect ${site}</h2>${d.found ? `<p style="margin-top:6px">${esc(d.found)}</p>` : ''}<p style="margin-top:6px">${EASY[d.id]}</p>${top.map(box).join('')}${bad}
+    <div class="acts"><button class="btn go" data-login${d.busy ? ' disabled' : ''}>${d.busy ? 'One moment…' : `Log in with ${site}`}</button>${away}</div>
+    ${fold(`connect/${d.id}`, 'Use a key instead', '', `<ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.filter(f => !top.includes(f)).map(box).join('')}<div class="acts">${byKey}</div>`, !!(d.typed.id || d.typed.secret))}`;
+  return `<h2>Connect ${site}</h2>${d.found ? `<p style="margin-top:6px">${esc(d.found)}</p>` : ''}<ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(box).join('')}
+    ${bad}<div class="acts">${byKey}${away}</div>`;
 };
 D.disconnect = d => `<h2>Disconnect ${d.id === 'shippo' ? 'Shippo' : CARRIERS[d.id] || STORE[d.id]}?</h2><p style="margin-top:6px">The app forgets your keys. Orders that are already here stay.</p><div class="acts"><button class="btn go" data-dodisconnect="${d.id}">Disconnect</button><button class="btn" data-shut>Cancel</button></div>`;
 D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">It answers the odd question that the app doesn’t understand by itself. It’s told what you’re packing, never who for, and it can’t print or buy anything.</p>
@@ -78,20 +91,29 @@ async function entered(v) {
 const relink = () => Promise.all([invoke('stores_now').then(x => { S.stores = x; }), seeStock(), invoke('carriers_now').then(x => { S.carriers = x; }), invoke('postage').then(x => { S.postage = x.kind; })]);
 Object.assign(A, {
   website() { S.dialog = { kind: 'website', typed: {}, bad: '', busy: false }; draw(); $('#k-url').focus(); },
-  siteis(id, more) { const url = S.dialog.typed.url; A.connect(id); if (url && KEYS[id].fields.some(f => f[0] === 'url')) S.dialog.typed.url = url; if (id === 'shopify' && /myshopify/.test(url)) S.dialog.typed.shop = url; S.dialog.found = typeof more === 'string' ? more : ''; draw(); $([...document.querySelectorAll('#dlg [data-key]')].map(x => '#' + x.id).find(q => !$(q).value) || '#dlg input').focus(); },
+  siteis(id, more) { const url = S.dialog.typed.url; A.connect(id); if (url && KEYS[id].fields.some(f => f[0] === 'url')) S.dialog.typed.url = url; if (id === 'shopify' && /myshopify/.test(url)) S.dialog.typed.shop = url; S.dialog.found = typeof more === 'string' ? more : ''; draw(); $([...document.querySelectorAll('#dlg [data-key]')].filter(x => !x.closest('.fold:not(.open)')).map(x => '#' + x.id).find(q => !$(q).value) || '#dlg input').focus(); },
   connect(id) { S.dialog = { kind: 'connect', id, step: 1, typed: {}, bad: '' }; draw(); $('#dlg input').focus(); },
   disconnect(id) { S.dialog = { kind: 'disconnect', id }; draw(); },
   async dodisconnect(id) { await (id === 'shippo' ? call('postage_unlink') : CARRIERS[id] ? call('carrier_unlink', { carrier: id }) : call('store_unlink', { store: id })); S.dialog = null; await relink(); draw(); },
   async link() {
     const d = S.dialog; d.busy = true; d.bad = ''; draw();
     try {
-      if (d.id === 'ebay' || d.id === 'etsy') { await invoke(`${d.id}_begin`, { id: d.typed.id || '', secret: d.typed.secret || '', ...(d.id === 'ebay' ? { ru: d.typed.ru || '' } : {}) }); d.step = 2; d.busy = false; draw(); return $('#k-address').focus(); }
+      if (d.id === 'ebay' || d.id === 'etsy') { await invoke(`${d.id}_begin`, { id: d.typed.id || '', secret: d.typed.secret || '', ...(d.id === 'ebay' ? { ru: d.typed.ru || '' } : { older: !!d.older }) }); if (S.dialog !== d) return invoke('login_stop'); d.step = 2; d.busy = false; draw(); return $('#k-address').focus(); }
       await (d.id === 'shippo' ? invoke('postage_link', { key: d.typed.key || '' }) : CARRIERS[d.id] ? invoke('carrier_link', { carrier: d.id, typed: d.typed }) : invoke('store_link', { store: d.id, typed: d.typed }));
     } catch (e) { d.busy = false; d.bad = String(e); return draw(); }
     await linkedNow(d.id);
   },
   async copyscopes() { await navigator.clipboard.writeText(document.querySelector('#dlg code').textContent); say('Copied. Paste them into Shopify.'); },
-  async copyback() { await navigator.clipboard.writeText('https://localhost/openship'); say('Copied. Paste it at Etsy.'); },
+  async copyback() { await navigator.clipboard.writeText('https://ferrarogage.github.io/openship/signed-in.html'); say('Copied.'); },
+  async login() {
+    const d = S.dialog; d.busy = true; d.bad = ''; draw();
+    try { await invoke('login_begin', { store: d.id, typed: d.typed }); d.step = 2; } catch (e) { d.bad = String(e); }
+    d.busy = false; if (S.dialog === d) draw(); else invoke('login_stop');
+  },
+  loginback() { invoke('login_stop'); Object.assign(S.dialog, { step: 1, bad: '', older: false }); draw(); },
+  oldback() { S.dialog.older = true; return A.link(); },
+  // Whoever closes the window doesn't want to be linked a minute later.
+  shut: (plain => () => { const d = S.dialog; if (d?.step === 2 && d.kind === 'connect' || d?.kind === 'linkall' && d.how.ebay?.agree) invoke('login_stop').catch(() => {}); plain(); })(A.shut),
   async finish() {
     const d = S.dialog;
     try { await invoke(`${d.id}_finish`, { address: d.typed.address || '' }); } catch (e) { d.bad = String(e); return draw(); }
@@ -105,6 +127,13 @@ Object.assign(A, {
     draw();
   },
   async unhelper() { await call('helper_unlink'); S.helper = null; draw(); },
+});
+// The browser came back, or nobody logged in.
+listen('login', async e => {
+  const { store, bad } = e.payload, d = S.dialog;
+  if (d?.kind === 'connect' && d.id === store && (d.step === 2 || d.busy)) { if (!bad) return linkedNow(store); Object.assign(d, { bad, step: store === 'woo' ? 1 : 2 }); return draw(); }
+  if (d?.kind === 'linkall' && d.how[store]?.agree) { d.how[store] = bad ? { bad } : { ok: 'Linked' }; await relink(); draw(); }
+  if (!bad) { await relink(); if (calm()) draw(); A.sync(); }
 });
 async function linkedNow(id) {
   const back = S.dialog.back;

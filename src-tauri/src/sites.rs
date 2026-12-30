@@ -496,16 +496,24 @@ pub fn woo_ask(k: &Value, how: &str, path: &str, with: &[(&str, &str)], body: Op
     ask("your website", how, &woo_url(k, path, with), &head, body.map(Body::Json).as_ref())
 }
 
+/// The same address with www, or without it.
+fn other(url: &str) -> String {
+    let rest = url.trim_start_matches("https://");
+    rest.strip_prefix("www.").map_or_else(|| format!("https://www.{rest}"), |r| format!("https://{r}"))
+}
+
 /// Sites are set up in many ways: with or without www, with or without readable addresses, and with a host that hides the
 /// key from WordPress. The first way that works is kept.
 fn woo_link(k: Value) -> Result<Value> {
     let typed = address(s(&k["url"]).split("/wp-").next().unwrap_or(""))?;
-    let rest = typed.trim_start_matches("https://");
-    let other = rest.strip_prefix("www.").map_or_else(|| format!("https://www.{rest}"), |r| format!("https://{r}"));
     let mut last = "That website didn't answer like a WordPress site with WooCommerce. Check the address.".to_string();
-    for url in [typed.clone(), other] {
+    for url in [typed.clone(), other(&typed)] {
         for plain in [false, true] {
             for loose in [false, true] {
+                // Only a key may stand in the address. What a log-in gave never does.
+                if loose && k["app"] == true {
+                    break;
+                }
                 let mut k = k.clone();
                 (k["url"], k["plain"], k["loose"]) = (url.clone().into(), plain.into(), loose.into());
                 let a = match woo_ask(&k, "GET", "orders", &[("per_page", "1")], None) {
@@ -520,7 +528,7 @@ fn woo_link(k: Value) -> Result<Value> {
                     return Ok(k);
                 }
                 if matches!(a.status, 401 | 403) {
-                    last = "The website didn't take the key. Make a new one for an administrator, with Read/Write, and copy both parts.".into();
+                    last = if k["app"] == true { "WordPress let you in, but not to the orders. Log in as an administrator or a shop manager, or use a key instead." } else { "The website didn't take the key. Make a new one for an administrator, with Read/Write, and copy both parts." }.into();
                     continue;
                 }
                 break;
@@ -528,6 +536,42 @@ fn woo_link(k: Value) -> Result<Value> {
         }
     }
     bail!(last)
+}
+
+/// Tells WordPress which app it is. Any number will do, as long as it stays the same.
+const APP: &str = "d32c620f-03b4-41b0-bc49-aa055877c330";
+
+/// The page on which WordPress asks whether an app may come in, found the way WordPress tells apps to: its list of what
+/// it can do names that page. It sends the browser to `back` with a password made for this app alone.
+/// WordPress has taken an address on this computer for `back` since 7.0.
+pub fn woo_page(typed: &str, back: &str) -> Result<(String, String)> {
+    let typed = address(typed.split("/wp-").next().unwrap_or(""))?;
+    for url in [typed.clone(), other(&typed)] {
+        for at in ["/wp-json/", "/?rest_route=/"] {
+            let Ok(a) = ask("your website", "GET", &format!("{}{at}", host("woo", &url)), &[], None) else { break };
+            let v = a.json();
+            if !a.ok() || !v["namespaces"].is_array() {
+                continue;
+            }
+            ensure!(list(&v["namespaces"]).any(|n| n == "wc/v3"), "That's a WordPress site, but WooCommerce isn't switched on there.");
+            let page = s(&v["authentication"]["application-passwords"]["endpoints"]["authorization"]);
+            ensure!(!page.is_empty(), "This website doesn't let apps log in. A plugin for security may have switched that off. Use a key instead.");
+            // Whoever logs in types their password there, so it has to be the same website.
+            let bare = |u: &str| https(u).map(|h| h.trim_start_matches("www.").to_string());
+            ensure!(crate::web::stand_in(&page) || bare(&page).is_some() && bare(&page) == bare(&url), "This website has its log-in page somewhere else. Use a key instead.");
+            let page = format!("{page}{}app_name=OpenShip&app_id={APP}&success_url={}", if page.contains('?') { "&" } else { "?" }, encode(back));
+            return Ok((url, page));
+        }
+    }
+    bail!("That website didn't answer like a WordPress site with WooCommerce. Check the address.")
+}
+
+/// What came back from that page. It is tried before it is kept, like a key.
+pub fn woo_enter(url: &str, came: &str) -> Result<()> {
+    let get = |k: &str| crate::logins::get(came, k).unwrap_or_default();
+    let (id, secret) = (get("user_login"), get("password"));
+    ensure!(!id.is_empty() && !secret.is_empty(), "WordPress says that you didn't allow it. Try again, or use a key instead.");
+    crate::web::keys::put("woo", &woo_link(json!({ "url": url, "id": id, "secret": secret, "app": true }))?)
 }
 
 pub fn woo_wrong(a: &Answer, what: &str) -> Result<()> {

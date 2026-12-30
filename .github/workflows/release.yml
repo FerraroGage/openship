@@ -43,6 +43,11 @@ jobs:
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      # For “Log in with eBay” without keys of one's own. None of these is a secret. While one is empty, the button isn't there
+      # (docs/logins.md). They are set under Settings, Secrets and variables, Actions, Variables.
+      OPENSHIP_EBAY_ID: ${{ vars.OPENSHIP_EBAY_ID }}
+      OPENSHIP_EBAY_RU: ${{ vars.OPENSHIP_EBAY_RU }}
+      OPENSHIP_EBAY_TRADE: ${{ vars.OPENSHIP_EBAY_TRADE }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -76,6 +81,7 @@ jobs:
           python scripts/installer.py "$VERSION" "src-tauri/target/release/bundle/nsis/OpenShip_${VERSION}_x64-setup.exe" OpenShip-Setup.exe
       - run: node scripts/clash.mjs
       - run: node scripts/keys.mjs
+      - run: node scripts/signed.mjs
       - run: python scripts/preview.py
       - uses: actions/upload-artifact@v7
         with:

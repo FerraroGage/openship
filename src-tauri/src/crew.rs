@@ -62,7 +62,7 @@ const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "order_from
 /// Settings about how the packing looks and sounds.
 const THEIRS: &[&str] = &[
     "colors", "scanBeep", "showImages", "groupOrders", "orderSort", "orderView", "itemSort", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "packOrder",
-    "words", "sayParts", "speed", "volume", "sounds", "mic", "micName", "speaker", "speakerName", "boost", "screens", "bigScreen", "nextSpot", "autoNext",
+    "words", "sayParts", "speed", "volume", "sounds", "mic", "micName", "speaker", "speakerName", "boost", "screens", "bigScreen", "nextSpot", "autoNext", "packLook", "packSort",
 ];
 
 fn hidden(pin: &str, salt: &str) -> String {
@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn who_may_do_what() {
         let (all, buys, packs) = (p(1, "a", ALL), p(2, "b", BUYS), p(3, "c", PACKS));
-        for (what, key, yes) in [("buy", "", [true, true, false]), ("price", "", [true, true, false]), ("pack_start", "", [true, true, true]), ("label_cancel", "", [true, false, false]), ("store_unlink", "", [true, false, false]), ("crew_keep", "", [true, false, false]),
+        for (what, key, yes) in [("buy", "", [true, true, false]), ("price", "", [true, true, false]), ("pack_start", "", [true, true, true]), ("label_cancel", "", [true, false, false]), ("store_unlink", "", [true, false, false]), ("login_begin", "", [true, false, false]), ("crew_keep", "", [true, false, false]),
             ("inbox_now", "", [true, false, false]), ("restore", "", [true, false, false]), ("export", "", [true, false, false]), ("set", "limitEach", [true, false, false]), ("set", "volume", [true, true, true]), ("mockup", "", [true, false, false]), ("something_new", "", [true, false, false])] {
             assert_eq!([&all, &buys, &packs].map(|x| may(true, Some(x), what, key).is_ok()), yes, "{what} {key}");
             assert!(may(false, None, what, key).is_ok());

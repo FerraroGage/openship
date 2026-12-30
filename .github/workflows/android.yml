@@ -17,6 +17,11 @@ jobs:
     if: github.ref_name == 'android-build'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # The same as in release.yml. Empty until they are set.
+      OPENSHIP_EBAY_ID: ${{ vars.OPENSHIP_EBAY_ID }}
+      OPENSHIP_EBAY_RU: ${{ vars.OPENSHIP_EBAY_RU }}
+      OPENSHIP_EBAY_TRADE: ${{ vars.OPENSHIP_EBAY_TRADE }}
     steps:
       - uses: actions/checkout@v7
       - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"

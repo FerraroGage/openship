@@ -84,7 +84,7 @@ const isLinked = id => STORE[id] ? S.stores.some(s => s.id === id && s.linked) :
 
 const linkCard = (id, d) => {
   const a = ACCOUNTS[id], got = d.got[id], miss = stillNeeds(id, got), s = d.how[id] || {};
-  const state = s.ok ? ok(s.ok) : s.bad ? `<p class="bad sm">${esc(s.bad)}</p>` : s.busy ? '<p class="dim sm">Checking…</p>' : s.agree ? '<p class="sm">eBay is open in your browser. Press <b>Agree</b> there, then copy the address of the page you end on and paste it here.</p>'
+  const state = s.ok ? ok(s.ok) : s.bad ? `<p class="bad sm">${esc(s.bad)}</p>` : s.busy ? '<p class="dim sm">Checking…</p>' : s.agree ? '<p class="sm">eBay is open in your browser. Press <b>Agree</b> there. If it stops on a page after that, copy its address and paste it here.</p>'
     : `<p class="sm">Still needs the ${andList(miss)}.</p>`;
   return `<li>${LOGOS_FOR(id)}<div><b>${a.name}</b>${state}</div>${s.ok || s.busy ? '' : s.bad ? `<button class="btn" data-linktry="${id}">Try again</button>` : miss.length && KEYS[id] ? `<button class="btn" data-linkhow="${id}">Where is it?</button>` : ''}</li>`;
 };

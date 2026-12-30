@@ -1,6 +1,6 @@
-"""Etsy in the real app, against a pretend one: signing in, orders, counts, a listing that sells out and comes back, and
+"""Etsy in the real app, against a pretend one: signing in with the browser coming back by itself and by pasting, orders, counts, a listing that sells out and comes back, and
 the tracking number. Starts like real.py, on ports of its own."""
-import os, pathlib, sys
+import os, pathlib, sys, urllib.error, urllib.request
 from urllib.parse import parse_qs, urlparse
 
 # The page to sign in on opens in a pretend browser, which writes down where it was sent.
@@ -32,7 +32,33 @@ try:
     wait("the address box", lambda: a.js("return !!document.querySelector('#k-address')"))
     went = wait("the browser", lambda: (web / "went").exists() and (web / "went").read_text().strip())
     q = {k: v[0] for k, v in parse_qs(urlparse(went).query).items()}
-    eq("what Etsy is asked for", (q["client_id"], q["redirect_uri"], q["scope"].split()[0], q["code_challenge_method"]), ("keystring1", "https://localhost/openship", "transactions_r", "S256"))
+    eq("what Etsy is asked for", (q["client_id"], q["redirect_uri"], q["scope"].split()[0], q["code_challenge_method"]), ("keystring1", "https://ferrarogage.github.io/openship/signed-in.html", "transactions_r", "S256"))
+    # What signed-in.html does with an answer: it sends the browser on to the port in front of the word
+    door = q["state"].split("-")[0]
+    def back(what):
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{door}/signed-in?{what}", timeout=10) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except OSError:
+            return "nobody"
+    eq("another word is turned away", back(f"code=C0DE&state={door}-{'0' * 32}"), 400)
+    eq("the right one is taken", back(f"code=C0DE&state={q['state']}"), 200)
+    wait("Etsy by itself", lambda: a.js("return S.stores.find(s=>s.id==='etsy').linked && !S.busy && !S.dialog"))
+    wait("its order, the first time", lambda: a.js("return S.orders.filter(o=>o.store==='etsy').length===1 && !S.busy"))
+    eq("nobody waits any more", back(f"code=C0DE&state={q['state']}"), "nobody")
+
+    # Once more, for an app at Etsy that has the older address, where the answer is pasted
+    a.js("return invoke('store_unlink',{store:'etsy'}).then(relink).then(()=>{A.connect('etsy');return 1})")
+    a.fill("#k-id", "keystring1")
+    a.fill("#k-secret", "shared1")
+    a.click("[data-link]")
+    wait("the address box", lambda: a.js("return !!document.querySelector('#k-address')"))
+    a.click("[data-oldback]")
+    went = wait("the browser", lambda: "localhost" in (t := (web / "went").read_text().strip()) and t)
+    q = {k: v[0] for k, v in parse_qs(urlparse(went).query).items()}
+    eq("the older address", q["redirect_uri"], "https://localhost/openship")
     a.fill("#k-address", "https://localhost/openship")
     a.click("[data-finish]")
     eq("half an address is no answer", wait("why", lambda: a.text("#dlg .warn")), lambda t: "whole address" in t)

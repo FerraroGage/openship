@@ -113,6 +113,9 @@ pub fn decode(s: &str) -> String {
 fn answer(address: &str, state: &str) -> Result<String> {
     let query = address.trim().split_once('?').map_or("", |a| a.1);
     let get = |k: &str| query.split(['&', '#']).find_map(|p| p.split_once('=').filter(|p| p.0 == k)).map(|p| decode(p.1));
+    if get("error").is_some() {
+        bail!("eBay says that you didn't allow it. Press Back and sign in again.");
+    }
     let Some(code) = get("code").filter(|c| !c.is_empty()) else {
         bail!("That address doesn't have eBay's answer in it. Copy the whole address from the page that opens after you press Agree.");
     };
@@ -156,7 +159,12 @@ struct Grant {
 fn grant(k: &Keys, form: &[(&str, &str)]) -> Result<Grant> {
     use base64::Engine;
     let who = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", k.id, k.secret));
-    let mut r = away(web().post(format!("{}/identity/v1/oauth2/token", host("api"))).header("Authorization", format!("Basic {who}")).send_form(form.iter().copied()))?;
+    // The app's own id comes without its secret. The maker's server adds that (docs/logins.md).
+    let ask = match crate::logins::ebay().filter(|_| k.secret.is_empty()) {
+        Some(own) => web().post(format!("{}/ebay", own.trade)),
+        None => web().post(format!("{}/identity/v1/oauth2/token", host("api"))).header("Authorization", format!("Basic {who}")),
+    };
+    let mut r = away(ask.send_form(form.iter().copied()))?;
     let (ok, body) = (r.status().is_success(), away(r.body_mut().read_to_string())?);
     if ok {
         return serde_json::from_str(&body).context("eBay's answer didn't make sense. Try again.");
@@ -391,35 +399,34 @@ impl Ebay {
         store::get().is_ok_and(|k| k.is_some())
     }
 
-    /// The page to sign in on.
-    pub fn begin(&self, id: &str, secret: &str, ru_name: &str) -> Result<String> {
+    /// The page to sign in on. `state` is the word that has to come back. The app's own id has no secret here.
+    pub fn begin(&self, id: &str, secret: &str, ru_name: &str, state: &str) -> Result<String> {
         let k = Keys { id: id.trim().into(), secret: secret.trim().into(), ru_name: ru_name.trim().into(), ..Default::default() };
-        if k.id.is_empty() || k.secret.is_empty() || k.ru_name.is_empty() {
+        if k.id.is_empty() || k.ru_name.is_empty() {
             bail!("Fill in all three.");
         }
         if k.id.contains("-SBX-") || k.secret.starts_with("SBX-") {
             bail!("Those are Sandbox keys, which are only for practice. Use the ones under Production.");
         }
-        let mut state = [0u8; 16];
-        getrandom::fill(&mut state).map_err(|_| anyhow!("Couldn't start. Try again."))?;
-        let state: String = state.iter().map(|b| format!("{b:02x}")).collect();
         let url = format!(
             "{}/oauth2/authorize?client_id={}&response_type=code&redirect_uri={}&scope={}&state={state}",
             host("auth"), encode(&k.id), encode(&k.ru_name), encode(SCOPES)
         );
-        *self.pending.lock().unwrap() = Some((k, state));
+        *self.pending.lock().unwrap() = Some((k, state.into()));
         Ok(url)
     }
 
     pub fn finish(&self, address: &str) -> Result<()> {
-        let (mut k, state) = self.pending.lock().unwrap().clone().context("Start again from the keys.")?;
+        // Held until the end, so that an answer that comes twice counts once.
+        let mut pending = self.pending.lock().unwrap();
+        let (mut k, state) = pending.clone().context("Start again from the keys.")?;
         let code = answer(address, &state)?;
         let g = grant(&k, &[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &k.ru_name)])?;
         k.refresh = g.refresh_token;
         store::put(&k)?;
         *self.token.lock().unwrap() = Some((g.access_token, Instant::now() + Duration::from_secs(g.expires_in.saturating_sub(120))));
         *self.shopper.lock().unwrap() = None;
-        *self.pending.lock().unwrap() = None;
+        *pending = None;
         Ok(())
     }
 
@@ -597,17 +604,18 @@ mod tests {
         assert!(answer(a, "other").is_err());
         assert!(answer("https://www.ebay.com", "abc").is_err());
         assert!(answer("%zz?code=", "abc").is_err());
+        assert!(answer("/signed-in?error=access_denied&state=abc", "abc").unwrap_err().to_string().contains("allow"));
         assert_eq!(decode(&encode("a b+c/é%")), "a b+c/é%");
     }
 
     #[test]
     fn asks_for_the_right_keys() {
         let e = Ebay::default();
-        assert!(e.begin("a", "", "c").is_err());
-        assert!(e.begin("Me-App-SBX-1", "SBX-2", "Me").is_err());
-        let u = e.begin(" Me-App-PRD-1 ", "PRD-2", "Me-App-x").unwrap();
+        assert!(e.begin("a", "b", "", "s").is_err());
+        assert!(e.begin("Me-App-SBX-1", "SBX-2", "Me", "s").is_err());
+        let u = e.begin(" Me-App-PRD-1 ", "PRD-2", "Me-App-x", "50123-ab").unwrap();
         assert!(u.contains("client_id=Me-App-PRD-1&response_type=code&redirect_uri=Me-App-x&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope%20https"));
-        assert!(!u.contains("PRD-2"));
+        assert!(!u.contains("PRD-2") && u.ends_with("&state=50123-ab"));
     }
 
     /// Uses the real password store, which every Windows account has.
