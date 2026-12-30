@@ -68,6 +68,7 @@ Object.assign(A, {
 document.addEventListener('input', e => { const f = e.target.dataset?.mailf; if (!f) return; const was = ownServer(S.mailTyped.address); S.mailTyped[f] = e.target.value; if (f === 'address') { if (ownServer(e.target.value) !== was) draw(); else $('#mailhint').innerHTML = mailHint(e.target.value); } });
 document.addEventListener('change', guard(async e => {
   const t = e.target;
-  if (t.dataset?.mailauto) { await mailDo('auto', () => invoke('mail_auto', { kind: t.dataset.mailauto, on: t.checked })); }
-  else if (t.dataset && 'mailpage' in t.dataset) { await mailDo('page', () => invoke('mail_page', { on: t.checked })); }
+  const on = t.checked, kind = t.dataset?.mailauto;
+  if (t.dataset?.mailauto) { await mailDo('auto', () => invoke('mail_auto', { kind, on })); }
+  else if (t.dataset && 'mailpage' in t.dataset) { await mailDo('page', () => invoke('mail_page', { on })); }
 }));

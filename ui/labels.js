@@ -83,8 +83,9 @@ Object.assign(A, {
   async dayform() { say('Making the form…'); const n = await invoke('day_form'); say(`${many(n, 'box', 'boxes')} on one page. It’s in Downloads.`); },
 });
 document.addEventListener('change', guard(async e => {
-  const d = e.target.dataset;
+  // What was picked is read now: while it is being saved the page may be drawn again, and the same box with it.
+  const d = e.target.dataset, { checked, value } = e.target;
   if ('savedbox' in d && e.target.value !== '') { const b = savedBoxes()[e.target.value]; for (const k of ['long', 'wide', 'high']) $(`#b-${k}`).value = sizeBox(b[k]); fresh(); if (b.weight > 0) { const o = chosen()[0], w = o && !o.parcel && weighs(o).oz; if (w) { const all = w + b.weight; if (inGrams()) $('#oz').value = weightBox(all); else { $('#lb').value = Math.floor(all / 16) || ''; $('#oz').value = +(all % 16).toFixed(1); } } } }
-  if (d.cover) await setExtra(nums(d.cover), (x, o) => ({ ...x, cover: e.target.checked ? o.total : 0 }));
-  if (d.sign && e.target.value !== 'mixed') await setExtra(nums(d.sign), x => ({ ...x, sign: e.target.value }));
+  if (d.cover) await setExtra(nums(d.cover), (x, o) => ({ ...x, cover: checked ? o.total : 0 }));
+  if (d.sign && value !== 'mixed') await setExtra(nums(d.sign), x => ({ ...x, sign: value }));
 }));
