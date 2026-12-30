@@ -11,6 +11,8 @@ import standins_sites, standins_voice
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
 # With "door", two of the orders at Shopify go to the same person.
 DOOR = "door" in sys.argv
+# One order goes to Canada, and nobody gave a phone number.
+ABROAD = "abroad" in sys.argv
 log, bought, lock = [], {}, threading.Lock()
 at = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 BIN, KIT = ("WPW10321304", "Refrigerator Door Shelf Bin", 14.0), ("279838", "Dryer Heating Element Kit", 9.5)
@@ -27,6 +29,7 @@ def shopify(n, thing, count=1):
     return {"id": f"gid://shopify/Order/{n}", "name": f"#{n}", "createdAt": at(n % 40), "cancelledAt": None, "displayFinancialStatus": "PAID", "displayFulfillmentStatus": "UNFULFILLED",
             "email": f"shopper{n}@example.com", "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
             "shippingAddress": {"name": f"Shopper {1001 if DOOR and n == 1002 else n}", "address1": f"{1001 if DOOR and n == 1002 else n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
+            **({"shippingAddress": {"name": f"Shopper {n}", "address1": f"{n} Example Rd", "city": "Ottawa", "provinceCode": "ON", "zip": "K1A 0B1", "countryCodeV2": "CA"}} if ABROAD and n == 1003 else {}),
             "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
 
 
@@ -203,7 +206,14 @@ class Web(BaseHTTPRequestHandler):
                 if no:
                     return self.give({"transactions": no}, 404)
             return self.give({"object_id": "form-1", "status": "QUEUED" if how == "POST" else "SUCCESS", "documents": [] if how == "POST" else [f"{HERE}/shippo/label-form.pdf"], "errors": []}, 201 if how == "POST" else 200)
+        if path.startswith("/papers") or path.startswith("/pages"):
+            return self.give(b"%PDF-1.4\n% " + path.encode() + b"\n%%EOF\n", kind="application/pdf")
+        if path.startswith("/customs/declarations"):
+            return self.give({"object_id": "customs-1", "object_state": "VALID"}, 201)
         if path.startswith("/shipments"):
+            home = b["address_to"].get("country", "US") == "US"
+            if not home and b.get("customs_declaration") != "customs-1":
+                return self.give({"rates": [], "messages": [{"text": "A customs declaration is required."}]}, 201)
             time.sleep(.25)
             n = (b["address_to"]["street1"] or "guess").split()[0]
             if DOOR:
@@ -226,7 +236,7 @@ class Web(BaseHTTPRequestHandler):
             with lock:
                 if r in bought:
                     log.append(["TWICE", r, "", {}])
-                bought[r] = {"object_id": f"t-{r}", "status": "SUCCESS", "rate": {"object_id": r, "provider": next(x[1] for x in RATES if x[0] == r[-1])}, "tracking_number": f"9400{len(bought):08d}", "label_url": f"{HERE}/shippo/label.png"}
+                bought[r] = {"object_id": f"t-{r}", "status": "SUCCESS", "rate": {"object_id": r, "provider": next(x[1] for x in RATES if x[0] == r[-1])}, "tracking_number": f"9400{len(bought):08d}", "label_url": f"{HERE}/shippo/" + ("pages.pdf" if b["label_file_type"] == "PDF_4x6" else "label.png"), "commercial_invoice_url": f"{HERE}/shippo/papers.pdf" if b["label_file_type"] == "PDF_4x6" else ""}
             return self.give(bought[r], 201)
         self.give({"results": []})
 

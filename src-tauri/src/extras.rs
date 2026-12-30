@@ -195,7 +195,7 @@ pub fn back_buy(app: AppHandle, s: St, id: i64, way: Way) -> Out<()> {
             None => {
                 let r = Rate { id: way.id.clone(), carrier: way.carrier.clone(), service: way.service.clone(), cents: way.cents, days: way.days };
                 s.with(|d| d.buying_back(id, &r))?;
-                ship::buy(&r.id, &format!("OpenShip return {id}"))
+                ship::buy(&r.id, &format!("OpenShip return {id}"), false)
             }
         };
         match bought {

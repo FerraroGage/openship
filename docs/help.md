@@ -178,6 +178,22 @@ Fill in where you ship from under **Settings** first.
 - **Cancel the label.** Until somebody scans it. The order waits again, its parts are back on the shelf, and the money comes back at Shippo in about two weeks. If the store already has the tracking number, put the new one in there yourself.
 - **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
 
+## Sending abroad
+
+An order for another country, a US base abroad or an island like Guam needs a customs form. Home and the order say so, and there is no label before the form is filled in.
+
+1. Open the order and press **Fill it in**.
+2. For each part, say what it is in plain words, where it was made, what it's worth and its tariff code. There is a list for the usual appliances, and [hts.usitc.gov](https://hts.usitc.gov) has every code.
+3. Type your name, and tick that it's all true. Only you can say that.
+
+What you fill in for a part is there again the next time, but the tick never is. When the order changes, look at the form again.
+
+The label comes as a PDF that opens by itself, because it can have up to four pages. Print them all. The label goes on the box and the other pages go in a pouch beside it. It's also in Downloads, and **Print again** brings it back. UPS, FedEx and DHL may want customs papers too, and those are saved the same way.
+
+- USPS leaves the duties to the buyer. When you pay them, only the other companies give a price.
+- More than $2,500 of one kind of goods needs an export filing in the US first, except to Canada. OpenShip can't do that one.
+- Return labels only work inside the country.
+
 ## Where a parcel is
 
 Shipped orders show whether the parcel is on its way, out for delivery, delivered, or has a problem. The app looks by itself every few hours and stops when it has arrived, or after 45 days. **Where is it** looks right away, and the button next to it opens the carrier's own page. On the **Shipped** tab you can show only the ones with a problem, or the ones that haven't moved for 5 days.

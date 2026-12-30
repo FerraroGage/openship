@@ -132,6 +132,10 @@ pub struct Order {
     pub tags: Vec<String>,
     /// Cover and a signature, when somebody has picked them for this order. Without that, the settings say.
     pub extra: Option<crate::extras::Extra>,
+    /// Whether it needs a customs form: nothing, need or done.
+    pub customs: String,
+    #[serde(skip)]
+    pub form: Option<crate::customs::Form>,
     /// The label for sending it back.
     pub back: Option<crate::extras::Back>,
     /// Its first label was cancelled after the store had its number, so the store thinks that it is gone.
@@ -162,6 +166,9 @@ pub struct Label {
     /// Shippo's own number for it, to cancel it with.
     #[serde(skip)]
     pub txn: String,
+    /// Papers for customs, only right after it was bought.
+    #[serde(skip)]
+    pub papers: Vec<u8>,
 }
 
 pub const TABLES: &str = "
@@ -210,7 +217,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         refunded: r.get(10)?,
         packed: r.get(11)?,
         note: r.get(12)?,
-        label: Label { state: r.get(13)?, file: r.get(14)?, carrier: r.get(15)?, service: r.get(16)?, tracking: r.get(17)?, cost: r.get(18)?, at: r.get(19)?, told: r.get(20)?, txn: r.get(30)? },
+        label: Label { state: r.get(13)?, file: r.get(14)?, carrier: r.get(15)?, service: r.get(16)?, tracking: r.get(17)?, cost: r.get(18)?, at: r.get(19)?, told: r.get(20)?, txn: r.get(30)?, papers: vec![] },
         via: r.get(21)?,
         packed_at: r.get(22)?,
         shipped_at: r.get(23)?,
@@ -237,6 +244,7 @@ impl Db {
             o.key = key(&o.lines);
             o.parcel = parcels.get(&o.key).cloned();
         }
+        self.with_customs(&mut all)?;
         Ok(all)
     }
 
@@ -501,6 +509,7 @@ impl Db {
             let a: Address = serde_json::from_str(&addr).unwrap_or_default();
             let kept = Address { name: a.name, city: a.city, state: a.state, country: a.country, ..Default::default() };
             self.conn.execute("UPDATE orders SET addr=?, l_file='', mail='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
+            self.conn.execute("DELETE FROM customs WHERE ord=?", [id])?;
             if !file.is_empty() && !file.contains(['/', '\\']) {
                 let _ = std::fs::remove_file(self.dir.join("labels").join(file));
             }
@@ -509,7 +518,7 @@ impl Db {
     }
 
     pub fn drop_store(&self, store: &str) -> Result<()> {
-        for t in ["lines", "tracks", "checks", "backs", "mails"] {
+        for t in ["lines", "tracks", "checks", "backs", "mails", "customs"] {
             self.conn.execute(&format!("DELETE FROM {t} WHERE ord IN (SELECT id FROM orders WHERE store=?)"), [store])?;
         }
         self.conn.execute("DELETE FROM orders WHERE store=?", [store])?;

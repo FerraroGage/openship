@@ -36,7 +36,7 @@ const todayPanel = () => {
 const doNow = () => {
   const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), n = f => wait.filter(f).length, road = FACTS().all.map(f => f.o).filter(onRoad), r = S.orders.length ? reorder() : { rows: [] }, low = r.few ? S.items.filter(i => i.count <= +pref('lowAt')).length : r.rows.length;
   return [[n(o => urgent(o) === 'late'), k => `${k === 1 ? 'order is' : 'orders are'} past the ship-by date`, 'data-due="late"', 1], [n(o => urgent(o) === 'today'), k => `${k === 1 ? 'order is' : 'orders are'} due within a day`, 'data-due="today"'],
-    [n(isShort), k => `${k === 1 ? 'order needs' : 'orders need'} parts you don’t have`, 'data-due="short"', 1], [n(o => o.check), k => `${k === 1 ? 'address needs' : 'addresses need'} a look`, 'data-due="address"'],
+    [n(isShort), k => `${k === 1 ? 'order needs' : 'orders need'} parts you don’t have`, 'data-due="short"', 1], [n(o => o.check), k => `${k === 1 ? 'address needs' : 'addresses need'} a look`, 'data-due="address"'], [n(o => o.customs === 'need' && o.store !== 'sample'), k => `${k === 1 ? 'order needs' : 'orders need'} a customs form`, 'data-due="customs"'],
     [road.filter(PARCELS.find(p => p[0] === 'problem')[2]).length, k => `${k === 1 ? 'parcel has' : 'parcels have'} a problem`, 'data-parcels="problem"', 1], [road.filter(stuck).length, k => `${k === 1 ? 'parcel hasn’t' : 'parcels haven’t'} moved for ${STILL} days`, 'data-parcels="still"'],
     [low, k => r.few ? `${k === 1 ? 'part is' : 'parts are'} running low` : `${k === 1 ? 'part' : 'parts'} to order`, r.few ? 'data-lowparts' : 'data-toreorder']].filter(x => x[0]);
 };

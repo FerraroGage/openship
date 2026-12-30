@@ -2,6 +2,7 @@
 //! helper (helper.rs). Commands are answered at once, and anything slow runs beside them, never in front.
 
 use crate::carriers::{Carrier, Want};
+use crate::customs;
 use crate::orders::Label;
 use crate::pack::{Do, Labels, Mode, Quote, Run, Scan};
 use crate::ship::{self, Bought, Kind};
@@ -363,6 +364,9 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
         // Sample orders never cost anything, whatever key is in.
         return Ok(Quote { id, practice: true, service: "practice".into(), rates: ids.iter().map(|i| (*i, String::new(), 0)).collect(), ..Default::default() });
     }
+    if let Some(e) = all.iter().filter(|o| customs::needs(&o.to)).find_map(|o| customs::form_of(o).err()) {
+        bail!(e);
+    }
     crate::parcels::check_first(&s, &all).inspect_err(|_| _ = app.emit("orders", ()))?;
     let (from, email) = from(&s);
     let mut q = ship::quote(&all, &from, &email, &want(&s, fast, only))?;
@@ -380,11 +384,16 @@ fn keep(app: &AppHandle, id: i64, mut l: Label, png: &[u8], q: &Quote) -> Result
     if !png.is_empty() {
         let dir = s.dir.join("labels");
         std::fs::create_dir_all(&dir)?;
-        l.file = format!("{id}.png");
+        l.file = format!("{id}.{}", if png.starts_with(b"%PDF") { "pdf" } else { "png" });
         std::fs::write(dir.join(&l.file), png)?;
     }
     // What was written down when it was bought, which is also there after a crash.
-    let said = s.with(|d| d.order(id))?.label;
+    let o = s.with(|d| d.order(id))?;
+    let said = o.label;
+    if !l.papers.is_empty() {
+        // Lost papers are no reason to lose the label.
+        let _ = customs::hand_over(app, &o.no, "Customs papers", &l.papers);
+    }
     l.cost = q.rates.iter().find(|r| r.0 == id).map_or(said.cost, |r| r.2);
     if l.service.is_empty() {
         l.service = said.service;
@@ -427,7 +436,7 @@ pub fn buy(app: &AppHandle, q: &Quote) -> (Vec<i64>, String) {
                     let (_, carrier, service) = q.named.iter().find(|n| n.0 == *id).cloned().unwrap_or_default();
                     t.spawn(move || match s.with(|d| d.buying(*id, rate).and_then(|()| d.expects(*id, &carrier, &service, *cost))) {
                         Err(e) => (*id, Bought::No(e.to_string())),
-                        Ok(()) => (*id, ship::buy(rate, &format!("OpenShip order {id}"))),
+                        Ok(()) => (*id, ship::buy(rate, &format!("OpenShip order {id}"), s.with(|d| d.order(*id)).is_ok_and(|o| customs::needs(&o.to)))),
                     })
                 })
                 .collect();
@@ -465,6 +474,25 @@ pub fn buy(app: &AppHandle, q: &Quote) -> (Vec<i64>, String) {
     (left, why)
 }
 
+/// The PDF of a label that goes abroad, and nothing for all others.
+fn abroad(s: &App, id: i64) -> Result<Option<(String, Vec<u8>)>> {
+    let o = s.with(|d| d.order(id))?;
+    if o.store == "sample" || !customs::needs(&o.to) || !["bought", "practice"].contains(&o.label.state.as_str()) {
+        return Ok(None);
+    }
+    let file = s.dir.join("labels").join(format!("{id}.pdf"));
+    if !file.is_file() {
+        let rate: String = s.with(|d| Ok(d.conn.query_row("SELECT l_rate FROM orders WHERE id=?", [id], |r| r.get(0))?))?;
+        let Bought::Yes(_, pdf) = ship::look_up(&rate) else { bail!("The label for order {} is bought, but it didn't download. You can print it from Shippo.", o.no) };
+        if !pdf.starts_with(b"%PDF") {
+            bail!("The label for order {} is bought, but it didn't download. You can print it from Shippo.", o.no);
+        }
+        std::fs::create_dir_all(s.dir.join("labels"))?;
+        std::fs::write(&file, &pdf)?;
+    }
+    Ok(Some((o.no, std::fs::read(&file)?)))
+}
+
 /// The label of each order, ready for paper.
 pub fn pages(s: &App, ids: &[i64]) -> Result<Vec<Vec<labels::Op>>> {
     ids.iter()
@@ -499,6 +527,18 @@ pub fn reprint(app: &AppHandle, ids: &[i64], first: bool) -> Result<()> {
     if s.with(|d| Ok(d.mockup()))? {
         // In the made-up shop a label only comes out on the screen.
         let _ = app.emit("pretend-print", ids);
+        return Ok(());
+    }
+    // The ones for abroad have pages of their own, and open to be printed from there.
+    let mut here = vec![];
+    for id in ids {
+        match abroad(&s, *id)? {
+            Some((no, pdf)) => customs::hand_over(app, &no, "Label", &pdf)?,
+            None => here.push(*id),
+        }
+    }
+    let ids = &here[..];
+    if ids.is_empty() {
         return Ok(());
     }
     let mut p = pages(&s, ids)?;

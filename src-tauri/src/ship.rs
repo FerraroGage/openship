@@ -1,6 +1,7 @@
 //! Postage, through the person's own Shippo account. A test key gives labels that cost nothing and
 //! can't be used. With no key at all, the app draws its own practice labels.
 
+use crate::customs;
 use crate::carriers::{self, Place, Rate, Sent, Service, Track, Want, NOBODY_SAYS};
 use crate::orders::{Address, Label, Order, Parcel};
 use crate::pack::Quote;
@@ -52,7 +53,7 @@ pub fn link(key: &str) -> Result<Kind> {
 }
 
 fn address(a: &Address, email: &str) -> Value {
-    let country = if a.country.is_empty() { "US" } else { &a.country };
+    let country = customs::code(&a.country);
     json!({ "name": a.name, "company": a.company, "street1": a.street1, "street2": a.street2, "city": a.city, "state": a.state, "zip": a.zip, "country": country, "phone": a.phone, "email": email })
 }
 
@@ -87,11 +88,45 @@ fn extra(o: &Order) -> Value {
 /// What each service would cost for one order, cheapest first.
 pub fn rates(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
     let p = ready(o, from, email)?;
-    price(json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [size(&p)], "extra": extra(o), "async": false }), &format!("order {}", o.no))
+    let mut to = address(&o.to, "");
+    let mut body = json!({ "address_from": address(from, email), "parcels": [size(&p)], "extra": extra(o), "async": false });
+    let abroad = customs::needs(&o.to);
+    if abroad {
+        let f = customs::form_of(o)?;
+        body["customs_declaration"] = json!(declare(&f.shippo(o, p.ounces)?, &o.no)?);
+        // Customs abroad wants to be able to reach the buyer.
+        to["email"] = json!(o.mail);
+        if o.to.phone.trim().is_empty() {
+            to["phone"] = json!(f.phone);
+        }
+    }
+    body["address_to"] = to;
+    let mut all = price(body, &format!("order {}", o.no))?;
+    // USPS leaves the duties to the buyer, whatever the form says.
+    if abroad && o.form.as_ref().is_some_and(|f| f.pays == "DDP") {
+        all.retain(|r| r.carrier != "USPS");
+        if all.is_empty() {
+            bail!("Only USPS has a price for order {}, and it can't take the duties from you. Change the customs form so that the buyer pays them.", o.no);
+        }
+    }
+    Ok(all)
+}
+
+/// Files the form with Shippo, and gives back its number there.
+fn declare(form: &Value, no: &str) -> Result<String> {
+    let a = ask("Shippo", "POST", &format!("{}/customs/declarations/", base()), &[("Authorization", &token()?)], Some(&Body::Json(form.clone())))?;
+    let v = a.json();
+    if !a.ok() || v["object_state"] == "INVALID" {
+        bail!("Shippo didn't take the customs form of order {no}. {}", reason(&v));
+    }
+    v["object_id"].as_str().map(String::from).with_context(|| format!("Shippo didn't take the customs form of order {no}."))
 }
 
 /// The same way back. Shippo turns the two addresses around by itself, and asks for the same company as on the way there.
 pub fn rates_back(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+    if customs::needs(&o.to) {
+        bail!("Order {} went abroad. Return labels only work inside the country, so the buyer has to send it back by themselves.", o.no);
+    }
     let p = ready(o, from, email)?;
     let mut all = price(json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [size(&p)], "extra": { "is_return": true }, "async": false }), &format!("a return of order {}", o.no))?;
     let same = |r: &Rate| r.carrier.eq_ignore_ascii_case(&o.label.carrier);
@@ -233,7 +268,9 @@ fn finish(v: &Value) -> Result<Bought> {
         "SUCCESS" => {
             let url = v["label_url"].as_str().context("no label")?;
             let label = Label { state: "bought".into(), carrier: carrier_of(v).unwrap_or_default(), tracking: v["tracking_number"].as_str().unwrap_or("").into(), txn: v["object_id"].as_str().unwrap_or("").into(), ..Default::default() };
-            Ok(Bought::Yes(label, download(url).unwrap_or_default()))
+            // The papers for customs, from the companies that want them on paper.
+            let papers = v["commercial_invoice_url"].as_str().filter(|u| !u.is_empty()).and_then(|u| download(u).ok()).unwrap_or_default();
+            Ok(Bought::Yes(Label { papers, ..label }, download(url).unwrap_or_default()))
         }
         "ERROR" => Ok(Bought::No(reason(v))),
         _ => bail!("not ready"),
@@ -283,10 +320,10 @@ pub fn look_up(rate: &str) -> Bought {
     look().unwrap_or(Bought::Unsure)
 }
 
-/// Pays for one label.
-pub fn buy(rate: &str, note: &str) -> Bought {
+/// Pays for one label. One for abroad can have several pages, so it comes as a PDF.
+pub fn buy(rate: &str, note: &str, abroad: bool) -> Bought {
     let Ok(me) = token() else { return Bought::No("Add your Shippo key under Stores first.".into()) };
-    let body = json!({ "rate": rate, "label_file_type": "PNG", "async": false, "metadata": note });
+    let body = json!({ "rate": rate, "label_file_type": if abroad { "PDF_4x6" } else { "PNG" }, "async": false, "metadata": note });
     match ask_within("Shippo", "POST", &format!("{}/transactions/", base()), &[("Authorization", &me)], Some(&Body::Json(body)), 60) {
         Ok(a) if a.ok() => finish(&a.json()).unwrap_or_else(|_| look_up(rate)),
         // Refused outright. Anything else may have gone through all the same.
