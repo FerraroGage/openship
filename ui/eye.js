@@ -41,7 +41,7 @@ async function eyeTakes(code) {
 const eyeCard = e => {
   const r = e.last, i = r?.item && find(r.item), m = EYES.find(m => m[0] === e.mode);
   if (e.typing) return `<form id="eyeform" class="eyetype"><input id="eyeq" placeholder="Bar code, part number or serial number" aria-label="Type the number" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"><button class="btn go">Find</button></form>`;
-  if (!r) return `<p class="eyehint">${e.why ? esc(e.why) : m[2]}</p>`;
+  if (!r) return `<p class="eyehint">${e.why ? esc(e.why) : e.how === 'photo' ? 'Take a photo of the bar code, close and straight.' : m[2]}</p>`;
   if (!i) return `<div class="eyecard${r.good ? '' : ' no'}">${r.pic || `<span class="pic mark">${icon(r.good ? 'check' : 'close')}</span>`}<div><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></div></div>${r.order ? `<div class="acts"><button class="btn go" data-eyeorder="${r.order}">Open the order</button></div>` : r.code && e.mode !== 'pack' ? `<div class="acts"><button class="btn go" data-eyeis="${esc(r.code)}">Pick its part</button><button class="btn" data-eyenew="${esc(r.code)}">Add as new</button></div>` : ''}`;
   const n = r.counted ? countNow(i.id) : i.count;
   return `<div class="eyecard">${photoOf(i)}<div><b>${esc(i.name)}</b><small class="text">${esc(i.partNo || i.no)}</small><small>${r.said ? `<span class="good">${esc(r.said)}</span>` : esc(i.place || 'No place yet')}</small></div>${e.mode === 'pack' ? `<span class="yes">${icon('check')}</span>` : `<div class="big"><strong>${n.toLocaleString()}</strong><small>${r.counted ? e.mode === 'in' ? 'came' : `of ${i.count.toLocaleString()}` : 'in stock'}</small></div>`}</div>
