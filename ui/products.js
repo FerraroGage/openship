@@ -410,7 +410,9 @@ listen('photo', guard(e => photoIs(e.payload)));
 const A = {
   new() { S.draft ||= blank(); S.view = 'items'; S.adding = true; quiet(); draw(); $('#f-name').focus(); },
   cancel() { S.draft = null; S.adding = false; draw(); },
-  async save(_, again) {
+  // A press hands over its event as well, so only a plain yes means that another one follows.
+  async save(_, more) {
+    const again = more === true;
     if (!S.draft?.name.trim()) return;
     const i = await call('add', { item: { ...S.draft, count: +S.draft.count || 0 } });
     // Things put away together usually go in the same place, so the next one starts there.

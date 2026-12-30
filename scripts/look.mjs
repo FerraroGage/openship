@@ -58,6 +58,7 @@ export async function tour(p, out, tag, touch, far) {
   await click('#side [data-big]'); await pic('part'); if (small) await pic('part', true);
   await click('[data-leave]'); if (small) await click('[data-goback]');
   await click('.head [data-new]'); await pic('new'); await click('[data-more-numbers]'); await click('[data-cancel]');
+  if (!far) { await click('.head [data-new]'); await p.fill('#f-name', 'Dryer belt'); await click('#save'); await nap(200); if (await p.evaluate(() => S.adding || !S.items.some(i => i.name === 'Dryer belt'))) bad.push(`${tag}: Save didn't save the part and close`); await p.evaluate(() => S.toast?.undo?.()); await p.evaluate(() => A.close?.()); }
   await click('[data-view=places]'); await pic('places'); await p.locator('.tree [data-place]').nth(2).click(); await pic('place'); await click('[data-rename]'); await pic('rename'); await click('#dlg [data-shut]'); if (small) await click('[data-goback]');
   for (const v of ['arrive', 'count']) { await click(`.tabs [data-view=${v}]`); await pic(`${v}-empty`); await p.evaluate(() => { for (const i of S.items.slice(0, 3)) shelfScan(i.partNo || i.no); shelfScan('9988776655'); }); await pic(v, small); await click('[data-lostdrop]'); await click('[data-shelfclear]'); }
   if (!far) { await p.evaluate(() => A.kit(S.items[0].id)); await p.fill('#kitq', await p.evaluate(() => S.items[1].partNo)); await click('[data-kitadd]'); await pic('kit'); await click('#dlg [data-shut]'); }

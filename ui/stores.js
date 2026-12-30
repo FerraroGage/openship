@@ -74,7 +74,7 @@ async function entered(v) {
 const relink = () => Promise.all([invoke('stores_now').then(x => { S.stores = x; }), seeStock(), invoke('carriers_now').then(x => { S.carriers = x; }), invoke('postage').then(x => { S.postage = x.kind; })]);
 Object.assign(A, {
   website() { S.dialog = { kind: 'website', typed: {}, bad: '', busy: false }; draw(); $('#k-url').focus(); },
-  siteis(id, more) { const url = S.dialog.typed.url; A.connect(id); if (url && KEYS[id].fields.some(f => f[0] === 'url')) S.dialog.typed.url = url; if (id === 'shopify' && /myshopify/.test(url)) S.dialog.typed.shop = url; S.dialog.found = more || ''; draw(); $([...document.querySelectorAll('#dlg [data-key]')].map(x => '#' + x.id).find(q => !$(q).value) || '#dlg input').focus(); },
+  siteis(id, more) { const url = S.dialog.typed.url; A.connect(id); if (url && KEYS[id].fields.some(f => f[0] === 'url')) S.dialog.typed.url = url; if (id === 'shopify' && /myshopify/.test(url)) S.dialog.typed.shop = url; S.dialog.found = typeof more === 'string' ? more : ''; draw(); $([...document.querySelectorAll('#dlg [data-key]')].map(x => '#' + x.id).find(q => !$(q).value) || '#dlg input').focus(); },
   connect(id) { S.dialog = { kind: 'connect', id, step: 1, typed: {}, bad: '' }; draw(); $('#dlg input').focus(); },
   disconnect(id) { S.dialog = { kind: 'disconnect', id }; draw(); },
   async dodisconnect(id) { await (id === 'shippo' ? call('postage_unlink') : CARRIERS[id] ? call('carrier_unlink', { carrier: id }) : call('store_unlink', { store: id })); S.dialog = null; await relink(); draw(); },
