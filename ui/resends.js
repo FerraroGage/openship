@@ -44,7 +44,13 @@ Object.assign(A, {
       if (lacks.length) throw `Fill in ${andList(lacks)}.`;
     }
     let id; try { id = await invoke('resend', { id: d.id, take: d.take, why: d.why, to }); } catch (e) { if (/Type it in/.test(String(e))) d.moved = true; throw e; }
-    await getOrders(); S.dialog = null; openOrder(id); say(`${S.orders.find(o => o.id === id)?.no || 'The replacement'} is ready to pack.`);
+    await getOrders(); S.dialog = null;
+    // From an email, the answer to the buyer is written too. It goes out when they press Send.
+    if (S.view === 'inbox' && S.talk) {
+      if (!S.answer[S.talk]) S.answer[S.talk] = answers(S.orders.find(o => o.id === d.id)).find(a => a[0] === 'A new one')?.[1] || '';
+      draw(); return say('The replacement is ready to pack, and your answer is written. Read it, then press Send.');
+    }
+    openOrder(id); say(`${S.orders.find(o => o.id === id)?.no || 'The replacement'} is ready to pack.`);
   }),
   openagain: id => openOrder(id),
   async dropagain(id) { const of = await call('resend_drop', { id: +id }); await getOrders(); openOrder(of); say('It won’t go out.'); },

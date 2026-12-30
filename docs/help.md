@@ -218,6 +218,8 @@ Something was lost, broke on the way, was the wrong part, or wasn't in the box. 
 
 The replacement waits under **To ship** with the first order's number and R1 behind it. It is packed, labelled and followed like any other order, its parts come off the shelf, and the buyer pays nothing. The store isn't told about it, because its own order is finished there. Your shipping emails go to the buyer as usual, where you have their address.
 
+The button is in the **Inbox** too, beside the email of a buyer. There it also writes the answer for you to read and send.
+
 As long as it has no label, **Don't send it after all** takes it back. **Reports** counts replacements by reason and takes off what they cost, and never counts them as sales.
 
 ## Shipping from more than one address

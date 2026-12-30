@@ -43,7 +43,8 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 .panel{padding:16px}.pane{padding:14px 16px}
 
 /* One thing at a time: the list, or what was opened from it, which starts with Back. */
-.open .col>:not(.two),.open .two>:not(:last-child),.picking .two>:last-child{display:none}
+.open .col>:not(.two,.mgrid),.open .two>:not(:last-child),.picking .two>:last-child{display:none}
+.mgrid.mgrid{display:flex;flex-direction:column;height:auto}.mgrid>.mnone,.open .mlist{display:none}.mtalk,.mside{display:block}.manswer{margin-top:12px}.mread .top{flex-wrap:wrap}
 .backbar,.goback{display:flex}.backbar{position:sticky;top:calc(-12px - env(safe-area-inset-top));margin:-14px -16px 12px;padding:8px 10px;background:var(--bg);border-bottom:1px solid var(--line);border-radius:14px 14px 0 0;z-index:3}
 .backbar .btn{border-color:transparent;padding-left:4px}.head .goback{margin-right:-2px}
 .side{padding:14px 16px}.open .side>.split>[data-none],.ptop>[data-close]{display:none}.ptop{grid-template-columns:88px minmax(0,1fr)}

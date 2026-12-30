@@ -48,6 +48,7 @@ const answers = o => {
   return [
     ['Where it is', there ? `${hi}Your order ${o.no} ${got ? `was delivered, as ${l.carrier || 'the shipping company'} tells us` : `is on its way with ${l.carrier || 'the shipping company'}`}. The tracking number is ${l.tracking}.${link ? `\n${link}` : ''}${end}` : `${hi}Your order ${o.no} hasn’t left yet.${o.due ? ` It goes out by ${day(o.due)}.` : ' It goes out soon.'} You get the tracking number as soon as it does.${end}`],
     ['Send it back', `${hi}I’m sorry that it isn’t right. You can send it back. I’ll email you a label for it, and once it is here you get your money back or a new one, whichever you like.\n\nWhich would you prefer?${end}`],
+    ...(resentFor(o).some(x => x.status !== 'shipped') ? [['A new one', `${hi}I’m sorry about that. A new one goes out to you soon, and it costs you nothing. You get the tracking number as soon as it leaves.${end}`]] : []),
     ['A photo, please', `${hi}Could you send me a photo of it, and one of the number that stands on the part? Then I can tell you what to do next.${end}`],
   ];
 };
@@ -56,7 +57,7 @@ const mailSide = o => {
   const st = STATE[o.status] || ['', ''];
   return `<div class="pane mside"><div class="split"><h2>${esc(o.no)}</h2><button class="btn" data-mailorder="${o.id}">Open</button></div><p class="at" style="margin-top:6px">${logo(shopOf(o))}${esc(STORE[shopOf(o)] || '')}, ${esc(st[0])}</p>
     <ul class="ibparts">${o.lines.map((l, k) => `<li>${linePhoto(o, k)}<span>${esc(thing(l))}${partOf(l) ? `<small class="mono dim">${esc(partOf(l))}</small>` : ''}</span></li>`).join('')}</ul>
-    <dl class="ibfacts"><dt>Placed</dt><dd>${esc(when(o.placed))}</dd>${o.label.tracking ? `<dt>Tracking</dt><dd class="mono text">${esc(o.label.tracking)}</dd>` : ''}${o.track?.state ? `<dt>Now</dt><dd>${esc(PLACES[o.track.state]?.[0] || o.track.state)}</dd>` : ''}<dt>Total</dt><dd>${money(o.total)}</dd><dt>Ships to</dt><dd>${esc([o.to.name, o.to.city, o.to.state].filter(Boolean).join(', '))}</dd></dl></div>`;
+    <dl class="ibfacts"><dt>Placed</dt><dd>${esc(when(o.placed))}</dd>${o.label.tracking ? `<dt>Tracking</dt><dd class="mono text">${esc(o.label.tracking)}</dd>` : ''}${o.track?.state ? `<dt>Now</dt><dd>${esc(PLACES[o.track.state]?.[0] || o.track.state)}</dd>` : ''}<dt>Total</dt><dd>${money(o.total)}</dd><dt>Ships to</dt><dd>${esc([o.to.name, o.to.city, o.to.state].filter(Boolean).join(', '))}</dd></dl>${resentFor(o).length ? `<p class="sm" style="margin-top:10px">Sent again: ${resentFor(o).map(x => `${esc(x.no)}, ${x.status === 'shipped' ? 'on its way' : 'waiting to ship'}`).join('; ')}</p>` : ''}${mayResend(o) ? `<div class="acts"><button class="btn" data-resend="${o.id}">Send a replacement</button></div>` : ''}</div>`;
 };
 V.inbox = () => {
   const x = S.inbox;

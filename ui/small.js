@@ -12,8 +12,8 @@ V.more = () => `<div class="page"><div class="head"><h1>More</h1></div><section 
   ${ALONE ? moveCard() : ''}${S.far ? `<section class="panel" style="margin-top:12px"><h2>Your PC</h2><p style="margin-top:4px">This shows OpenShip on your PC, version ${esc(S.version)}. What you change here changes there. You can pack from here, and the labels print there. Buying labels and changing stores is done on the PC.</p><div class="acts">${onAndroid() ? `<a class="btn go" href="${esc(inApp())}">Open in the OpenShip app</a>` : ''}<a class="btn" href="../">Simple packing page</a>${window.Phone?.home ? '<button class="btn" data-athome>Use another PC</button>' : ''}</div>${location.hash === '#noapp' ? '<p class="dim sm" style="margin-top:10px">The app isn’t on this phone yet.</p>' : ''}</section>` : ''}</div>`;
 
 const picking = () => S.view === 'orders' && S.picked.size > 0 && !S.peek;
-// Something is open on top of the list: an order, a part, a new part, or the parts in one place.
-const opened_ = () => S.view === 'orders' ? !picking() && !!$('aside.side') : S.view === 'items' ? S.adding || !!S.item : S.view === 'places' && S.sub;
+// Something is open on top of the list: an order, a part, a new part, an email, or the parts in one place.
+const opened_ = () => S.view === 'orders' ? !picking() && !!$('aside.side') : S.view === 'items' ? S.adding || !!S.item : S.view === 'inbox' ? !!$('.mtalk') : S.view === 'places' && S.sub;
 const spots = new Map();
 let place = '';
 draw = (plain => () => {
@@ -27,11 +27,11 @@ draw = (plain => () => {
   if (SMALL.matches) requestAnimationFrame(() => $('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()));
   if (SMALL.matches) {
     const back = '<button class="btn sq goback" data-goback aria-label="Back">' + icon('left') + '</button>';
-    if (open) $(S.view === 'places' ? '.two>.pane:last-child' : '.two>:last-child')?.insertAdjacentHTML('afterbegin', `<div class="backbar"><button class="btn" data-goback>${icon('left')}Back</button></div>`);
+    if (open) $(S.view === 'places' ? '.two>.pane:last-child' : S.view === 'inbox' ? '.mread' : '.two>:last-child')?.insertAdjacentHTML('afterbegin', `<div class="backbar"><button class="btn" data-goback>${icon('left')}Back</button></div>`);
     if (['reports', 'stores', 'set'].includes(S.view)) $('.head')?.insertAdjacentHTML('afterbegin', back);
     if (pick) m.insertAdjacentHTML('beforeend', `<div class="pickbar"><b>${many(S.picked.size, 'order')} picked</b><span class="grow"></span><button class="btn go" data-peek>Open</button><button class="btn" data-none>Clear</button></div>`);
     // Each list is found again where it was left, and whatever is opened starts at its top.
-    const now = [S.view, open && (S.adding ? 'new' : S.order || S.item || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
+    const now = [S.view, open && (S.adding ? 'new' : S.view === 'inbox' ? S.talk : S.order || S.item || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
     if (now !== place) { spots.set(place, top); place = now; m.scrollTop = open || S.view === 'part' ? 0 : spots.get(now) || 0; } else m.scrollTop = top;
   }
   keepBack();
@@ -45,6 +45,7 @@ function stepBack() {
   else if (S.view === 'items' && S.item) A.close();
   else if (S.view === 'orders' && S.peek) { S.peek = false; draw(); }
   else if (S.view === 'orders' && (S.order || S.picked.size)) A.none();
+  else if (S.view === 'inbox' && SMALL.matches && S.talk) { S.talk = ''; draw(); }
   else if (S.view === 'places' && S.sub) { S.sub = false; draw(); }
   else if (['places', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
   else if (S.view === 'set' && SMALL.matches && (S.part >= 0 || S.sq)) { S.part = -1; S.sq = ''; draw(); }

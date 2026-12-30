@@ -65,6 +65,13 @@ export async function tour(p, out, tag, touch, far) {
   if (await p.locator('[data-sell]').count()) await click('[data-sell]'); else { if (small) await click('[data-goback]'); await click('[data-view=ebay]'); }
   await pic('ebay'); await click('[data-unsell]');
   if (small) { await click('nav [data-view=more]'); await pic('more'); }
+  // An email with its answer and its order, the other two lists, and a replacement.
+  if (await p.locator('nav [data-view=inbox]').count() && await p.evaluate(() => S.inbox?.on || seeInbox().then(() => S.inbox.on))) {
+    await view('inbox'); await pic('inbox'); await click('[data-chat]'); await pic('inbox-email', small); if (small) await click('[data-goback]');
+    for (const [n, t] of [['rest', 'Everything else'], ['news', 'Your emails']]) { await p.locator('.tabs button', { hasText: t }).first().click(); await nap(200); await pic(`inbox-${n}`, small); }
+  }
+  const gone = await p.evaluate(() => S.orders.find(o => mayResend(o) && o.lines.length > 1)?.id);
+  if (gone) { await p.evaluate(id => A.resend(id), gone); await pic('resend'); await click('[data-againwhy=lost]'); await click('[data-againmove]'); await pic('resend-where'); await click('#dlg [data-shut]'); }
   await view('reports'); await pic('reports'); if (small) await pic('reports', true);
   await view('stores'); await pic('stores');
   await view('set'); await pic('settings'); if (small) await pic('settings', true);
