@@ -88,6 +88,7 @@ try:
        lambda l: all(len(b) >= 4 and a_.upper().replace("-", "").endswith(b) for a_, b in l) and len({b for _, b in l}) == len({n for n, _ in l}))
     time.sleep(.6)
     a.shot("home")
+    made = a.js("return [...document.querySelectorAll('.wg')].map(w=>w.id)")
     a.js("A.view('pack')")
 
     # Sizes and drop-downs are still there after a start
@@ -102,7 +103,7 @@ try:
     wait("it is back", lambda: a.js("return !!document.querySelector('#nav button') && document.readyState==='complete'"))
     eq("the side bar kept its size", wait("the width", lambda: a.js("return document.querySelector('#nav').offsetWidth===240")), True)
     a.js("A.view('home')")
-    eq("Home is as it was made", wait("Home", lambda: a.js("return [...document.querySelectorAll('.wg')].map(w=>w.className.match(/w-(\\w+)/)[1])")), lambda l: len(l) == len(now) and l[0] == "clock" and "note" in l)
+    eq("Home is as it was made", wait("Home", lambda: a.js("return [...document.querySelectorAll('.wg')].map(w=>w.id)")), made)
     eq("and part numbers are still short", a.js("return pref('partShow')"), "last4")
     a.js("A.view('set');A.setpart('Orders and packing')")
     eq("and the drop-downs stayed as they were", shut(), was)
