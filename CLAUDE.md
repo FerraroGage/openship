@@ -28,6 +28,8 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/aloud.rs`, `sounds.bz2` | How numbers, part numbers and places are said, and what each word sounds like (from Misaki, Apache 2.0) |
 | `src-tauri/src/station.rs` | Joins the list to voice, postage, helper and phone |
 | `src-tauri/src/orders.rs` | Orders in the database. `key()` decides which orders are "the same" |
+| `src-tauri/src/stock.rs`, `ui/stock.js` | How many the stores show as left, kept the same as the shelf. Off until someone has seen the list for a store and turned it on |
+| `ui/link.js`, `scripts/keys.mjs` | Knows whose key was pasted, by its shape and by the words around it. The script checks it |
 | `src-tauri/src/stores.rs`, `ebay.rs` | Shopify, Walmart, Amazon, and eBay |
 | `src-tauri/src/carriers.rs` | USPS, UPS, FedEx and DHL: the rule that picks a price, the choices, tracking pages, and the `Service` trait. No I/O |
 | `src-tauri/src/ship.rs`, `usps.rs` | Prices, labels and tracking through Shippo. USPS itself: prices to compare, tracking, address check |
@@ -74,7 +76,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 7: `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 8: `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -103,6 +105,8 @@ OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   
 `talks_to_the_stand_ins` tries the online voices against `scripts/standins.py`. Never use a real key in a test.
 The full Kokoro is faster than its smaller int8 version, which took about three times as long here.
 OpenAI is left out on purpose: its speech models end on January 6, 2027.
+
+**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores.
 
 **The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
 `webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from

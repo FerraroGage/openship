@@ -75,6 +75,7 @@ jobs:
           npx --yes "$TAURI" build --bundles nsis --config release.json -- --locked
           python scripts/installer.py "$VERSION" "src-tauri/target/release/bundle/nsis/OpenShip_${VERSION}_x64-setup.exe" OpenShip-Setup.exe
       - run: node scripts/clash.mjs
+      - run: node scripts/keys.mjs
       - run: python scripts/preview.py
       - uses: actions/upload-artifact@v7
         with:

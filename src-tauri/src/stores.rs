@@ -4,6 +4,7 @@
 //! Every store lets an app in with keys that belong to the seller, so nothing is built in here.
 
 use crate::orders::{Address, FromStore, Is, Line, Order};
+use crate::stock::Listing;
 use crate::web::{ask, basic, cents, cut, encode, host, keys, Body};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -98,6 +99,10 @@ impl Passes {
         if let Err(e) = self.orders_with(store, &k, &ago(1), true) {
             self.forget(store);
             return Err(e);
+        }
+        // Only the counts need it, so it may stay empty.
+        if store == "amazon" {
+            k["seller"] = get("seller").into();
         }
         keys::put(store, &k)
     }
@@ -238,6 +243,131 @@ impl Passes {
         Ok(out)
     }
 
+    /// What the store has for sale, and how many of each it shows.
+    pub fn listings(&self, store: &str) -> Result<Vec<Listing>> {
+        let k = keys::get(store)?.with_context(|| format!("Connect {} first.", name(store)))?;
+        let mut out = vec![];
+        match store {
+            "shopify" => {
+                const Q: &str = "query($after:String){productVariants(first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{id title sku product{title status} inventoryItem{id tracked inventoryLevels(first:5){nodes{location{id} quantities(names:[\"available\"]){quantity}}}}}}}";
+                let mut after = Value::Null;
+                for _ in 0..200 {
+                    let v = self.graph(&k, Q, json!({ "after": after })).map_err(may_count)?;
+                    let v = &v["productVariants"];
+                    out.extend(list(&v["nodes"]).filter_map(listed_shopify));
+                    after = v["pageInfo"]["endCursor"].clone();
+                    if v["pageInfo"]["hasNextPage"] != true {
+                        break;
+                    }
+                }
+            }
+            "walmart" => {
+                let page = |path: String, what: &str| -> Result<Value> {
+                    let a = self.walmart_ask(&k, "GET", &path, None)?;
+                    match a.status {
+                        404 => Ok(Value::Null),
+                        _ if a.ok() => Ok(a.json()),
+                        _ => bail!("Walmart didn't list {what}. {}", walmart_reason(&a.json())),
+                    }
+                };
+                let mut names = HashMap::new();
+                let mut at = "*".to_string();
+                for _ in 0..200 {
+                    let v = page(format!("/v3/items?limit=200&nextCursor={}", encode(&at)), "your items")?;
+                    names.extend(list(&v["ItemResponse"]).map(|i| (s(&i["sku"]), s(&i["productName"]))));
+                    at = s(&v["nextCursor"]);
+                    if at.is_empty() {
+                        break;
+                    }
+                }
+                let mut at = String::new();
+                for _ in 0..1000 {
+                    let more = if at.is_empty() { String::new() } else { format!("&nextCursor={}", encode(&at)) };
+                    let v = page(format!("/v3/inventories?limit=50{more}"), "your counts")?;
+                    out.extend(list(&v["elements"]["inventories"]).filter_map(|i| listed_walmart(i, &names)));
+                    at = s(&v["meta"]["nextCursor"]);
+                    if at.is_empty() {
+                        break;
+                    }
+                }
+            }
+            "amazon" => {
+                let me = s(&k["seller"]);
+                if me.is_empty() {
+                    bail!("Amazon needs your Merchant Token for this. Disconnect Amazon and connect it again with the token.");
+                }
+                let mut at = String::new();
+                for _ in 0..500 {
+                    let more = if at.is_empty() { String::new() } else { format!("&pageToken={}", encode(&at)) };
+                    let a = self.amazon_ask(&k, "GET", &format!("/listings/2021-08-01/items/{}?marketplaceIds={AMAZON_US}&includedData=summaries,fulfillmentAvailability&pageSize=20{more}", encode(&me)), None)?;
+                    if a.status == 429 {
+                        std::thread::sleep(Duration::from_secs(2));
+                        continue;
+                    }
+                    if a.status == 403 {
+                        bail!("Amazon didn't let the app see your listings. The app needs the Product Listing role, and Amazon has to approve it.");
+                    }
+                    if !a.ok() {
+                        bail!("Amazon didn't list what you sell. {}", amazon_reason(&a.json()));
+                    }
+                    let v = a.json();
+                    out.extend(list(&v["items"]).filter_map(listed_amazon));
+                    at = s(&v["pagination"]["nextToken"]);
+                    if at.is_empty() {
+                        break;
+                    }
+                }
+            }
+            _ => bail!("No such store."),
+        }
+        out.iter_mut().for_each(|l| l.store = store.into());
+        Ok(out)
+    }
+
+    /// Makes a listing show `want` as left.
+    pub fn put(&self, store: &str, l: &Listing) -> Result<()> {
+        let k = keys::get(store)?.with_context(|| format!("Connect {} first.", name(store)))?;
+        if l.more == MANY {
+            bail!("{} keeps this one in more than one place. Change it there.", name(store));
+        }
+        match store {
+            "shopify" => {
+                let (item, place) = l.more.split_once(' ').context("Look at the store again first.")?;
+                let v = self.graph(
+                    &k,
+                    "mutation($i:InventorySetQuantitiesInput!,$k:String!){inventorySetQuantities(input:$i) @idempotent(key:$k){userErrors{code message}}}",
+                    json!({ "k": once(), "i": { "name": "available", "reason": "correction", "quantities": [{ "inventoryItemId": item, "locationId": place, "quantity": l.want, "changeFromQuantity": l.there }] } }),
+                ).map_err(may_count)?;
+                let no = list(&v["inventorySetQuantities"]["userErrors"]).next().cloned();
+                match no {
+                    Some(e) if e["code"] == "CHANGE_FROM_QUANTITY_STALE" => bail!("The count changed in Shopify meanwhile. It will be tried again."),
+                    Some(e) => bail!("Shopify said: {}", cut(&s(&e["message"]))),
+                    None => Ok(()),
+                }
+            }
+            "walmart" => {
+                let a = self.walmart_ask(&k, "PUT", &format!("/v3/inventory?sku={}", encode(&l.sku)), Some(json!({ "sku": l.sku, "quantity": { "unit": "EACH", "amount": l.want } })))?;
+                if !a.ok() {
+                    bail!("Walmart didn't take the count. {}", walmart_reason(&a.json()));
+                }
+                Ok(())
+            }
+            "amazon" => {
+                let body = json!({ "productType": "PRODUCT", "patches": [{ "op": "replace", "path": "/attributes/fulfillment_availability", "value": [{ "fulfillment_channel_code": "DEFAULT", "quantity": l.want }] }] });
+                let a = self.amazon_ask(&k, "PATCH", &format!("/listings/2021-08-01/items/{}/{}?marketplaceIds={AMAZON_US}", encode(&s(&k["seller"])), encode(&l.sku)), Some(body))?;
+                let v = a.json();
+                if a.status == 429 {
+                    bail!("Amazon wants a moment between changes. It will be tried again.");
+                }
+                if !a.ok() || v["status"] == "INVALID" {
+                    bail!("Amazon didn't take the count. {}", amazon_reason(&v));
+                }
+                Ok(())
+            }
+            _ => bail!("No such store."),
+        }
+    }
+
     /// Gives the store the tracking number, which marks the order as shipped there.
     pub fn tell(&self, o: &Order) -> Result<()> {
         let k = keys::get(&o.store)?.with_context(|| format!("Connect {} first.", name(&o.store)))?;
@@ -285,6 +415,56 @@ impl Passes {
 }
 
 const AMAZON_US: &str = "ATVPDKIKX0DER";
+/// Stands in `more` when a store keeps something in several places, where one number isn't enough.
+const MANY: &str = "many";
+
+fn amazon_reason(v: &Value) -> String {
+    list(&v["errors"]).chain(list(&v["issues"])).map(|e| cut(&s(&e["message"]))).next().unwrap_or_default()
+}
+
+/// The words about orders don't help someone who wants to change counts.
+fn may_count(e: anyhow::Error) -> anyhow::Error {
+    if e.to_string().contains("read orders") {
+        return anyhow::anyhow!("Shopify didn't let the app see or change counts. Give it these permissions too, release that version, and install it again: read_products, read_inventory, write_inventory, read_locations.");
+    }
+    e
+}
+
+fn listed_shopify(v: &Value) -> Option<Listing> {
+    if v["product"]["status"].as_str().is_some_and(|x| x != "ACTIVE") {
+        return None;
+    }
+    let (i, title) = (&v["inventoryItem"], s(&v["title"]));
+    let levels: Vec<&Value> = list(&i["inventoryLevels"]["nodes"]).collect();
+    let count = |l: &Value| l["quantities"][0]["quantity"].as_i64().unwrap_or(0);
+    // A place that holds none and never did still counts as a place. Only one that holds some is in the way.
+    let used: Vec<&&Value> = levels.iter().filter(|l| count(l) != 0).collect();
+    let place = match used[..] { [] => levels.first().copied(), [one] => Some(*one), _ => None };
+    Some(Listing {
+        ext: s(&v["id"]),
+        sku: s(&v["sku"]),
+        title: if title.is_empty() || title == "Default Title" { s(&v["product"]["title"]) } else { format!("{}, {title}", s(&v["product"]["title"])) },
+        there: (i["tracked"] == true && !levels.is_empty()).then(|| levels.iter().map(|l| count(l)).sum()),
+        more: place.map_or(MANY.into(), |p| format!("{} {}", s(&i["id"]), s(&p["location"]["id"]))),
+        ..Default::default()
+    })
+}
+
+fn listed_walmart(v: &Value, names: &HashMap<String, String>) -> Option<Listing> {
+    let sku = Some(s(&v["sku"])).filter(|x| !x.is_empty())?;
+    let nodes: Vec<&Value> = list(&v["nodes"]).collect();
+    // What was sent, and not what is left of it: Walmart takes its open orders off by itself.
+    let there = nodes.iter().map(|n| n["inputQty"]["amount"].as_i64().unwrap_or(0)).sum();
+    Some(Listing { ext: sku.clone(), title: names.get(&sku).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| sku.clone()), sku, there: Some(there), more: if nodes.len() > 1 { MANY.into() } else { String::new() }, ..Default::default() })
+}
+
+fn listed_amazon(v: &Value) -> Option<Listing> {
+    let sku = Some(s(&v["sku"])).filter(|x| !x.is_empty())?;
+    // Those that Amazon ships itself are counted by Amazon.
+    let mine = list(&v["fulfillmentAvailability"]).find(|f| f["fulfillmentChannelCode"] == "DEFAULT");
+    let title = s(&v["summaries"][0]["itemName"]);
+    Some(Listing { ext: sku.clone(), title: if title.is_empty() { sku.clone() } else { title }, sku, there: mine.map(|f| f["quantity"].as_i64().unwrap_or(0)), ..Default::default() })
+}
 
 pub fn ago(days: i64) -> String {
     (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%dT%H:%M:%SZ").to_string()
@@ -467,6 +647,23 @@ pub fn from_ebay(o: &Value) -> Option<FromStore> {
 mod tests {
     use super::*;
     use crate::orders::Label;
+
+    #[test]
+    fn reads_counts() {
+        let level = |p: &str, n: i64| json!({ "location": { "id": p }, "quantities": [{ "quantity": n }] });
+        let v = |levels: Vec<Value>, tracked: bool| json!({ "id": "v1", "title": "Default Title", "sku": "A1", "product": { "title": "Mug", "status": "ACTIVE" }, "inventoryItem": { "id": "i1", "tracked": tracked, "inventoryLevels": { "nodes": levels } } });
+        let get = |v: Value| listed_shopify(&v).map(|l| (l.title, l.there, l.more)).unwrap();
+        assert_eq!(get(v(vec![level("p1", 0), level("p2", 4)], true)), ("Mug".into(), Some(4), "i1 p2".into()));
+        assert_eq!(get(v(vec![level("p1", 1), level("p2", 4)], true)), ("Mug".into(), Some(5), MANY.into()));
+        assert_eq!(get(v(vec![level("p1", 1)], false)).1, None);
+        let mut old = v(vec![], true);
+        old["product"]["status"] = "DRAFT".into();
+        assert!(listed_shopify(&old).is_none());
+        let w = listed_walmart(&json!({ "sku": "W1", "nodes": [{ "shipNode": "1", "inputQty": { "amount": 6 }, "availToSellQty": { "amount": 5 } }] }), &HashMap::from([("W1".to_string(), "Bin".to_string())])).unwrap();
+        assert_eq!((w.title.as_str(), w.there), ("Bin", Some(6)));
+        let a = |code: &str| listed_amazon(&json!({ "sku": "Z", "summaries": [{ "itemName": "Belt" }], "fulfillmentAvailability": [{ "fulfillmentChannelCode": code, "quantity": 3 }] })).unwrap().there;
+        assert_eq!((a("DEFAULT"), a("AMAZON_NA")), (Some(3), None));
+    }
 
     #[test]
     fn finds_the_shop_in_what_was_typed() {

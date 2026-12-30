@@ -20,6 +20,7 @@ const DRAW = {
   screen: '<rect x="3.5" y="5" width="17" height="11" rx="2"/><path d="M9 20h6M12 16v4"/>',
   file: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 16h6"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };

@@ -4,13 +4,19 @@ You can look around in a made-up shop first. No account is needed for that. **Mo
 
 Accounts and keys have to belong to an adult, because every store below asks for that.
 
+## Linking accounts
+
+Under **Stores**, press **Link accounts** and paste what you copied: one key, a few of them, or the whole page they stand on. OpenShip sees what each one is for, says what's still missing, and checks it as soon as an account is complete. It knows the keys of Shopify, eBay, Amazon, Walmart, Shippo, USPS, Fish Audio, ElevenLabs, Cartesia, Grok, ChatGPT and Gemini. If a key could be from two places, it asks.
+
+Below is where each key comes from.
+
 ## Shopify
 
 The quickest one, about five minutes.
 
 1. Open the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in as the owner of the shop.
 2. Press **Create app** and give it any name.
-3. Add these access scopes and press **Release**: `read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders`
+3. Add these access scopes and press **Release**: `read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders, read_products, read_inventory, write_inventory, read_locations`
 4. Press **Install app** and pick your shop. The app and the shop have to be in the same organization.
 5. Open **Settings**, and copy the Client ID and Client secret into OpenShip with your myshopify.com name.
 
@@ -35,10 +41,27 @@ If you linked eBay in the first version, disconnect it and connect it again, so 
 Amazon has to approve you first, and that can take a while. You need a Professional selling plan.
 
 1. In Seller Central, open **Apps and Services**, then **Develop Apps**.
-2. Register as a private developer, and ask for the roles for orders and for shipping to customers.
+2. Register as a private developer, and ask for the roles for orders, for shipping to customers, and Product Listing for stock counts.
 3. Once approved, add an app client, authorize it for your own shop, and copy the Client ID, Client secret and refresh token into OpenShip.
+4. For stock counts, also copy your **Merchant Token**. It stands in Seller Central under **Account Info**.
 
 Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
+
+## Stock counts
+
+OpenShip can keep the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf.
+
+1. Under **Stores**, press **Stock counts** next to a store. You see what it shows now and what it would show. Nothing changes there yet.
+2. Listings are matched to your parts by SKU, against your SKUs and part numbers. If your parts aren't in OpenShip yet, press **Add all** to make them from the listings, with their counts.
+3. Press **Change and keep them right**, or **Only this once**.
+
+From then on a count that you change, or a sale in another store, goes to that store within half a minute. What is sold but not shipped yet is taken off. **Keep back from the stores** holds some of each part back, so the last one isn't sold twice.
+
+If 5 listings or more, and over a quarter of them, would go to 0 at once, nothing is changed and you're asked to look first.
+
+- **Shopify**: an app that you made earlier needs four more scopes: `read_products, read_inventory, write_inventory, read_locations`. Release it again and accept the change in your shop. Parts kept in several places at Shopify are left alone.
+- **eBay**: fixed price listings only. If you connected eBay before 0.5.3 and the counts are refused, disconnect it and connect it again.
+- **Amazon**: what Amazon ships for you is left alone.
 
 ## Postage
 

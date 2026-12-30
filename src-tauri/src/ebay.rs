@@ -4,12 +4,15 @@
 //! The keys and the sign-in stay in the system's own password store.
 
 use crate::orders::{FromStore, Order};
+use crate::stock::Listing;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const SCOPES: &str = "https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.fulfillment";
+const SCOPES: &str = "https://api.ebay.com/oauth/api_scope https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.fulfillment";
+/// What sign-ins before 0.5.3 asked for. They go on working, without changing counts.
+const OLDER: &str = "https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.fulfillment";
 const MARKET: &str = "EBAY_US";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -162,7 +165,106 @@ fn grant(k: &Keys, form: &[(&str, &str)]) -> Result<Grant> {
     bail!("eBay didn't accept the sign-in. Try again.{}", reason(&body));
 }
 
+/// The app's own part of eBay's older interface, which is the only one that can change listings made on eBay itself.
+fn between<'a>(x: &'a str, tag: &str) -> Vec<&'a str> {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let (mut out, mut rest) = (vec![], x);
+    while let Some(a) = rest.find(&open) {
+        let Some(b) = rest[a..].find(&close) else { break };
+        out.push(&rest[a + open.len()..a + b]);
+        rest = &rest[a + b + close.len()..];
+    }
+    out
+}
+fn first(x: &str, tag: &str) -> String {
+    let t = between(x, tag).first().copied().unwrap_or("");
+    let t = t.trim().trim_start_matches("<![CDATA[").trim_end_matches("]]>");
+    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&amp;", "&")
+}
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The listings on one page. One with several kinds in it gives one for each kind.
+fn listed(x: &str) -> Vec<Listing> {
+    let mut out = vec![];
+    for i in between(x, "Item") {
+        // An auction sells what it says, and its number can't be changed like this.
+        if first(i, "ListingType") == "Chinese" {
+            continue;
+        }
+        let (kinds, own) = (between(i, "Variation"), i.split("<Variations>").next().unwrap_or(i));
+        let (id, title, n) = (first(own, "ItemID"), first(own, "Title"), |x: &str, t: &str| first(x, t).parse::<i64>().ok());
+        if id.is_empty() {
+            continue;
+        }
+        if kinds.is_empty() {
+            out.push(Listing { store: "ebay".into(), ext: id, sku: first(own, "SKU"), title, there: n(own, "QuantityAvailable").or_else(|| n(own, "Quantity")), ..Default::default() });
+            continue;
+        }
+        for k in kinds {
+            let sku = first(k, "SKU");
+            let name = first(k, "VariationTitle");
+            out.push(Listing { store: "ebay".into(), ext: format!("{id}/{sku}"), title: if name.is_empty() { title.clone() } else { name }, there: n(k, "Quantity").map(|q| (q - n(k, "QuantitySold").unwrap_or(0)).max(0)), sku, ..Default::default() });
+        }
+    }
+    out
+}
+
 impl Ebay {
+    fn older(&self, call: &str, inside: &str) -> Result<String> {
+        let me = self.bearer()?;
+        let body = format!("<?xml version=\"1.0\" encoding=\"utf-8\"?><{call}Request xmlns=\"urn:ebay:apis:eBLBaseComponents\"><ErrorLanguage>en_US</ErrorLanguage><WarningLevel>Low</WarningLevel>{inside}</{call}Request>");
+        let mut r = away(web().post(format!("{}/ws/api.dll", host("api")))
+            .header("X-EBAY-API-IAF-TOKEN", me.trim_start_matches("Bearer "))
+            .header("X-EBAY-API-CALL-NAME", call)
+            .header("X-EBAY-API-SITEID", "0")
+            .header("X-EBAY-API-COMPATIBILITY-LEVEL", "1451")
+            .header("Content-Type", "text/xml")
+            .send(body))?;
+        let text = away(r.body_mut().with_config().limit(30_000_000).read_to_string())?;
+        if first(&text, "Ack") == "Failure" || !text.contains("<Ack>") {
+            let all = between(&text, "Errors");
+            let e = all.iter().find(|e| first(e, "SeverityCode") == "Error").or(all.first()).copied().unwrap_or("");
+            // The sign-in was made before the app asked for this.
+            if matches!(first(e, "ErrorCode").as_str(), "931" | "932" | "21917053" | "21916984") {
+                bail!("eBay needs a new sign-in for this. Disconnect eBay and connect it again.");
+            }
+            let why = Some(first(e, "LongMessage")).filter(|m| !m.is_empty()).unwrap_or_else(|| first(e, "ShortMessage"));
+            bail!("eBay didn't do that. {}", why.chars().take(200).collect::<String>());
+        }
+        Ok(text)
+    }
+
+    /// Everything that is for sale now at a fixed price.
+    pub fn listings(&self) -> Result<Vec<Listing>> {
+        let mut out = vec![];
+        for page in 1..=100 {
+            let x = self.older("GetMyeBaySelling", &format!("<ActiveList><Include>true</Include><Pagination><EntriesPerPage>200</EntriesPerPage><PageNumber>{page}</PageNumber></Pagination></ActiveList><DetailLevel>ReturnAll</DetailLevel>"))?;
+            let list = between(&x, "ActiveList").first().copied().unwrap_or("").to_string();
+            out.extend(listed(&list));
+            if page >= first(&list, "TotalNumberOfPages").parse().unwrap_or(1) {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Makes up to four listings show `want` as left. One answer for each.
+    pub fn put(&self, some: &[Listing]) -> Vec<Result<(), String>> {
+        let one = |l: &Listing| {
+            let sku = if l.ext.contains('/') { format!("<SKU>{}</SKU>", xml(&l.sku)) } else { String::new() };
+            format!("<InventoryStatus><ItemID>{}</ItemID>{sku}<Quantity>{}</Quantity></InventoryStatus>", xml(l.ext.split('/').next().unwrap_or("")), l.want)
+        };
+        match self.older("ReviseInventoryStatus", &some.iter().map(one).collect::<String>()) {
+            Ok(_) => some.iter().map(|_| Ok(())).collect(),
+            // One that it doesn't take spoils the others, so each gets its own try.
+            Err(_) if some.len() > 1 => some.iter().flat_map(|l| self.put(std::slice::from_ref(l))).collect(),
+            Err(e) if some.iter().any(|l| l.want == 0) => vec![Err(format!("{e} To show 0, turn on “Out of stock” under Site preferences on eBay."))],
+            Err(e) => vec![Err(e.to_string())],
+        }
+    }
+
     pub fn linked(&self) -> bool {
         store::get().is_ok_and(|k| k.is_some())
     }
@@ -212,7 +314,8 @@ impl Ebay {
             return Ok(format!("Bearer {s}"));
         }
         let k = store::get()?.context("Link your eBay account first.")?;
-        let g = grant(&k, &[("grant_type", "refresh_token"), ("refresh_token", &k.refresh), ("scope", SCOPES)])?;
+        let ask = |scope: &str| grant(&k, &[("grant_type", "refresh_token"), ("refresh_token", &k.refresh), ("scope", scope)]);
+        let g = ask(SCOPES).or_else(|e| ask(OLDER).map_err(|_| e))?;
         let s = format!("Bearer {}", g.access_token);
         *t = Some((g.access_token, Instant::now() + Duration::from_secs(g.expires_in.saturating_sub(120))));
         Ok(s)
@@ -347,6 +450,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_what_is_for_sale() {
+        let x = "<ItemArray><Item><ItemID>11</ItemID><ListingType>FixedPriceItem</ListingType><Quantity>9</Quantity><QuantityAvailable>7</QuantityAvailable><SKU>A&amp;B-1</SKU><Title>Pump &amp; motor</Title></Item>\
+            <Item><ItemID>12</ItemID><ListingType>Chinese</ListingType><Quantity>1</Quantity><Title>Auction</Title></Item>\
+            <Item><ItemID>13</ItemID><Title>Belt</Title><Quantity>12</Quantity><Variations><Variation><SKU>B-S</SKU><Quantity>5</Quantity><SellingStatus><QuantitySold>2</QuantitySold></SellingStatus><VariationTitle>Belt[Small]</VariationTitle></Variation><Variation><SKU>B-L</SKU><Quantity>4</Quantity></Variation></Variations></Item></ItemArray>";
+        let all: Vec<_> = listed(x).into_iter().map(|l| (l.ext, l.sku, l.title, l.there)).collect();
+        let is = |e: &str, s: &str, t: &str, n: i64| (e.to_string(), s.to_string(), t.to_string(), Some(n));
+        assert_eq!(all, [is("11", "A&B-1", "Pump & motor", 7), is("13/B-S", "B-S", "Belt[Small]", 3), is("13/B-L", "B-L", "Belt", 4)]);
+    }
+
+    #[test]
     fn reads_the_address_ebay_ends_on() {
         let a = "https://signin.ebay.com/ws/eBayISAPI.dll?ThirdPartyAuthSucessFailure&isAuthSuccessful=true&state=abc&code=v%5E1.1%23i%5E1%23f%5E0%3D%3D&expires_in=299";
         assert_eq!(answer(a, "abc").unwrap(), "v^1.1#i^1#f^0==");
@@ -362,7 +475,7 @@ mod tests {
         assert!(e.begin("a", "", "c").is_err());
         assert!(e.begin("Me-App-SBX-1", "SBX-2", "Me").is_err());
         let u = e.begin(" Me-App-PRD-1 ", "PRD-2", "Me-App-x").unwrap();
-        assert!(u.contains("client_id=Me-App-PRD-1&response_type=code&redirect_uri=Me-App-x&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope%2Fsell.inventory%20https"));
+        assert!(u.contains("client_id=Me-App-PRD-1&response_type=code&redirect_uri=Me-App-x&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope%20https"));
         assert!(!u.contains("PRD-2"));
     }
 

@@ -13,6 +13,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.
 - Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too.
 - Works from a phone on the same Wi-Fi: scan a code, and it opens in the browser. With the Android app, the phone is also the microphone and the speaker.
+- Keeps the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf, if you turn that on.
 - Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
 
 ![The board](docs/board.png)

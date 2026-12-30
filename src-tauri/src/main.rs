@@ -23,6 +23,7 @@ mod screens;
 mod ship;
 mod sound;
 mod station;
+mod stock;
 mod stores;
 mod update;
 mod usps;
@@ -62,6 +63,9 @@ struct App {
     buying: Mutex<()>,
     voicing: Mutex<()>,
     telling: Mutex<()>,
+    stocking: Mutex<()>,
+    /// Why a store's counts couldn't be kept right.
+    stock_woes: Mutex<HashMap<String, String>>,
     station: station::Station,
     photos: photos::Desk,
     /// Prices that were shown and can still be said yes to, each of them once.
@@ -367,7 +371,7 @@ fn store_link(s: St, store: String, typed: HashMap<String, String>) -> Out<()> {
 fn store_unlink(s: St, store: String) -> Out<()> {
     s.passes.forget(&store);
     s.woes.lock().unwrap().remove(&store);
-    say(s.with(|d| Ok(d.conn.execute("DELETE FROM settings WHERE k=?", [format!("since_{store}")]).map(|_| ())?)))?;
+    say(s.with(|d| Ok(d.conn.execute("DELETE FROM settings WHERE k=? OR k=?", [format!("since_{store}"), format!("stock_{store}")]).and_then(|_| d.conn.execute("DELETE FROM listings WHERE store=?", [&store])).map(|_| ())?)))?;
     say(if store == "ebay" { s.ebay.unlink() } else { web::keys::clear(&store) })
 }
 
@@ -976,7 +980,7 @@ fn main() {
                     Ok(d)
                 })
                 .map_err(|e| format!("Your list couldn't be opened. {e} It is kept in {}.", dir.display()));
-            app.manage(App { db: db.into(), dir, sheet: None.into(), ready: None.into(), fetching: ().into(), ebay: Ebay::default(), passes: Default::default(), selling: ().into(), buying: ().into(), voicing: ().into(), telling: ().into(), station: Default::default(), photos: Default::default(), quotes: Default::default(), woes: Default::default(), stop: false.into() });
+            app.manage(App { db: db.into(), dir, sheet: None.into(), ready: None.into(), fetching: ().into(), ebay: Ebay::default(), passes: Default::default(), selling: ().into(), buying: ().into(), voicing: ().into(), telling: ().into(), stocking: ().into(), stock_woes: Default::default(), station: Default::default(), photos: Default::default(), quotes: Default::default(), woes: Default::default(), stop: false.into() });
             remote::again(app.handle().clone());
             let app3 = app.handle().clone();
             std::thread::spawn(move || {
@@ -998,6 +1002,8 @@ fn main() {
             std::thread::spawn(move || photos::work(&app4));
             let app5 = app.handle().clone();
             std::thread::spawn(move || parcels::work(&app5));
+            let app6 = app.handle().clone();
+            std::thread::spawn(move || stock::work(&app6));
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(15));
                 let s = app2.state::<App>();
@@ -1027,7 +1033,7 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

@@ -15,6 +15,8 @@ BIN, KIT = ("WPW10321304", "Refrigerator Door Shelf Bin", 14.0), ("279838", "Dry
 # Short name, company, service, price and days.
 RATES = [("a", "USPS", "Ground Advantage", "5.40", 4), ("b", "UPS", "2nd Day Air", "18.10", 2), ("c", "UPS", "Ground Saver", "5.15", 5), ("d", "FedEx", "Home Delivery", "8.35", 3), ("e", "USPS", "Priority Mail", "8.95", 2)]
 looks = {}
+# How many each store shows as left.
+left = {"shopify": {BIN[0]: 9, KIT[0]: 4}, "walmart": {BIN[0]: 9}, "amazon": {BIN[0]: 9}, "ebay": {BIN[0]: 9, "8318084": 6}}
 HERE = f"http://127.0.0.1:{PORT}"
 
 
@@ -71,7 +73,9 @@ class Web(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         u = urlparse(self.path)
         path, q = unquote(u.path), parse_qs(u.query)
-        body = json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
+        body = {"xml": raw} if raw[:1] == "<" else json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
+        if path == "/left":
+            return self.give(left)
         if path == "/log":
             return self.give(log)
         with lock:
@@ -105,7 +109,20 @@ class Web(BaseHTTPRequestHandler):
             return self.give(drawing(store.removesuffix(".png"), 120), kind="image/png")
         self.give({}, 404)
 
+    def do_PUT(self): self.answer("PUT")
+    def do_PATCH(self): self.answer("PATCH")
+
     def shopify(self, how, path, q, b):
+        if "productVariants(" in b["query"]:
+            one = lambda n, t: {"id": f"gid://shopify/ProductVariant/{n}", "title": "Default Title", "sku": t[0], "product": {"title": t[1], "status": "ACTIVE"}, "inventoryItem": {"id": f"gid://shopify/InventoryItem/{n}", "tracked": True, "inventoryLevels": {"nodes": [{"location": {"id": "gid://shopify/Location/1"}, "quantities": [{"quantity": left["shopify"][t[0]]}]}]}}}
+            return self.give({"data": {"productVariants": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [one(1, BIN), one(2, KIT)]}}})
+        if "inventorySetQuantities(" in b["query"]:
+            for x in b["variables"]["i"]["quantities"]:
+                sku = {"1": BIN, "2": KIT}[x["inventoryItemId"][-1]][0]
+                if x["changeFromQuantity"] != left["shopify"][sku]:
+                    return self.give({"data": {"inventorySetQuantities": {"userErrors": [{"code": "CHANGE_FROM_QUANTITY_STALE", "message": "Stale"}]}}})
+                left["shopify"][sku] = x["quantity"]
+            return self.give({"data": {"inventorySetQuantities": {"userErrors": []}}})
         if "orders(" in b["query"]:
             return self.give({"data": {"orders": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [shopify(1001, BIN), shopify(1002, BIN), shopify(1003, KIT, 2)]}}})
         if "fulfillmentOrders" in b["query"]:
@@ -113,15 +130,37 @@ class Web(BaseHTTPRequestHandler):
         self.give({"data": {"fulfillmentCreate": {"fulfillment": {"id": "1"}, "userErrors": []}}})
 
     def walmart(self, how, path, q, b):
+        if path == "/v3/items":
+            return self.give({"ItemResponse": [{"sku": BIN[0], "productName": BIN[1]}]})
+        if path == "/v3/inventories":
+            return self.give({"meta": {}, "elements": {"inventories": [{"sku": k, "nodes": [{"shipNode": "1", "inputQty": {"unit": "EACH", "amount": n}}]} for k, n in left["walmart"].items()]}})
+        if path == "/v3/inventory":
+            left["walmart"][q["sku"][0]] = b["quantity"]["amount"]
+            return self.give(b)
         self.give({"list": {"meta": {}, "elements": {"order": [walmart(77, BIN)]}}} if how == "GET" else {})
 
     def amazon(self, how, path, q, b):
+        if path.startswith("/listings/"):
+            if how == "PATCH":
+                left["amazon"][path.split("/")[-1]] = b["patches"][0]["value"][0]["quantity"]
+                return self.give({"sku": path.split("/")[-1], "status": "ACCEPTED", "issues": []})
+            return self.give({"items": [{"sku": k, "summaries": [{"itemName": BIN[1]}], "fulfillmentAvailability": [{"fulfillmentChannelCode": "DEFAULT", "quantity": n}]} for k, n in left["amazon"].items()], "pagination": {}})
         if path.startswith("/catalog/"):
             return self.give({"asin": path.split("/")[-1], "images": [{"marketplaceId": "ATVPDKIKX0DER", "images": [{"variant": "PT01", "link": f"{HERE}/pictures/wrong.png"}, {"variant": "MAIN", "link": f"{HERE}/pictures/amazon.png"}]}]})
         self.give({"orders": [{"orderId": "112-0000001-0000001", "createdTime": at(5), "recipient": {"deliveryAddress": {"name": "Ama Shopper", "addressLine1": "8 Example St", "city": "Reno", "stateOrRegion": "NV", "postalCode": "89501", "countryCode": "US"}}, "proceeds": {"grandTotal": {"amount": "14.00"}}, "fulfillment": {"fulfillmentStatus": "UNSHIPPED", "shipByWindow": {"latestDateTime": at(-20)}},
                                "orderItems": [{"orderItemId": "7", "quantityOrdered": 1, "product": {"asin": "B0STANDIN1", "title": BIN[1], "sellerSku": BIN[0]}, "proceeds": {"proceedsTotal": {"amount": "14.00"}}}]}]} if how == "GET" else {})
 
     def ebay(self, how, path, q, b):
+        if path == "/ws/api.dll":
+            # eBay's older interface speaks XML.
+            x, ns = b["xml"], 'xmlns="urn:ebay:apis:eBLBaseComponents"'
+            if "GetMyeBaySelling" in x:
+                item = lambda n, t, sku: f"<Item><ItemID>{n}</ItemID><ListingType>FixedPriceItem</ListingType><Quantity>{left['ebay'][sku] + 3}</Quantity><QuantityAvailable>{left['ebay'][sku]}</QuantityAvailable><SKU>{sku}</SKU><Title>{t}</Title></Item>"
+                return self.give(f'<?xml version="1.0"?><GetMyeBaySellingResponse {ns}><Ack>Success</Ack><ActiveList><ItemArray>{item(1100, BIN[1], BIN[0])}{item(1101, "Washer Lid Switch", "8318084")}<Item><ItemID>1102</ItemID><Title>No number</Title><QuantityAvailable>1</QuantityAvailable></Item></ItemArray><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages></PaginationResult></ActiveList></GetMyeBaySellingResponse>'.encode(), kind="text/xml")
+            for one in re.findall(r"<InventoryStatus>(.*?)</InventoryStatus>", x):
+                n, count = re.search(r"<ItemID>(\d+)", one)[1], int(re.search(r"<Quantity>(\d+)", one)[1])
+                left["ebay"][{"1100": BIN[0], "1101": "8318084"}[n]] = count
+            return self.give(f'<?xml version="1.0"?><ReviseInventoryStatusResponse {ns}><Ack>Success</Ack></ReviseInventoryStatusResponse>'.encode(), kind="text/xml")
         if "get_item_by_legacy_id" in path:
             return self.give({"itemId": "v1|1100|0", "image": {"imageUrl": f"{HERE}/pictures/listing.png"}})
         if "/buy/browse/" in path:

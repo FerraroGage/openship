@@ -2,11 +2,11 @@
 // Stores, postage and the helper. Settings are in settings.js.
 const KEYS = {
   shopify: { what: 'Orders come in, and tracking numbers go back.', fields: [['shop', 'Shop name', 'my-shop.myshopify.com'], ['id', 'Client ID'], ['secret', 'Client secret']],
-    steps: ['Open Shopify’s Dev Dashboard, signed in as the owner of the shop. <button class="link" data-page="shopify">Open it</button>', 'Press <b>Create app</b>, and give it any name.', 'Add these access scopes, then press <b>Release</b>:<br><code>read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders</code>', 'Press <b>Install app</b> and pick your shop.', 'Open <b>Settings</b> in the app and copy the two keys here.'] },
+    steps: ['Open Shopify’s Dev Dashboard, signed in as the owner of the shop. <button class="link" data-page="shopify">Open it</button>', 'Press <b>Create app</b>, and give it any name.', 'Add these access scopes, then press <b>Release</b>:<br><code>read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders, read_products, read_inventory, write_inventory, read_locations</code> <button class="link" data-copyscopes>Copy them</button>', 'Press <b>Install app</b> and pick your shop.', 'Open <b>Settings</b> in the app and copy the two keys here.'] },
   walmart: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret']],
     steps: ['You need a seller account that Walmart has approved.', 'Open Walmart’s Developer Portal and sign in with it. <button class="link" data-page="walmart">Open it</button>', 'Copy the Client ID and Client secret of your own key, the one with the lock.'] },
-  amazon: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret'], ['refresh', 'Refresh token']],
-    steps: ['Amazon has to approve this first, and that can take a while. Until then, use <b>Open a file from a store</b> with your unshipped orders report.', 'You need a Professional selling plan. In Seller Central, open <b>Apps and Services</b>, then <b>Develop Apps</b>. <button class="link" data-page="amazon">Open it</button>', 'Register as a private developer. Ask for the roles for orders and for shipping to customers.', 'Once approved, press <b>Add new app client</b>, then <b>Authorize</b> it for your own shop to get the refresh token.', 'Copy all three here.'] },
+  amazon: { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Client ID'], ['secret', 'Client secret'], ['refresh', 'Refresh token'], ['seller', 'Merchant Token', 'Only for stock counts']],
+    steps: ['Amazon has to approve this first, and that can take a while. Until then, use <b>Open a file from a store</b> with your unshipped orders report.', 'You need a Professional selling plan. In Seller Central, open <b>Apps and Services</b>, then <b>Develop Apps</b>. <button class="link" data-page="amazon">Open it</button>', 'Register as a private developer. Ask for the roles for orders, for shipping to customers, and Product Listing for stock counts.', 'Once approved, press <b>Add new app client</b>, then <b>Authorize</b> it for your own shop to get the refresh token.', 'Copy all three here. For stock counts, add the Merchant Token from <b>Account Info</b>.'] },
   ebay: { what: 'Orders come in, tracking numbers go back, and drafts go out.', fields: [['id', 'App ID'], ['secret', 'Cert ID'], ['ru', 'RuName']],
     steps: ['Open eBay’s developer page, signed in as the seller. <button class="link" data-page="keys">Open it</button>', 'Under <b>Production</b>, make a keyset and copy the App ID and Cert ID.', 'Under <b>User Tokens</b>, add a redirect URL and copy the RuName. <button class="link" data-page="help">Show me how</button>'] },
 };
@@ -19,8 +19,8 @@ const ok = t => `<span class="done"><span class="sayi">${icon('check')}${t}</spa
 V.stores = () => {
   if (mockup() && !window.SAMPLE) return `<div class="page"><div class="head"><h1>Stores</h1></div><div class="accs">${mockupPanel()}<p class="dim sm" style="padding:0 4px">Your own stores stay connected, and their orders are back when you turn Mockup mode off.</p></div></div>`;
   const count = id => { const k = S.orders.filter(o => o.store === id).length; return k ? `, ${many(k, 'order')} here` : ''; };
-  return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button></div><div class="accs">
-    ${S.stores.map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<button class="btn" data-disconnect="${s.id}">Disconnect</button>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
+  return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button><button class="btn go" data-linkall>Link accounts</button></div><div class="accs">
+    ${S.stores.map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) + stockSays(s.id) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<span class="two">${stockLine(s.id)}<button class="btn" data-disconnect="${s.id}">Disconnect</button></span>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
     <section class="panel acc">${logo('etsy', true)}<div><h2>Etsy</h2><p class="dim">Can’t be connected directly yet. Get your orders as a file from Etsy, and open it here.</p></div><button class="btn" data-ordersfile>Open an order file</button></section>
     <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
@@ -31,8 +31,8 @@ D.connect = d => {
   const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];
   const name = post ? 'postage' : CARRIERS[d.id] || STORE[d.id];
   if (d.step === 2) return `<h2>Connect eBay</h2><p style="margin-top:6px">eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
-  return `<h2>Connect ${name}</h2><ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
-    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : d.id === 'ebay' ? 'Sign in to eBay' : 'Connect'}</button><button class="btn" data-shut>Cancel</button></div>`;
+  return `<h2>Connect ${name}</h2><ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
+    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : d.id === 'ebay' ? 'Sign in to eBay' : 'Connect'}</button>${d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>'}</div>`;
 };
 D.disconnect = d => `<h2>Disconnect ${d.id === 'shippo' ? 'Shippo' : CARRIERS[d.id] || STORE[d.id]}?</h2><p style="margin-top:6px">The app forgets your keys. Orders that are already here stay.</p><div class="acts"><button class="btn go" data-dodisconnect="${d.id}">Disconnect</button><button class="btn" data-shut>Cancel</button></div>`;
 D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">It answers the odd question that the app doesn’t understand by itself. It’s told what you’re packing, never who for, and it can’t print or buy anything.</p>
@@ -43,12 +43,12 @@ D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">I
 async function entered(v) {
   if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
   else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
-  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
+  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); if (!S.far) await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
   else if (v === 'orders' || v === 'home' || v === 'reports') await getOrders();
   else return;
   if (S.view === v && !S.dialog) draw();
 }
-const relink = async () => { S.stores = await call('stores_now'); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; };
+const relink = async () => { S.stores = await call('stores_now'); await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; };
 Object.assign(A, {
   connect(id) { S.dialog = { kind: 'connect', id, step: 1, typed: {}, bad: '' }; draw(); $('#dlg input').focus(); },
   disconnect(id) { S.dialog = { kind: 'disconnect', id }; draw(); },
@@ -61,6 +61,7 @@ Object.assign(A, {
     } catch (e) { d.busy = false; d.bad = String(e); return draw(); }
     await linkedNow(d.id);
   },
+  async copyscopes() { await navigator.clipboard.writeText(document.querySelector('#dlg code').textContent); say('Copied. Paste them into Shopify.'); },
   async finish() {
     const d = S.dialog;
     try { await invoke('ebay_finish', { address: d.typed.address || '' }); } catch (e) { d.bad = String(e); return draw(); }
@@ -76,6 +77,8 @@ Object.assign(A, {
   async unhelper() { await call('helper_unlink'); S.helper = null; draw(); },
 });
 async function linkedNow(id) {
+  const back = S.dialog.back;
+  if (back) { back.got[id] ||= {}; back.how[id] = { ok: id === 'shippo' && !S.dialog.typed.key?.startsWith('shippo_live') ? 'Linked, for practice labels' : 'Linked' }; S.dialog = back; await relink(); draw(); if (STORE[id]) A.sync(); return; }
   S.dialog = null; await relink(); draw();
   if (id === 'shippo') return say(S.postage === 'live' ? 'Postage is ready.' : 'Your test key works. Labels are for practice.');
   if (CARRIERS[id]) return say(`${CARRIERS[id]} is connected.`);
