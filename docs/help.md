@@ -398,7 +398,7 @@ If the phone can't open it, press **My phone can't open it** in the same window 
 
 **Run the shop on the phone alone.** The Android app doesn't need a PC. Press **Run my shop on this phone** on its first page. Orders, products, stores, postage and packing are all there, and everything stays on that phone. Labels open in the phone's own print window.
 
-**Move it to a PC later.** Install OpenShip on the PC and pick **My shop is on my phone** on its first page. It shows a code. On the phone, open **More**, press **Move to a computer**, and scan it. Orders, products, photos, keys and settings go over your own Wi-Fi, locked with a secret that is only in the code. If that PC already has a shop, it asks first and keeps a backup. From then on the PC runs the shop, and the phone is linked to it.
+**Move it to a PC later.** Install OpenShip on the PC and pick **My shop is on my phone** on its first page. It shows a code. On the phone, open **More**, press **Move to a PC**, and scan it. Orders, products, photos, keys and settings go over your own Wi-Fi, locked with a secret that is only in the code. If that PC already has a shop, it asks first and keeps a backup. From then on the PC runs the shop, and the phone is linked to it.
 
 **Talk through the phone.** In the OpenShip app for Android, press **Scan the code**, and then **Talk through this phone** on the Pack page. The phone is then the PC's microphone and speaker. The PC does the listening, so it needs its voice files, and nothing leaves your own Wi-Fi. It stops when you leave the app. Browsers don't allow the microphone over a link like this, so on an iPhone you press the buttons, and the phone can read out what to pack.
 
