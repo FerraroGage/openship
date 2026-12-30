@@ -216,7 +216,7 @@ const within = (i, p) => !p || i.place === p || i.place.startsWith(p + ',');
 
 // Screens
 
-const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ['arrive', 'Deliveries', coming().length || ''], ['count', 'Count'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
+const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ...(limited() ? [] : [['reorder', 'To order']]), ['arrive', 'Deliveries', coming().length || ''], ['count', 'Count'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
 
 // The bigger view
 
@@ -340,11 +340,10 @@ let drawnAt = '', drawnFor = '';
 function draw() {
   const a = document.activeElement?.id, at = a && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const from = document.body.dataset.view, tops = [...document.querySelectorAll('.pane,.page,.side,.pv-right')].map(p => p.scrollTop);
-  const wait = S.orders.filter(o => o.status === 'ready').length, few = document.body.classList.toggle('few', limited()), bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v === 'news' ? 'inbox' : v;
+  document.body.classList.toggle('few', limited());
   if (hopping && $('#nav').firstChild) $('#nav').replaceChildren($('#nav').firstChild); else $('#nav').innerHTML = `<button class="name" data-hop>${LOGO}OpenShip</button>`;
   if (!hopping) pose(0);
-  $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ...(inboxShown() ? [['inbox', 'Inbox', 'mail']] : []), ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ...(devicesTab() ? [['devices', 'Devices', 'phone']] : []), ['set', 'Settings', 'gear'], ['more', 'More', 'more']].filter(x => !few || !CLOSED.includes(x[0]))
-      .map(([k, t, i]) => `<button data-view="${k}"${own(S.view) === k || k === 'more' && ['reports', 'stores', 'devices', 'set'].includes(S.view) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span>${k === 'orders' && wait ? `<i aria-label="${wait} to ship">${wait}</i>` : k === 'inbox' && unread() ? `<i aria-label="${unread()} not read">${unread()}</i>` : k === 'stores' && bad ? `<i class="bad" aria-label="${bad} needs you">${bad}</i>` : ''}</button>`).join('') +
+  $('#nav').insertAdjacentHTML('beforeend', sideBar() +
     crewButton() + (S.update ? `<div class="up"><p class="sm">Version ${esc(S.update)} is ready.</p><button class="btn" data-install>Restart now</button></div>` : ''));
   // What draw's helpers have added since goes first, because it isn't in the new page.
   const same = placeKey() === drawnAt; drawnAt = placeKey();
@@ -352,7 +351,7 @@ function draw() {
   else $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk', 'hand'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk', 'hand', 'startback'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   if (inside && S.dialog.kind === drawnFor) morph($('#dlg'), inside); else $('#dlg').innerHTML = inside;
   drawnFor = S.dialog?.kind;
   $('#app').inert = !!S.dialog;
@@ -556,7 +555,7 @@ const A = {
 };
 document.addEventListener('click', guard(async e => {
   if (e.target.closest('td.ck')) return;
-  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind]');
+  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind],tr[data-buyrow]');
   if (!t || t.disabled) return;
   const [k, v] = Object.entries(t.dataset)[0] || [];
   if (A[k]) await A[k](v, e);

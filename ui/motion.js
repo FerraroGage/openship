@@ -71,8 +71,8 @@ draw = (plain => () => {
   const r = S.view === 'pack' && S.pack?.run, group = r ? `${r.at}|${r.mode === 'finished'}` : '';
   if (group && wasGroup && group !== wasGroup) soft(() => $('.see'), { opacity: 0, transform: `translateX(${parseInt(group) < parseInt(wasGroup) ? -26 : 26}px)` }, { opacity: 1, transform: 'none' }, 220);
   wasGroup = group;
-  const panel = `${S.view}|${S.order || S.item || S.place || ''}|${S.adding ? 1 : 0}`;
-  if (panel !== wasPanel && wasPanel.split('|')[0] === S.view && ['orders', 'items', 'places'].includes(S.view)) soft(() => $('#main .two>:is(aside,.side):not(.grip)'), { opacity: .15, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }, 180);
+  const panel = `${S.view}|${S.order || S.item || S.who || S.place || ''}|${S.adding ? 1 : 0}`;
+  if (panel !== wasPanel && wasPanel.split('|')[0] === S.view && ['orders', 'items', 'places', 'shipments', 'returns', 'buyers'].includes(S.view)) soft(() => $('#main .two>:is(aside,.side):not(.grip)'), { opacity: .15, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }, 180);
   wasPanel = panel;
   // What marks the page in the side bar slides to its new place.
   const on = !SMALL.matches && $('#nav [aria-current]');
@@ -81,7 +81,7 @@ draw = (plain => () => {
     if (wasNav != null && wasNav !== on.offsetTop) soft(() => $('.navhi'), { transform: `translateY(${wasNav - on.offsetTop}px)` }, { transform: 'none' });
     wasNav = on.offsetTop;
   }
-  for (const b of document.querySelectorAll('#nav>button[data-view]')) b.title = document.body.classList.contains('slim') ? b.querySelector('span')?.textContent || '' : '';
+  for (const b of document.querySelectorAll('#nav>button[data-view],#nav>.barset')) b.title = document.body.classList.contains('slim') ? b.querySelector('span')?.textContent || '' : '';
   for (const [k, e] of [...document.querySelectorAll('.farbar i,#gotbar')].map((e, n) => [e.id || `far${n}`, e])) if (had.has(k) && had.get(k) !== e.style.width) glide(e, { width: had.get(k) }, { width: e.style.width }, 300);
 })(draw);
 

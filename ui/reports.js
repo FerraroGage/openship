@@ -34,7 +34,6 @@ const tally = (list, by) => {
   for (const r of m.values()) { r.gain = r.c == null ? null : r.t - r.c; r.margin = r.gain == null || !r.t ? null : r.gain / r.t; }
   return [...m.values()];
 };
-const byPart = list => { const got = new Set(list); return tally(FACTS().all.filter(f => got.has(f.o)), x => x.k).sort((a, b) => b.n - a.n || b.t - a.t); };
 
 // "Drain pump" as "Drain pumps". The same rules as in pack.rs, for the words that types of parts are made of.
 const plural = s => s.replace(/([a-z]+)(?=[^a-z]*$)/i, w => /(ss|x|z|ch|sh)$/i.test(w) ? `${w}es` : /s$|hardware$|tubing$|wiring$/i.test(w) ? w : /[^aeiou]y$/i.test(w) ? `${w.slice(0, -1)}ies` : /^(shelf|half)$/i.test(w) ? `${w.slice(0, -1)}ves` : `${w}s`);
@@ -181,6 +180,19 @@ const heat = list => {
 const barList = (rows, what) => { const v = rows.filter(x => x.k).sort((a, b) => b.t - a.t).slice(0, 7), top = Math.max(...v.map(x => x.t), 1); return v.length ? `<ul class="hb${what === 'brand' ? ' b2' : ''}">${v.map(x => `<li><button data-behind="${what}|${esc(x.k)}"><span class="split"><span>${esc(x.k)}</span><b>${whole(x.t)}</b></span><u style="width:${x.t / top * 100}%"></u><span class="split dim sm"><span>${x.n.toLocaleString()} sold</span><span>${x.gain == null ? 'Some have no cost' : `${whole(x.gain)} after cost`}</span></span></button></li>`).join('')}</ul>` : none(`Fill in the ${what === 'brand' ? 'brand' : 'type of part'} under Products to see this.`); };
 const tabs = (key, list, now) => `<div class="tabs small">${list.map(([k, t]) => `<button data-${key}="${k}" aria-pressed="${now === k}">${t}</button>`).join('')}</div>`;
 
+// What to order stands with the products (products.js has its tab).
+V.reorder = () => {
+  const r = reorder();
+  const suppliers = [...new Set(r.rows.map(x => x.i.supplier).filter(Boolean))].sort(); if (!suppliers.includes(S.supplier)) S.supplier = '';
+  r.rows = r.rows.filter(theirs);
+  const cover = pref('coverDays'), covers = [...new Set(['14', '30', '60', '90', cover])].sort((a, b) => a - b), rows = S.allReorder ? r.rows : r.rows.slice(0, 8), costs = r.rows.filter(x => x.cost != null);
+  const order = r.few ? none(`${r.days ? `Orders here go back ${many(r.days, 'day')}` : 'Orders here started today'}. After ${LITTLE} days this shows what to order and how much.`)
+    : `<div class="split wrap"><div class="headed"><p class="dim sm">Going by the last ${r.days} days</p>${tip(`Parts that waiting orders need are already taken off${coming().length ? ', and what’s on its way is counted in' : ''}.`)}</div><div class="covers">${suppliers.length ? `<label class="cover">From <select id="from-who" aria-label="Supplier"><option value="">everyone</option>${suppliers.map(v => `<option${v === S.supplier ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}<label class="cover">Enough for <select id="coverDays" data-set="coverDays">${covers.map(d => `<option value="${d}"${d === cover ? ' selected' : ''}>${d} days</option>`).join('')}</select></label></div></div>
+      ${r.rows.length ? grid(['Part', 'To spare', 'Sold a week', 'Lasts', 'Order', 'They cost'], rows.map(x => [`part|${x.i.id}`, partBtn({ i: x.i, k: x.i.id }), x.left < 0 ? `<span class="back"><span class="say">${-x.left} short</span></span>` : x.left.toLocaleString(), round(x.week).toLocaleString(), x.left <= 0 ? '<span class="back"><span class="say">Out</span></span>' : x.lasts <= 14 ? `<span class="ship"><span class="say">${many(Math.max(1, Math.floor(x.lasts)), 'day')}</span></span>` : many(Math.floor(x.lasts), 'day'), `<b>${x.order.toLocaleString()}</b>`, x.cost == null ? unknown : money(x.cost)]), 'order')
+      + `<div class="split wrap foot"><p class="dim sm">${many(r.rows.length, 'part')} to order${costs.length ? `, ${money(sum(costs.map(x => x.cost)))} in all${costs.length < r.rows.length ? ` for the ${costs.length} with a cost` : ''}` : ''}.</p><span class="acts" style="margin:0">${r.rows.length > 8 ? `<button class="btn" data-allreorder>${S.allReorder ? 'Show fewer' : `Show all ${r.rows.length}`}</button>` : ''}<button class="btn" data-ordercopy>Copy the list</button>${S.far ? '' : '<button class="btn" data-reorderfile>Save as a spreadsheet</button><button class="btn go" data-ordered>I ordered these</button>'}</span></div>` : none(`Nothing to order. What you have lasts ${r.cover} days or longer.`)}`;
+  return `<div class="col">${shelfHead('')}<div class="pane roomy" id="to-order">${headed('What to order', 'Worked out from what sold and what is on the shelf.', 'h2')}${S.orders.length ? order : none('This fills in once orders come in.')}</div></div>`;
+};
+
 V.reports = () => {
   const spans = [[7, '7 days'], [30, '30 days'], [90, '90 days'], ['year', 'This year'], ['own', 'Own dates']];
   const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}${S.far || limited() ? '' : '<span class="grow"></span><button class="btn" data-books>QuickBooks</button>'}</div>`;
@@ -195,15 +207,6 @@ V.reports = () => {
     now.known === now.orders ? '' : now.known ? `Costs and what is left count the ${now.known.toLocaleString()} of ${many(now.orders, 'order')} where every part has a cost.` : now.orders ? 'Fill in what parts cost under Products to see what is left.' : '',
     fees.length && bare.length ? `No fee is filled in for ${bare.join(', ')}, so nothing is taken off for ${bare.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' ');
   const money1 = `<div class="tiles">${tiles.map(([a, b, c]) => `<div><strong${/[a-z]/.test(a) ? ' class="txt"' : ''}>${a}</strong><span>${b}</span>${c ? `<small>${c}</small>` : ''}</div>`).join('')}</div>${whereTo(now, fees.length && !bare.length)}<p class="dim sm" style="margin-top:12px">${notes}${fees.length || S.far ? '' : ' <button class="link" data-feeset>Fill in what your stores charge</button> to see it after fees.'}</p>`;
-
-  // What to order
-  const suppliers = [...new Set(r.rows.map(x => x.i.supplier).filter(Boolean))].sort(); if (!suppliers.includes(S.supplier)) S.supplier = '';
-  r.rows = r.rows.filter(theirs);
-  const cover = pref('coverDays'), covers = [...new Set(['14', '30', '60', '90', cover])].sort((a, b) => a - b), rows = S.allReorder ? r.rows : r.rows.slice(0, 8), costs = r.rows.filter(x => x.cost != null);
-  const order = r.few ? none(`${r.days ? `Orders here go back ${many(r.days, 'day')}` : 'Orders here started today'}. After ${LITTLE} days this shows what to order and how much.`)
-    : `<div class="split wrap"><div class="headed"><p class="dim sm">Going by the last ${r.days} days</p>${tip(`Parts that waiting orders need are already taken off${coming().length ? ', and what’s on its way is counted in' : ''}.`)}</div><div class="covers">${suppliers.length ? `<label class="cover">From <select id="from-who" aria-label="Supplier"><option value="">everyone</option>${suppliers.map(v => `<option${v === S.supplier ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}<label class="cover">Enough for <select id="coverDays" data-set="coverDays">${covers.map(d => `<option value="${d}"${d === cover ? ' selected' : ''}>${d} days</option>`).join('')}</select></label></div></div>
-      ${r.rows.length ? grid(['Part', 'To spare', 'Sold a week', 'Lasts', 'Order', 'They cost'], rows.map(x => [`part|${x.i.id}`, partBtn({ i: x.i, k: x.i.id }), x.left < 0 ? `<span class="back"><span class="say">${-x.left} short</span></span>` : x.left.toLocaleString(), round(x.week).toLocaleString(), x.left <= 0 ? '<span class="back"><span class="say">Out</span></span>' : x.lasts <= 14 ? `<span class="ship"><span class="say">${many(Math.max(1, Math.floor(x.lasts)), 'day')}</span></span>` : many(Math.floor(x.lasts), 'day'), `<b>${x.order.toLocaleString()}</b>`, x.cost == null ? unknown : money(x.cost)]), 'order')
-      + `<div class="split wrap foot"><p class="dim sm">${many(r.rows.length, 'part')} to order${costs.length ? `, ${money(sum(costs.map(x => x.cost)))} in all${costs.length < r.rows.length ? ` for the ${costs.length} with a cost` : ''}` : ''}.</p><span class="acts" style="margin:0">${r.rows.length > 8 ? `<button class="btn" data-allreorder>${S.allReorder ? 'Show fewer' : `Show all ${r.rows.length}`}</button>` : ''}<button class="btn" data-ordercopy>Copy the list</button>${S.far ? '' : '<button class="btn" data-reorderfile>Save as a spreadsheet</button><button class="btn go" data-ordered>I ordered these</button>'}</span></div>` : none(`Nothing to order. What you have lasts ${r.cover} days or longer.`)}`;
 
   // Best and worst
   const parts = tally(list, x => x.k), by = S.partBy, ranked = parts.filter(x => x[by] != null).sort((a, b) => b[by] - a[by] || b.n - a.n), half = Math.min(5, Math.ceil(ranked.length / 2)), left = parts.length - ranked.length;
@@ -235,7 +238,6 @@ V.reports = () => {
     <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${mockup() ? '<p class="dim sm">Worked out from made-up orders.</p>' : ''}</section>
     ${box('Money', money1, 'span12')}
     ${box(p.days > 92 ? 'Sales by week' : 'Sales by day', salesBars(list, p), 'span12')}
-    ${box('What to order', order, 'span12', '', 'to-order')}
     ${box('Best parts', bestOf, 'span6', tabs('partby', [['gain', 'Profit'], ['margin', 'Margin'], ['n', 'Sold']], by))}
     ${box('Worst parts', worstOf, 'span6', `<span class="dim sm">By ${{ gain: 'profit', margin: 'margin', n: 'how many sold' }[by]}</span>`)}
     ${box('Not sold in 90 days', slowNow, 'span12')}
@@ -267,7 +269,7 @@ Object.assign(A, {
   behind(v) { const [what, k] = cutKey(v); S.dialog = { kind: 'behind', what, k }; draw(); },
   async openpart(id) { S.dialog = null; await A.big(+id); },
   openlist(v) { const [k, x] = cutKey(v); S.dialog = null; S.q = ''; S.by = { brand: '', kind: '', stock: '', [k]: x }; A.view('items'); },
-  openstore(k) { S.dialog = null; Object.assign(S, { store: k, service: '', dueBy: '', parcel: '', oq: '', door: '' }); S.view = 'orders'; A.tab('ready'); },
+  openstore(k) { S.dialog = null; Object.assign(S, NOSIFT, { store: k, oq: '' }); S.view = 'orders'; A.tab('ready'); },
   // Straight to the right place in Settings.
   feeset: () => openSet('Stores', '.fees'),
   async reorderfile() {

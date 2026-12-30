@@ -23,6 +23,35 @@ Labels are bought through your own Shippo account, so look at a few prices next 
 
 If you go by SKU, pick **By SKU** under **Settings, Orders and packing, Pack in this order**. To send out first what buyers paid shipping for, pick **Paid shipping first** there, and on the Orders page sort by **Shipping paid**. The amount stands beside an open order, for every store that says it. For a screen on the wall, see **Now and just packed** under **Monitors and phone**.
 
+### Where things are
+
+The order of things is the one you know. Only a few names differ.
+
+| ShipStation | OpenShip |
+|---|---|
+| Insights | **Reports**, and today on **Home** |
+| Orders, Awaiting Shipment | **Orders**, **To ship** |
+| On Hold, Shipped, Cancelled | The same, in the column beside the list |
+| Views | **Views**, below that. **By SKU**, **Shipping paid** and **Oldest first** are there from the start |
+| Tag, Assign, Hold, Other Actions | **Tag**, **Assign**, **Hold** and **More**, above the list once you pick orders |
+| Rate, Create Label | **Get the price**, then **Buy and print**, below the picked order |
+| Shipments, End of Day | **Shipments**, **End of the day** |
+| Returns | **Returns** |
+| Products, Inventory, Purchase Orders | **Products**, with **Count**, **To order** and **Deliveries** |
+| Customers | **Buyers** |
+
+## The list of orders
+
+Beside the list stand **To ship**, **On hold**, **Shipped** and **Cancelled** with their counts, then your views and your stores. In a narrow window they are tabs above it. Tick orders, and the row above the list has what you can do with them: **Print labels**, **Hold**, **Tag**, **Assign** and **More**. **Print labels** shows the price first and never buys by itself.
+
+**Columns** picks what the list shows: age, order date, state, notes, shipping paid, tags, weight and more. Drag a heading to another place, or drag the line between two headings to change the width. **Usual columns** puts everything back.
+
+The picked order has the same sections in the same order every time: Items, Notes, Tags, Buyer, Shipping, Money, More. Press a heading to fold one, and it stays that way.
+
+## The side bar
+
+Every kind of thing has a page of its own. **Change this side bar**, at the bottom of it or under **Settings, Look**, puts the pages in your own order and hides the ones that you never use. On a phone the bar has Home, Orders, Pack and Products, and **More** has the rest.
+
 ## Shopify
 
 The quickest one, about five minutes.
@@ -135,8 +164,8 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 
 - **One box for several orders.** When a buyer has more than one order waiting for the same address, a line above the list says so. In one box you pay for one label, and each store still gets the tracking number for its own order. **Take them apart** undoes it until the label is bought. If one of them is cancelled at the store, the other stands on its own again.
 - **Several boxes for one order.** Open the order and press **Split into boxes**. Each box gets its own label, and the store hears what was in which. **Put back in one box** undoes it.
-- **Tags.** Under **Tags** in the side panel, for one order or for all that you picked. **Filter** shows only the ones with a tag.
-- **Saved filters.** Set the filters, or search for something, and press **Save these filters**. They stand above the list with their count.
+- **Tags.** Under **Tag** above the list, or **Tags** beside an order, for one or for all that you picked. **Filter** shows only the ones with a tag.
+- **Views.** Set the filters, or search for something, and press **Save this view**. They stand under **Views** with their count.
 - **Pick list.** Everything to fetch for the orders in the list, shelf by shelf. Tick it off on the PC or on a phone, or print it.
 - **Weights.** Pick orders of different kinds and press **Fill them in** to weigh them all in one go.
 
@@ -144,7 +173,7 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 
 **New order** on the Orders page is for a call, a visit, or anything else that has to go out. Paste a whole address into the name box, and it sorts itself into the right fields. Add your parts by name or number, or type something that isn't on your list. The order is packed, shipped and counted like any other, and no store hears about it. **Change it** and **Delete it** work until it has a label.
 
-Tick **Keep this address for next time**, and the buyer stands in the address book. The next time they come up as soon as you start typing. The list is under **Settings, Orders and packing, Advanced**.
+Tick **Keep this address for next time**, and the buyer stands in the address book. The next time they come up as soon as you start typing. The list is on the page **Buyers**, under **Address book**.
 
 **Change the address**, beside an order from a store, sends that one order somewhere else. The store isn't told. If the buyer changes the address there later, theirs counts again.
 
@@ -178,9 +207,9 @@ A box, a service, a signature and cover under one name, like "Small, ground". Se
 
 ## Buyers
 
-Beside an order it says when that buyer ordered before. Press it to see all their orders, what they paid and what they usually buy. The three dots on the Orders page have **Buyers**, with everybody in one list, and **Save as a spreadsheet** for the orders that the list shows.
+Beside an order it says when that buyer ordered before. Press it to see all their orders, what they paid and what they usually buy. The page **Buyers** has everybody in one list. The three dots on the Orders page have **Save as a spreadsheet** for the orders that the list shows.
 
-**Block this buyer** puts their new orders on hold as they come in, with the reason beside them. It goes by the email, the street, or the name with the ZIP code. Nothing is cancelled, and the buyer isn't told.
+**Block this buyer** puts their new orders on hold as they come in, with the reason beside them. It goes by the email, the street, or the name with the ZIP code. Nothing is cancelled, and the buyer isn't told. **Buyers**, **Blocked** has the list.
 
 ## The packing slip
 
@@ -205,7 +234,7 @@ Under **Settings**, **Shipping**, **Rules**. A rule looks at every new order as 
 All of it is under **Products**.
 
 - **Deliveries**: scan each part as it comes out of the box, or type its name or number. Every row says which shelf it goes to. Nothing changes until you press **Put parts on the shelf**.
-- **What to order**, under Reports, makes a list for each supplier. **Copy the list** puts it in an email, and **I ordered these** remembers it, so that the delivery can be checked against it when it comes.
+- **To order** makes a list for each supplier. **Copy the list** puts it in an email, and **I ordered these** remembers it, so that the delivery can be checked against it when it comes.
 - **Count**: pick a shelf and scan what is there, or scan a part once and type how many. It shows what is different before you save, and **Undo** takes the whole count back.
 - A code that no part has yet can be given to a part, and is known from then on.
 - With a phone, **Scan** opens its camera. See [Scanning with the phone](#scanning-with-the-phone).
@@ -277,16 +306,16 @@ Fill in where you ship from under **Settings** first.
   - Type what each empty box weighs under **Your boxes**, so that the weight on the label is right for each of them.
   - Orders with the same things in them all go in the same box, the one that costs the least for all of them together. In a big group the other boxes are tried with the first orders, and the best one of them with the rest. When you price many different orders at once, only the first kinds get other boxes tried.
   - A box that you or a rule picked stays. **Let the app pick**, in the list of boxes, takes that back. To turn all of this off, open **Settings**, **Shipping**, **Try other boxes for a lower price**.
-- **Price of a box.** Under **Filter** on the Orders page. It shows what a box would cost to any ZIP code, without an order.
+- **Price of a box.** On the page **Shipments**. It shows what a box would cost to any ZIP code, without an order.
 - **Return label.** On an order that went out. Save it as a PDF for the buyer, or print it. USPS, UPS and FedEx charge for it when it's used.
 - **Cancel the label.** Until somebody scans it. The order waits again, its parts are back on the shelf, and the money comes back at Shippo in about two weeks. If the store already has the tracking number, put the new one in there yourself.
 - **A USB scale.** Plug it in and switch it on. Put a box on it, and the weight fills in by itself on the Pack page and beside an order. What you typed or saved before stays until you press **Use it**. When the same box is still on it at the next order, take it off first. The usual USB shipping scales work without a driver. One that only connects by Bluetooth doesn't.
-- **USPS pickup.** On the **Shipped** tab, under **Filter**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
-- **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
+- **USPS pickup.** On the page **Shipments**, under **End of the day**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
+- **USPS form for today.** On the page **Shipments**, under **End of the day**. The driver scans that one page in place of every box.
 
 ## When something comes back
 
-Open the order under **Shipped** and press **It came back**. Say how many are still good and how many are no good, and why. The good ones are counted on the shelf again right away. **Change it** puts a mistake right, and the count follows. The money goes back to the buyer in the store itself.
+The page **Returns** shows what is on the way back, what came back, what was refunded, and the replacements you sent. Press **Start a return** there, or open any order that went out. A **Return label** goes to the buyer. When the box is here, press **It came back**. Say how many are still good and how many are no good, and why. The good ones are counted on the shelf again right away. **Change it** puts a mistake right, and the count follows. The money goes back to the buyer in the store itself.
 
 ## Sending a replacement
 
@@ -330,7 +359,7 @@ The label comes as a PDF that opens by itself, because it can have up to four pa
 
 ## Where a parcel is
 
-Shipped orders show whether the parcel is on its way, out for delivery, delivered, or has a problem. The app looks by itself every few hours and stops when it has arrived, or after 45 days. **Where is it** looks right away, and the button next to it opens the carrier's own page. On the **Shipped** tab you can show only the ones with a problem, or the ones that haven't moved for 5 days.
+Shipped orders show whether the parcel is on its way, out for delivery, delivered, or has a problem. The app looks by itself every few hours and stops when it has arrived, or after 45 days. **Where is it** looks right away, and the button next to it opens the carrier's own page. The page **Shipments** can show only the ones with a problem, or the ones that haven't moved for 5 days.
 
 If you sent something without a label from here, mark it as shipped and type in its tracking number. The app follows USPS numbers when USPS is connected and the parcel was sent with your own USPS account. For the others it opens the carrier's page.
 
@@ -458,7 +487,7 @@ Under **Stores**, new orders can come in like on a real day: one, five, a rush o
 
 - **Money** compares with the same number of days before, once orders here go back that far. What is left counts only orders where every part has a cost. Costs are filled in under **Products**.
 - **Fees** are empty until you fill in your percentage for each store under **Settings, Stores, Advanced**. There is a place for a fixed fee on each order too, like 30 cents. Then you also see what is left after fees.
-- **What to order** goes by the last 90 days, or by all there is once that is 14 days. It takes off what waiting orders need. A part that sold once shows up only when it is out.
+- **To order**, under Products, goes by the last 90 days, or by all there is once that is 14 days. It takes off what waiting orders need. A part that sold once shows up only when it is out.
 - **Packing speed** runs from one **Next** to the following one. Breaks of more than 20 minutes don't count.
 - **Shipping** knows how long parcels take only for the ones it can follow.
 
@@ -489,7 +518,7 @@ A round **i** beside a word explains it. Press it, or keep the mouse on it for a
 
 ## Sizes and motion
 
-Drag the gap beside the side bar, or the one between two panels, to make them wider or narrower. A very narrow side bar shows only its pictures. Press a gap twice to put it back, or use **Put them all back** under **Settings, Look, Advanced**. With the keyboard, the arrow keys do the same.
+Drag the gap beside the side bar, or the one between two panels, to make them wider or narrower. The voice on the Pack page and the answer in the Inbox can be made higher the same way. A drag starts after a few pixels, so a press never moves anything, and Esc calls it off. A very narrow side bar shows only its pictures. Press a gap twice to put it back, or use **Put them all back** under **Settings, Look, Advanced**. With the keyboard, the arrow keys do the same.
 
 **Move things softly**, on the same page, turns the motion off.
 
@@ -588,7 +617,7 @@ It can't buy labels. Your network isn't encrypted, so use it only on a network t
 Does somebody else pack with you? Under **Settings**, **People**, press **Add people** and start with yourself. You need a PIN. Then add the others and pick what each may do:
 
 - **Everything.**
-- **Packing and buying labels.** They see Orders, Pack and Products.
+- **Packing and buying labels.** They see Orders, Pack, Shipments, Returns and Products.
 - **Only packing.** The same, without buying labels.
 
 OpenShip then asks who's there when it opens, and shows the name at the bottom left. Press it to switch. Each order remembers who packed it, and Reports adds it up.

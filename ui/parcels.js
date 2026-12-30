@@ -32,12 +32,6 @@ const parcelPart = o => {
 };
 const carrierOf = n => { const w = String(n || '').toLowerCase().split(/[ _-]/)[0]; return Object.keys(CARRIERS).find(k => k === w); };
 
-// Home
-const parcelCounts = () => {
-  const all = S.orders.filter(onRoad); if (!all.length) return '';
-  return `<section class="panel span12"><div class="top"><h2>Parcels</h2></div><div class="pcount">${PARCELS.slice(0, 4).map(([k, t, f]) => { const n = all.filter(f).length; return `<button data-parcels="${k}"><strong class="${n && k === 'problem' ? 'back' : ''}">${n && k === 'problem' ? `<span class="say">${n}</span>` : n}</strong><em>${t}</em></button>`; }).join('')}</div></section>`;
-};
-
 // The prices from every carrier, for the panel on the right of the orders.
 const daysWord = c => c.days ? many(c.days, 'day') : 'Days not given';
 const rateRow = (c, q) => `<button data-rate="${esc(c.key)}" aria-pressed="${c.key === q.picked}"><span><span class="svc">${esc(c.service)}</span><small>${[daysWord(c), c.cheapest && '<b>Cheapest</b>', c.quickest && '<b>Quickest</b>', c.swaps?.length && (c.swaps.length > 1 ? 'in other boxes' : `in the ${esc(c.swaps[0].to.name) || `${boxSides(c.swaps[0].to)} box`}`)].filter(Boolean).join(', ')}</small></span><span class="num">${money(c.total)}</span></button>`;
@@ -87,5 +81,5 @@ Object.assign(A, {
   },
   async carrierpage(id) { await call('track_page', { id: +id }); },
   async parcelno(id) { await call('track_number', { id: +id, number: $('#parcelno').value }); await again(); if (S.orders.find(o => o.id === +id)?.label.tracking) say('Saved. Press Where is it to look for it.'); },
-  parcels(k) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', oq: '', door: '', parcel: k }); A.tab('shipped'); },
+  parcels(k) { A.view('shipments'); A.where(k); },
 });

@@ -4,9 +4,11 @@
 .grip:hover::after{opacity:.75}.grip:is(.on,:focus-visible)::after{opacity:1;height:88px;margin-top:-44px;background:var(--one)}
 #app>.grip{left:calc(var(--navw) - 5px);z-index:4}
 :is(.two,.pack,.mgrid)>.grip[data-grip=side]{right:var(--sidew)}:is(.two,.pack,.setp)>.grip[data-grip=tree]{left:var(--treew)}.setp>.grip{bottom:auto;height:calc(100vh - 100px)}
+.withcol>.grip[data-grip=list]{left:var(--listw)}
+.grip.flat{position:relative;grid-row:2;grid-column:1;align-self:start;left:0;right:0;width:auto;height:12px;margin-top:-12px;top:auto;bottom:auto;cursor:row-resize}.grip.flat::after{left:50%;top:5px;width:44px;height:3px;margin:0 0 0 -22px}.grip.flat:is(.on,:focus-visible)::after{width:88px;height:3px;margin:0 0 0 -44px}
 .mgrid>.grip[data-grip=tree]{left:min(var(--tree,300px),40vw)}.mgrid>.grip[data-grip=side]{right:min(var(--side,270px),40vw)}
 .grip[data-grip=split]{right:-12px}.pv>*{position:relative;overflow:visible}
-.sizing,.sizing *{cursor:col-resize!important}.sizing iframe{pointer-events:none}
+.pulling,.pulling *{cursor:col-resize!important;user-select:none}.pully,.pully *{cursor:row-resize!important}.pulling iframe{pointer-events:none}
 @media(max-width:900px){.grip{display:none}}
 @media(min-width:901px) and (max-width:1080px){.pack:not(.left)>.grip{right:min(var(--side,236px),40vw)}}
 @media(min-width:1081px){.home{grid-template-columns:repeat(7,minmax(0,calc((var(--split,58%) - 78px)/7))) repeat(5,minmax(0,1fr))}.home>.span7{position:relative}}

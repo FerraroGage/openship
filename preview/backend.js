@@ -62,6 +62,10 @@
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
     }));
     orders.sort((a, b) => b.placed.localeCompare(a.placed));
+    // Something for the page Returns to show.
+    const out = orders.filter(o => o.status === 'shipped' && !o.refunded && o.track?.state === 'delivered');
+    for (const [n, why] of [[4, 'fit'], [11, 'unneeded']]) if (out[n]) Object.assign(out[n], { why, back: { state: 'bought', carrier: 'USPS', service: 'USPS Ground Advantage', tracking: `PREVIEW${3000 + n}`, cost: 640, at: stamp(30 + n) } });
+    for (const [n, why, good] of [[7, 'fit', 1], [15, 'broken', 0], [21, 'wrong', 1]]) if (out[n]) Object.assign(out[n], { why, returned: { at: stamp(20 * n), shelf: out[n].lines.map((l, i) => i || !good ? 0 : 1), broken: out[n].lines.map((l, i) => i || good ? 0 : 1) } });
   };
   const fill = () => { [items, history, next, before, orders, run] = [[], {}, 1, null, [], null]; samples(); };
   fill();

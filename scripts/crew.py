@@ -42,7 +42,7 @@ try:
     a.click("#dlg .whos button:nth-child(2)")
     wait("Sam", lambda: a.text("nav .here span") == "Sam")
     wait("the orders", lambda: a.js("return S.orders.length") == 3)
-    eq("what Sam sees", a.js("return [...document.querySelectorAll('nav [data-view]')].map(b=>b.dataset.view)"), ["orders", "pack", "items"])
+    eq("what Sam sees", a.js("return [...document.querySelectorAll('nav [data-view]')].map(b=>b.dataset.view)"), ["orders", "pack", "shipments", "returns", "items"])
     a.shot("crew-sam")
     closed = [no(a, "label_cancel", "{id:1}"), no(a, "store_unlink", "{store:'shopify'}"), no(a, "crew_drop", "{id:1}"), no(a, "set", "{key:'limitEach',value:'9999'}"), no(a, "set", "{key:'who',value:'Alex'}"), no(a, "price", "{ids:[1],fast:false}"), no(a, "restore", "{name:'x'}")]
     eq("everything else is closed", [t for t in closed if "may do everything" not in t], [])
