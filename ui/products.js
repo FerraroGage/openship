@@ -42,7 +42,7 @@ const guard = f => async (...a) => { try { return await f(...a); } catch (e) { s
 
 let timer;
 function say(text, o = {}) {
-  $('#toast').innerHTML = `<div class="toast"><span>${esc(text)}</span>${o.label ? `<button data-label="${o.label}">Print label</button>` : ''}${o.view ? `<button data-view="${o.view}">${esc(o.go)}</button>` : ''}${o.page ? `<button data-page="${o.page}">${esc(o.go)}</button>` : ''}${o.undo ? '<button data-undo>Undo</button>' : ''}</div>`;
+  $('#toast').innerHTML = `<div class="toast"><span>${esc(text)}</span>${o.label ? `<button data-label="${o.label}">Print label</button>` : ''}${o.view ? `<button data-view="${o.view}">${esc(o.go)}</button>` : ''}${o.page ? `<button data-page="${o.page}">${esc(o.go)}</button>` : ''}${o.undo ? '<button data-undo>Undo</button>' : ''}${o.act ? `<button data-${o.act}>Undo</button>` : ''}</div>`;
   clearTimeout(timer);
   timer = setTimeout(quiet, 9000);
 }
@@ -216,7 +216,7 @@ const within = (i, p) => !p || i.place === p || i.place.startsWith(p + ',');
 
 // Screens
 
-const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ['arrive', 'Deliveries', coming().length || ''], ['count', 'Count'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
+const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ...(limited() ? [] : [['reorder', 'To order']]), ['arrive', 'Deliveries', coming().length || ''], ['count', 'Count'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
 
 // The bigger view
 
@@ -224,7 +224,7 @@ const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['p
 const turns = () => { const l = matches(), o = find(S.item); return l.includes(o) ? l : inOrder(S.items); };
 const has = o => o.photo && o.photo !== 'none';
 const shot = o => `<button class="pv-pic${has(o) ? ' real' : ''}" data-zoom${has(o) ? ' aria-label="Zoom in or out" title="Click to zoom in"' : ' tabindex="-1" aria-hidden="true"'}>${photoOf(o, 'full')}</button>${has(o) ? '' : `<p class="dim sm">${o.photo === 'none' ? 'No photo, so this is a drawing.' : 'No photo yet, so this is a drawing.'}</p>`}
-  <div class="acts"><button class="btn" data-seek="${o.id}"${S.looking ? ' disabled' : ''}>${S.looking === o.id ? 'Looking…' : has(o) ? 'Find another photo' : 'Find a photo'}</button><button class="btn" data-mine="${o.id}">Use my own</button>${has(o) ? `<button class="btn" data-bare="${o.id}">Remove photo</button>` : ''}</div>`;
+  <div class="acts"><button class="btn" data-seek="${o.id}"${S.looking ? ' disabled' : ''}>${S.looking === o.id ? 'Looking…' : has(o) ? 'Find another photo' : 'Find a photo'}</button><button class="btn" data-mine="${o.id}">Use my own</button>${S.far ? '' : `<button class="btn" data-morepics="${o.id}">Look for more pictures</button>`}${has(o) ? `<button class="btn" data-bare="${o.id}">Remove photo</button>` : ''}</div>`;
 const gained = o => { const g = gain(o), p = dollars(o.price); return g == null ? '<span class="dim">Fill in price and cost</span>' : `<b>${money(g)}</b>${p ? ` <span class="dim sm">${pct(g, p)}% of the price, before postage and fees</span>` : ''}`; };
 const modelRows = o => { const q = squash(S.models), l = listOf(o.fits).filter(m => !q || squash(m).includes(q)); return l.map(m => `<li>${esc(m)}</li>`).join('') || `<li class="dim">No model like that.</li>`; };
 const models = o => {
@@ -250,27 +250,29 @@ const V = {
     const side = S.adding ? adder() : S.item ? detail(find(S.item)) : '', n = COLUMNS.length;
     const list = S.items.length
       ? `<table class="parts"><thead><tr>${pref('showImages') === '1' ? '<th class="c-pic"><span class="gone">Picture</span></th>' : ''}${COLUMNS.map(heading).join('')}</tr></thead><tbody id="rows">${table()}</tbody></table>`
-      : `<div class="empty"><p>Nothing here yet. Add your first item, or bring in a spreadsheet you already have.</p><div class="acts"><button class="btn go" data-new>Add item</button><button class="btn" data-import>Import spreadsheet</button></div></div>`;
+      : `<div class="empty"><p>Nothing here yet. Add your first item, or bring in a spreadsheet you already have.</p><div class="acts"><button class="btn go" data-new>Add item</button><button class="btn" data-import>Import spreadsheet</button>${S.far ? '' : '<button class="btn" data-switch>Move from ShipStation</button>'}</div></div>`;
     return `<div class="col${S.items.length ? ' three' : ''}"><div class="head"><h1>Products</h1>${ptabs()}<span class="grow"></span><button class="btn" data-import>Import spreadsheet</button><button class="btn go" data-new>Add item</button></div>${S.items.length ? partTools() : ''}
       <div class="${side ? 'two' : 'col'}" ${side ? '' : 'style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat partlist">${list}</div>${side}</div></div>`;
   },
   // Everything about one part, over the whole window.
   part() {
     const o = find(S.item), l = turns(), at = l.indexOf(o), own = (f, t, hint = '') => field(o, f, t, '', `placeholder="${hint}"`).replace('</div>', `<button class="btn sq" data-copy="${f}" aria-label="Copy ${esc(t)}" title="Copy">${icon('copy')}</button></div>`);
-    const sec = (name, title, body, right = '') => `<section class="panel pv-${name}"><div class="split"><h2>${title}</h2>${right}</div>${body}</section>`;
-    return `<div class="col"><div class="head pv-head"><button class="btn" data-leave>${icon('left')}Back</button><h1 id="title">${esc(o.name)}</h1><span class="grow"></span><span class="dim num">${at + 1} of ${l.length.toLocaleString()}</span><button class="btn sq" data-turn="-1" aria-label="The one before" title="The one before"${at < 1 ? ' disabled' : ''}>${icon('left')}</button><button class="btn sq" data-turn="1" aria-label="The next one" title="The next one"${at > l.length - 2 ? ' disabled' : ''}>${icon('right')}</button></div>
-      <div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${frontPart(o)}${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
-      <div class="pv-right"><div class="pv-in"><div>
-        ${sec('nums', 'Numbers', NUMBERS.map(n => own(...n)).join('') + `<div class="f"><span class="dim lab">OpenShip no.</span><span class="mono text">${o.no}</span><button class="btn sq" data-copy="no" aria-label="Copy the OpenShip number" title="Copy">${icon('copy')}</button></div>`)}
-        ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
-        ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.care(o) + F.notes(o))}
-      </div><div>
-        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${roomPart(o)}${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
-        ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
-        ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
-        ${sec('orders', 'Last orders', lastOrders(o.id))}
-        ${sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`)}
-      </div></div></div></div></div>`;
+    const sec = (name, title, body, right = '') => `<section class="panel pv-${name}" style="order:${areasKept('part').order.indexOf(name) + 1}"><div class="split"><h2>${title}</h2>${right}</div>${body}</section>`;
+    const parts_ = {
+      nums: () => sec('nums', 'Numbers', NUMBERS.map(n => own(...n)).join('') + `<div class="f"><span class="dim lab">OpenShip no.</span><span class="mono text">${o.no}</span><button class="btn sq" data-copy="no" aria-label="Copy the OpenShip number" title="Copy">${icon('copy')}</button></div>`),
+      fits: () => sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`),
+      about: () => sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.care(o) + F.notes(o)),
+      stock: () => sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${roomPart(o)}${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`),
+      how: () => sec('how', 'How to install it', howPart(o), tip(HOWTIP)),
+      kit: () => S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o)),
+      sold: () => sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`),
+      orders: () => sec('orders', 'Last orders', lastOrders(o.id)),
+      past: () => sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`),
+    }, left = ['nums', 'fits', 'about'], on = areasOn('part'), side = f => on.filter(k => left.includes(k) === f).map(k => parts_[k]()).join(''), moving = S.arrange === 'part';
+    if (moving && SMALL.matches) return areaPanel('part');
+    return `<div class="col"><div class="head pv-head"><button class="btn" data-leave>${icon('left')}Back</button><h1 id="title">${esc(o.name)}</h1><span class="grow"></span><span class="dim num">${at + 1} of ${l.length.toLocaleString()}</span><button class="btn sq" data-turn="-1" aria-label="The one before" title="The one before"${at < 1 ? ' disabled' : ''}>${icon('left')}</button><button class="btn sq" data-turn="1" aria-label="The next one" title="The next one"${at > l.length - 2 ? ' disabled' : ''}>${icon('right')}</button>${moving ? '' : arrangeBtn(true)}</div>
+      <div class="packwrap${moving ? ' on' : ''}"><div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${frontPart(o)}${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
+      <div class="pv-right"><div class="pv-in"><div>${side(true)}</div><div>${side(false)}</div></div></div></div>${moving ? areaPanel('part') : ''}</div></div>`;
   },
   places() {
     const count = p => S.items.filter(i => within(i, p)).length, none = S.items.filter(i => !i.place).length;
@@ -318,7 +320,7 @@ const D = {
     const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost', 'Supplier', 'SKU', 'Weight', 'Box length', 'Box width', 'Box height', 'Size', 'ASIN', 'How to pack it'];
     const one = f => `<div class="map"><label for="m-${f}">${names[f]}</label><select id="m-${f}" data-map="${f}"><option value="">Leave empty</option>${d.headers.map((h, c) => `<option value="${c}"${d.guess[f] === c ? ' selected' : ''}>${esc(h || `Column ${c + 1}`)}</option>`).join('')}</select><span class="dim sm">${esc(d.guess[f] == null ? '' : d.sample.map(r => r[d.guess[f]]).filter(Boolean).join(' / '))}</span></div>`;
     const rest = [...names.keys()].filter(f => !d.first.includes(f)), counted = d.guess[3] != null || d.guess[14] == null;
-    return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>
+    return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>${d.headers.some(h => /^(warehouselocation|fillsku|useproductname)$/i.test(h)) ? '<p class="warn sm swhint">This file is from ShipStation. Tags, addresses and past shipments can come along too. <button class="link" data-switch>Move everything at once</button></p>' : ''}
       ${d.first.map(one).join('')}
       ${rest.length ? fold('import/rest', 'Not in this file', many(rest.length, 'column'), rest.map(one).join('')) : ''}
       ${!counted ? '<p class="dim sm" style="margin-top:12px">This file has no counts, so what you have stays as it is and new parts start at 0. Weights and boxes come along.</p>' : S.items.length ? `<h3 style="margin-top:18px">If an item is already in your list</h3>${[['skip', 'Leave mine as it is'], ['replace', 'Use the count from the spreadsheet'], ['add', 'Add the counts together']].map(([v, t]) => `<div class="ck"><input type="radio" name="rep" id="r-${v}" value="${v}"${d.repeat === v ? ' checked' : ''}><label for="r-${v}">${t}</label></div>`).join('')}` : ''}
@@ -340,11 +342,10 @@ let drawnAt = '', drawnFor = '';
 function draw() {
   const a = document.activeElement?.id, at = a && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const from = document.body.dataset.view, tops = [...document.querySelectorAll('.pane,.page,.side,.pv-right')].map(p => p.scrollTop);
-  const wait = S.orders.filter(o => o.status === 'ready').length, few = document.body.classList.toggle('few', limited()), bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v === 'news' ? 'inbox' : v;
+  document.body.classList.toggle('few', limited());
   if (hopping && $('#nav').firstChild) $('#nav').replaceChildren($('#nav').firstChild); else $('#nav').innerHTML = `<button class="name" data-hop>${LOGO}OpenShip</button>`;
   if (!hopping) pose(0);
-  $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ...(inboxShown() ? [['inbox', 'Inbox', 'mail']] : []), ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ...(devicesTab() ? [['devices', 'Devices', 'phone']] : []), ['set', 'Settings', 'gear'], ['more', 'More', 'more']].filter(x => !few || !CLOSED.includes(x[0]))
-      .map(([k, t, i]) => `<button data-view="${k}"${own(S.view) === k || k === 'more' && ['reports', 'stores', 'devices', 'set'].includes(S.view) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span>${k === 'orders' && wait ? `<i aria-label="${wait} to ship">${wait}</i>` : k === 'inbox' && unread() ? `<i aria-label="${unread()} not read">${unread()}</i>` : k === 'stores' && bad ? `<i class="bad" aria-label="${bad} needs you">${bad}</i>` : ''}</button>`).join('') +
+  $('#nav').insertAdjacentHTML('beforeend', sideBar() +
     crewButton() + (S.update ? `<div class="up"><p class="sm">Version ${esc(S.update)} is ready.</p><button class="btn" data-install>Restart now</button></div>` : ''));
   // What draw's helpers have added since goes first, because it isn't in the new page.
   const same = placeKey() === drawnAt; drawnAt = placeKey();
@@ -352,7 +353,7 @@ function draw() {
   else $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk', 'hand'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'pics', 'news', 'newnews', 'newsyes', 'folk', 'hand', 'startback'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   if (inside && S.dialog.kind === drawnFor) morph($('#dlg'), inside); else $('#dlg').innerHTML = inside;
   drawnFor = S.dialog?.kind;
   $('#app').inert = !!S.dialog;
@@ -556,7 +557,7 @@ const A = {
 };
 document.addEventListener('click', guard(async e => {
   if (e.target.closest('td.ck')) return;
-  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind]');
+  const t = e.target.closest('button:not(.nm),tr[data-i],tr[data-o],tr[data-pickgroup],tr[data-behind],tr[data-buyrow]');
   if (!t || t.disabled) return;
   const [k, v] = Object.entries(t.dataset)[0] || [];
   if (A[k]) await A[k](v, e);

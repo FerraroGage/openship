@@ -7,6 +7,7 @@ async function start() {
     take(s.items);
     Object.assign(S, { orders: s.orders, ordersNo: s.orders_no, settings: s.settings, version: s.version, update: s.update });
     if (s.settings.colors && s.settings.colors !== localStorage.colors) { localStorage.colors = s.settings.colors; paint(); }
+    if (!S.far) localStorage.partShow = s.settings.partShow || '';
     if (!opened && V[pref('startPage')]) S.view = pref('startPage');
     if (limited()) S.view = 'pack';
     if (!opened) openSetup();
@@ -22,8 +23,8 @@ async function start() {
     $('#app').innerHTML = `<div class="empty text" style="grid-column:1/-1">${esc(e)}</div>`;
   }
 }
-// Redrawing under someone's typing would be rude.
-const calm = () => !S.dialog && !S.setup && !(S.view !== 'pack' && document.activeElement?.matches('input:not([type=checkbox]),textarea'));
+// Redrawing under someone's typing, or while something is being dragged, would be rude.
+const calm = () => !S.dialog && !S.setup && !pulled?.on && !(S.view !== 'pack' && document.activeElement?.matches('input:not([type=checkbox]),textarea'));
 // A small note in the corner. It never covers the work, and the new version waits until the app is closed or restarted.
 const news = () => {
   $('#news').innerHTML = S.update && S.told !== S.update ? `<div class="newsbox"><h3>OpenShip ${esc(S.update)} is ready</h3><p class="dim">Finish what you’re doing first. It goes in when you restart or close the app, and your list stays as it is.</p><div class="acts"><button class="btn go" data-install>Restart now</button><button class="btn" data-later>Later</button></div></div>` : '';

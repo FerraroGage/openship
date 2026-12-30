@@ -55,6 +55,7 @@ const PACKERS: &[&str] = &[
     "stores_now", "stock_now", "carriers_now", "fronts", "mail_now", "sync", "mark_shipped", "practice_now",
     "printers", "print", "preview", "slips", "pick_print", "save_labels",
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "sound_now", "mic_find", "speaker_test", "helper_now",
+    "video_open",
     "set", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point",
 ];
 /// What costs money.
@@ -62,7 +63,7 @@ const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "order_from
 /// Settings about how the packing looks and sounds.
 const THEIRS: &[&str] = &[
     "colors", "scanBeep", "showImages", "groupOrders", "orderSort", "orderView", "itemSort", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "packOrder",
-    "words", "sayParts", "speed", "volume", "sounds", "mic", "micName", "speaker", "speakerName", "boost", "screens", "bigScreen", "nextSpot", "autoNext", "packLook", "packSort",
+    "words", "sayParts", "speed", "volume", "sounds", "mic", "micName", "speaker", "speakerName", "boost", "screens", "bigScreen", "nextSpot", "autoNext", "packLook", "packSort", "orderCols", "partShow", "pageParts",
 ];
 
 fn hidden(pin: &str, salt: &str) -> String {

@@ -46,11 +46,18 @@ export async function tour(p, out, tag, touch, far) {
     for (const w of await p.evaluate(wrong, touch)) bad.push(`${tag} ${n}: ${w}`);
   };
   const click = async q => { await p.locator(q).first().click({ timeout: 5000 }); await nap(120); };
-  const small = await p.evaluate(() => SMALL.matches), view = async v => { if (small && ['reports', 'stores', 'set'].includes(v)) await click('nav [data-view=more]'); await click(small && ['reports', 'stores', 'set'].includes(v) ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
+  const small = await p.evaluate(() => SMALL.matches), view = async v => { const far_ = small && !['home', 'orders', 'pack', 'items'].includes(v); if (far_) await click('nav [data-view=more]'); await click(far_ ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
   await view('home'); await pic('home'); if (small) await pic('home', true);
   await view('orders'); await pic('orders'); const shape = async k => { if (small) { await click('[data-ordermenu=""]'); await nap(120); } await click(`${small ? '#dlg' : '.head'} [data-orderview="${k}"]`); };
-  await shape('full'); await pic('orders-medium'); await shape('most'); await pic('orders-most'); await shape(''); await click('[data-ordermenu=""]'); await pic('orders-menu');
-  await click('#dlg [data-ordermenu=buyers]'); await pic('buyers'); await click('#buyerrows [data-buyer]'); await pic('buyer'); await click('#dlg [data-shut]');
+  await shape('full'); await pic('orders-medium'); await shape('most'); await pic('orders-most'); await shape(''); await click('[data-ordermenu=""]'); await pic('orders-menu'); await click('#dlg [data-shut]');
+  if (!small) { await click('[data-columns]'); await pic('columns'); await click('#dlg [data-shut]'); }
+  // The other pages with a list and what opens from it.
+  await view('shipments'); await pic('shipments'); await click('.lines tr[data-o]'); await pic('shipment', small); if (small) await click('[data-goback]');
+  // The USPS form and the pickup are only done on the PC.
+  if (far) { if (await p.locator('[data-endday]').count()) bad.push(`${tag}: “End of the day” shows over the link`); } else { await click('[data-endday=""]'); await pic('endday'); await click('#dlg [data-shut]'); }
+  await view('returns'); await pic('returns'); await click('[data-startback]'); await pic('return-new'); await click('#dlg [data-shut]');
+  await view('buyers'); await pic('buyers'); await click('.lines [data-buyrow]'); await pic('buyer'); if (small) await click('[data-goback]');
+  await view('orders');
   if (await p.locator('[data-handnew]').count()) { await click('[data-handnew]'); await pic('hand'); await p.fill('#handq', 'belt'); await click('#handrows button'); await pic('hand-part'); await click('#dlg .acts [data-shut]'); } await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
   await p.evaluate(() => { document.querySelector('#main').scrollTop = 600; });
   await click('tr[data-o] td.wh'); await pic('order'); if (small) await pic('order', true);
@@ -63,6 +70,7 @@ export async function tour(p, out, tag, touch, far) {
   await click('.head [data-new]'); await pic('new'); await click('[data-more-numbers]'); await click('[data-cancel]');
   if (!far) { await click('.head [data-new]'); await p.fill('#f-name', 'Dryer belt'); await click('#save'); await nap(200); if (await p.evaluate(() => S.adding || !S.items.some(i => i.name === 'Dryer belt'))) bad.push(`${tag}: Save didn't save the part and close`); await p.evaluate(() => S.toast?.undo?.()); await p.evaluate(() => A.close?.()); }
   await click('[data-view=places]'); await pic('places'); await p.locator('.tree [data-place]').nth(2).click(); await pic('place'); await click('[data-rename]'); await pic('rename'); await click('#dlg [data-shut]'); if (small) await click('[data-goback]');
+  await click('.tabs [data-view=reorder]'); await pic('reorder');
   for (const v of ['arrive', 'count']) { await click(`.tabs [data-view=${v}]`); await pic(`${v}-empty`); await p.evaluate(() => { for (const i of S.items.slice(0, 3)) shelfScan(i.partNo || i.no); shelfScan('9988776655'); }); await pic(v, small); await click('[data-lostdrop]'); await click('[data-shelfclear]'); }
   if (!far) { await p.evaluate(() => A.kit(S.items[0].id)); await p.fill('#kitq', await p.evaluate(() => S.items[1].partNo)); await click('[data-kitadd]'); await pic('kit'); await click('#dlg [data-shut]'); }
   await click('.head [data-view=items]'); await click('.parts tr[data-i] .c-partNo');

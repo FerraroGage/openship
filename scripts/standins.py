@@ -1,4 +1,4 @@
-"""Pretends to be Shopify, eBay, Walmart, Amazon, Shippo, USPS, a product list, the stores' websites and an AI helper, so that the whole app can be
+"""Pretends to be ShipStation, Shopify, eBay, Walmart, Amazon, Shippo, USPS, a product list, the stores' websites and an AI helper, so that the whole app can be
 tried without any account and without paying for anything. Run it, then start a debug build with
 OPENSHIP_WEB=http://127.0.0.1:9911 and OPENSHIP_EBAY=http://127.0.0.1:9911/ebay. Everything it was asked for
 is listed at /log."""
@@ -6,7 +6,7 @@ import json, os, re, struct, sys, threading, time, zlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
-import standins_sites, standins_voice
+import standins_sites, standins_ship, standins_voice
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
 # With "door", two of the orders at Shopify go to the same person.
@@ -121,6 +121,24 @@ class Web(BaseHTTPRequestHandler):
             return self.give({"code": "NOT_FOUND"}, 404)
         one = lambda sku, name, upc, brand: {"title": f"{brand} {sku} {name}", "model": sku, "brand": brand, "upc": upc, "ean": "0" + upc, "asin": "", "images": [f"{HERE}/pictures/list-{sku}.png"]}
         self.give({"code": "OK", "total": 2, "items": [one("999999", "Something Else", "111111111117", "Other")] + [one(t[0], t[1], c, m) for t, c, m in hit]})
+
+    def youtube(self, how, path, q, b):
+        """Videos. It takes one key, says that another one has used up its searches, and knows one video with the number of
+        the door bin, one about the same kind of part, and one about something else."""
+        VIDEOS = {"binbinbin01": ("How to replace a door shelf bin", f"You need part {BIN[0]}.", "PT4M12S"), "kindkind001": ("Install a refrigerator door shelf bin", "Any brand", "PT1M5S"), "otherother1": ("Ten tips for a clean kitchen", "", "PT9M"), "pastedone01": ("Pasted video", "", "PT2M")}
+        snip = lambda v: {"title": VIDEOS[v][0], "description": VIDEOS[v][1], "channelTitle": "Example Channel", "thumbnails": {"medium": {"url": f"{HERE}/pictures/video-{v}.png"}}}
+        if path == "/oembed":
+            v = q["url"][0][-11:]
+            return self.give({"title": VIDEOS[v][0], "author_name": "Example Channel", "thumbnail_url": f"{HERE}/pictures/video-{v}.png"}) if v in VIDEOS else self.give(b"Not Found", 404, "text/plain")
+        key = self.headers.get("X-Goog-Api-Key")
+        no = lambda code, why, more: self.give({"error": {"code": code, "message": why, "errors": [{"reason": why}], "details": [{"reason": more}]}}, code)
+        if key == "youtube-stand-in-used-up" and path == "/search":
+            return no(403, "quotaExceeded", "")
+        if key not in ("youtube-stand-in-good", "youtube-stand-in-used-up"):
+            return no(400, "badRequest", "API_KEY_INVALID")
+        if path == "/search":
+            return self.give({"items": [{"id": {"kind": "youtube#video", "videoId": v}} for v in ("otherother1", "kindkind001", "binbinbin01")]})
+        self.give({"items": [{"id": v, "snippet": snip(v), "contentDetails": {"duration": VIDEOS[v][2]}} for v in q["id"][0].split(",") if v in VIDEOS]})
 
     def icons(self, how, path, q, b):
         """/icons/<store>/ is a store's website. eBay's names its icon on the page, the others have it in the usual place."""
@@ -324,6 +342,8 @@ class Web(BaseHTTPRequestHandler):
     def magento(self, *a): standins_sites.answer("magento", self, *a, BIN, at, HERE)
     def site(self, *a): standins_sites.answer("site", self, *a, BIN, at, HERE)
     def page(self, *a): standins_sites.answer("page", self, *a, BIN, at, HERE)
+    # ShipStation, to move away from. It only ever lets anybody read.
+    def shipstation(self, how, path, q, b): standins_ship.answer(self, how, path, q, at)
     # Voices, in a file of their own.
     def fish(self, how, path, q, b): standins_voice.answer("fish", self, how, path, q, b)
     def eleven(self, how, path, q, b): standins_voice.answer("eleven", self, how, path, q, b)

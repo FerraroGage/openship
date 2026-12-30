@@ -51,6 +51,7 @@ V.stores = () => {
     <section class="panel acc">${logo('site', true)}<div>${headed(S.stores.some(s => s.linked && SITES.includes(s.id)) ? 'Another website' : 'Your own website', BACK, 'h2')}<p class="dim">Wix, GoDaddy, WordPress, Squarespace, BigCommerce, Magento and most others</p></div><button class="btn" data-website>Connect</button></section>
     <section class="panel acc">${logo('shippo', true)}<div>${headed('Postage, through Shippo', 'Buys and prints shipping labels.', 'h2')}${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
+    ${fromShipStation()}
     ${mockup() ? mockupPanel() : ''}</div></div>`;
 };
 // Logging in on the store's own page, and what to do there.
@@ -83,7 +84,7 @@ async function entered(v) {
   if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
   else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
   else if (v === 'stores') { [S.flow] = await Promise.all([invoke('practice_now'), relink()]); }
-  else if (v === 'orders' || v === 'home' || v === 'reports') { if (await getOrders() === false) return; }
+  else if (['orders', 'home', 'reports', 'reorder', 'shipments', 'returns', 'buyers'].includes(v)) { if (await getOrders() === false) return; }
   else return;
   if (S.view === v && !S.dialog) draw();
 }

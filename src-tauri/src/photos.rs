@@ -1,5 +1,6 @@
 //! Product photos. It looks where the seller already sells, then at what is for sale on eBay under the part
-//! number, then in a free list of products. A photo only counts when what it came with names the same part.
+//! number, then in a free list of products. A photo only counts when what it came with names the same part, by its own
+//! number or by another one that it goes by. No pictures are taken from a search engine's results.
 
 use crate::db::{now, squash, Db, Item};
 use crate::web::{ask_within, encode, fetch, host, https};
@@ -24,6 +25,8 @@ pub struct Desk {
     /// When something last changed that may need a photo.
     news: Mutex<Option<Instant>>,
     bell: Condvar,
+    /// The pictures that are on the screen to pick from, and the part they are for.
+    choices: Mutex<(i64, Vec<Vec<u8>>)>,
 }
 
 impl Desk {
@@ -75,6 +78,25 @@ pub fn names(title: &str, part: &str) -> bool {
         let free = |n: usize| all.get(n).is_none_or(|c| c.1);
         b <= all.len() && all[a..b].iter().map(|c| &c.0).eq(&want) && free(b) && (free(a) || a >= 2 && free(a - 2) && !all[a - 1].1 && all[a - 2].0 == 'w' && all[a - 1].0 == 'p')
     })
+}
+
+/// Every number that a part goes by and that is worth looking for: its own, how Whirlpool wrote it before it put "WP" in
+/// front, then the other ones and the older ones.
+pub fn numbers(i: &Item) -> Vec<String> {
+    let mut all: Vec<String> = vec![];
+    let mut add = |n: &str| {
+        if worth(n) && !all.iter().any(|a| squash(a) == squash(n)) {
+            all.push(n.trim().into());
+        }
+    };
+    for n in std::iter::once(i.part_no.as_str()).chain(i.alt.split(',')).chain(i.replaces.split(',')) {
+        add(n);
+        let low = squash(n);
+        if let Some(rest) = low.strip_prefix("wp").filter(|r| r.starts_with('w') || r.starts_with(|c: char| c.is_ascii_digit())) {
+            add(&rest.to_uppercase());
+        }
+    }
+    all
 }
 
 /// How much of the free list has been used today. Its own limits are 100 looks a day and 40 of them by words.
@@ -151,6 +173,7 @@ fn upc_ask(s: &App, what: &str, words: bool) -> Result<Vec<Value>> {
 /// Something that names the same part, with its pictures and what else it says about it.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Match {
+    title: String,
     images: Vec<String>,
     upc: String,
     asin: String,
@@ -159,21 +182,28 @@ struct Match {
 
 /// The ones in the free list's answer that are this part, its own brand first.
 fn matches(found: &[Value], i: &Item) -> Vec<Match> {
+    matches_no(found, i, &i.part_no)
+}
+
+/// The same for another number of the part. What else the list says then belongs to that one, so only pictures count.
+fn matches_no(found: &[Value], i: &Item, no: &str) -> Vec<Match> {
+    let own = no == i.part_no;
     let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").trim().to_string();
     let code = |s: &str| s.trim().trim_start_matches('0').to_string();
     let mut out: Vec<(bool, Match)> = vec![];
     for v in found {
         let same_code = !i.sample && !code(&i.upc).is_empty() && ["upc", "ean", "gtin"].iter().any(|k| code(&text(v, k)) == code(&i.upc));
-        if !same_code && !(worth(&i.part_no) && ["title", "model"].iter().any(|k| names(&text(v, k), &i.part_no))) {
+        if !same_code && !(worth(no) && ["title", "model"].iter().any(|k| names(&text(v, k), no))) {
             continue;
         }
         let brand = text(v, "brand");
         let ours = same_code || i.brand.is_empty() || brand.eq_ignore_ascii_case(&i.brand);
+        let title = text(v, "title");
         let digits = |s: String| if matches!(s.len(), 12 | 13) && s.bytes().all(|b| b.is_ascii_digit()) { s } else { String::new() };
         let asin = text(v, "asin");
-        let mut m = Match { images: v["images"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(String::from).collect(), ..Default::default() };
+        let mut m = Match { images: v["images"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(String::from).collect(), title: title.chars().take(120).collect(), ..Default::default() };
         // Another maker's copy of the part looks the same, but its codes are its own.
-        if ours {
+        if ours && (own || same_code) {
             m.upc = digits(text(v, "upc"));
             m.asin = if asin.len() == 10 && asin.bytes().all(|b| b.is_ascii_alphanumeric()) { asin } else { String::new() };
             m.brand = brand.chars().take(60).collect();
@@ -261,26 +291,31 @@ fn look(s: &App, i: &Item) -> Result<Option<(Vec<u8>, Match)>> {
         return Ok(Some((p, Match::default())));
     }
     let mut trouble = None;
-    if worth(&i.part_no) && s.ebay.linked() {
-        match s.ebay.for_sale(&i.part_no) {
-            Ok(all) => {
-                let good: Vec<String> = all.into_iter().filter(|(t, _)| names(t, &i.part_no)).map(|a| a.1).collect();
-                if let Some(p) = first(&good) {
-                    return Ok(Some((p, Match::default())));
+    let nos = numbers(i);
+    if s.ebay.linked() {
+        // Its own number first. When nothing is for sale under that, the next ones.
+        for no in nos.iter().take(3) {
+            match s.ebay.for_sale(no) {
+                Ok(all) => {
+                    let good: Vec<String> = all.into_iter().filter(|(t, _)| names(t, no)).map(|a| a.1).collect();
+                    if let Some(p) = first(&good) {
+                        return Ok(Some((p, Match::default())));
+                    }
+                }
+                Err(e) => {
+                    trouble = Some(e);
+                    break;
                 }
             }
-            Err(e) => trouble = Some(e),
         }
     }
     // The bar codes of samples are made up, so they could belong to anything.
     let by_code = !i.sample && i.upc.len() >= 8 && i.upc.bytes().all(|b| b.is_ascii_digit());
-    for (words, what) in [(false, &i.upc), (true, &i.part_no)] {
-        if if words { !worth(what) } else { !by_code } {
-            continue;
-        }
+    // The free list allows few searches by words, so there it is the part's own number and one more.
+    for (words, what) in std::iter::once((false, &i.upc)).filter(|_| by_code).chain(nos.iter().take(2).map(|n| (true, n))) {
         match upc_ask(s, what, words) {
             Ok(all) => {
-                for m in matches(&all, i) {
+                for m in if words { matches_no(&all, i, what) } else { matches(&all, i) } {
                     if let Some(p) = first(&m.images) {
                         return Ok(Some((p, m)));
                     }
@@ -390,6 +425,89 @@ pub fn of_line(s: &App, order: i64, n: usize) -> Result<Option<String>> {
         None => std::fs::write(&no, "")?,
     }
     Ok(found.map(|b| screen(&b)))
+}
+
+/// One picture to pick from.
+#[derive(serde::Serialize)]
+pub struct Choice {
+    /// Where it is from, in words for a person.
+    from: String,
+    /// What it is called there.
+    title: String,
+    pic: String,
+}
+
+/// How many are shown to pick from.
+const CHOICES: usize = 9;
+
+/// Pictures from everywhere that is asked for one, the stores' own listings of this part first. Only what names the part
+/// by one of its numbers is in it.
+pub fn more(s: &App, id: i64) -> Result<Vec<Choice>> {
+    use base64::Engine;
+    let i = s.with(|d| d.get(id))?.context("This item is gone.")?;
+    let _one = s.photos.one.lock().unwrap_or_else(|e| e.into_inner());
+    let nos = numbers(&i);
+    let mut all: Vec<(String, String, String)> = vec![];
+    for (store, picture) in s.with(|d| d.pictures_of(id))? {
+        if let Some(u) = address(s, &picture) {
+            all.push((format!("Your listing on {}", crate::stores::name(&store)), String::new(), u));
+        }
+    }
+    let mut trouble = None;
+    if s.ebay.linked() {
+        for no in nos.iter().take(4) {
+            match s.ebay.for_sale(no) {
+                Ok(l) => all.extend(l.into_iter().filter(|(t, _)| names(t, no)).map(|(t, u)| ("For sale on eBay".to_string(), t, u))),
+                Err(e) => {
+                    trouble = Some(e);
+                    break;
+                }
+            }
+        }
+    }
+    let by_code = !i.sample && i.upc.len() >= 8 && i.upc.bytes().all(|b| b.is_ascii_digit());
+    for (words, what) in std::iter::once((false, &i.upc)).filter(|_| by_code).chain(nos.iter().take(2).map(|n| (true, n))) {
+        if all.len() >= CHOICES * 2 {
+            break;
+        }
+        match upc_ask(s, what, words) {
+            Ok(l) => all.extend((if words { matches_no(&l, &i, what) } else { matches(&l, &i) }).into_iter().flat_map(|m| m.images.into_iter().take(3).map(move |u| ("Product list at upcitemdb.com".to_string(), m.title.clone(), u)))),
+            Err(e) => trouble = Some(e),
+        }
+    }
+    let (mut had, mut out, mut bytes): (HashSet<String>, Vec<Choice>, Vec<Vec<u8>>) = (HashSet::new(), vec![], vec![]);
+    let start = Instant::now();
+    for (from, title, url) in all {
+        if out.len() >= CHOICES || start.elapsed() > Duration::from_secs(45) {
+            break;
+        }
+        if !had.insert(url.clone()) {
+            continue;
+        }
+        // The same picture can stand at two addresses.
+        let Some(jpeg) = bigger(&url).iter().find_map(|u| download(u).ok()).filter(|j| !bytes.contains(j)) else { continue };
+        out.push(Choice { from, title: title.chars().take(120).collect(), pic: format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(&jpeg)) });
+        bytes.push(jpeg);
+    }
+    *s.photos.choices.lock().unwrap_or_else(|e| e.into_inner()) = (id, bytes);
+    match trouble {
+        Some(e) if out.is_empty() => Err(e),
+        _ => Ok(out),
+    }
+}
+
+/// Takes one of them. It is still from the web and not the seller's own, so nothing puts it up for sale by itself.
+pub fn pick(app: &AppHandle, id: i64, n: usize) -> Result<()> {
+    let s = app.state::<App>();
+    let jpeg = {
+        let all = s.photos.choices.lock().unwrap_or_else(|e| e.into_inner());
+        all.1.get(n).filter(|_| all.0 == id).cloned().context("Look for them once more.")?
+    };
+    s.with(|d| d.get(id))?.context("This item is gone.")?;
+    write(&s.dir, id, &jpeg)?;
+    s.with(|d| d.photo(id, &stamp('w'), "", "", ""))?;
+    let _ = app.emit("photo", id);
+    Ok(())
 }
 
 /// The person's own picture.
@@ -509,7 +627,33 @@ mod tests {
         assert!(matches(&all, &Item { sample: true, ..i }).is_empty());
         assert!(matches(&all, &Item::default()).is_empty());
         // Nonsense isn't written down.
-        assert_eq!(matches(&[v("279838", "", "12", "<b>")], &Item { part_no: "279838".into(), ..Default::default() }), [Match { images: vec!["https://a.com/1.jpg".into()], ..Default::default() }]);
+        assert_eq!(matches(&[v("279838", "", "12", "<b>")], &Item { part_no: "279838".into(), ..Default::default() }), [Match { title: "279838".into(), images: vec!["https://a.com/1.jpg".into()], ..Default::default() }]);
+    }
+
+    #[test]
+    fn knows_every_number_of_a_part() {
+        let i = Item { part_no: "WPW10321304".into(), alt: "AP6019471, ps11752778,".into(), replaces: "2171046, W10321304, bin, WP2187172".into(), ..Default::default() };
+        assert_eq!(numbers(&i), ["WPW10321304", "W10321304", "AP6019471", "ps11752778", "2171046", "WP2187172", "2187172"]);
+        assert!(numbers(&Item { part_no: "knob".into(), replaces: "A1".into(), ..Default::default() }).is_empty());
+        // WPL is a maker's name and no "WP" in front of a number.
+        assert_eq!(numbers(&Item { part_no: "WPL-3344".into(), ..Default::default() }), ["WPL-3344"]);
+        // Found by an older number, the codes in the answer are that one's.
+        let v = json!({"title": "Whirlpool 2171046 door bin", "brand": "Whirlpool", "model": "", "upc": "333333333333", "ean": "", "asin": "B000000003", "images": ["https://a.com/1.jpg"]});
+        let i = Item { brand: "Whirlpool".into(), ..i };
+        assert!(matches(std::slice::from_ref(&v), &i).is_empty());
+        assert_eq!(matches_no(&[v], &i, "2171046"), [Match { title: "Whirlpool 2171046 door bin".into(), images: vec!["https://a.com/1.jpg".into()], ..Default::default() }]);
+    }
+
+    #[test]
+    fn the_stores_own_pictures_are_found_once() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        let id = d.add(Item { name: "a".into(), part_no: "279838".into(), ..Default::default() }, "Added").unwrap().id;
+        let one = |ext: &str, image: &str| crate::orders::FromStore { ext: ext.into(), lines: vec![crate::orders::Line { sku: "279838".into(), name: "a".into(), image: image.into(), ..Default::default() }], ..Default::default() };
+        d.take_orders("shopify", &[one("1", "https://a.com/1.jpg"), one("2", "https://a.com/1.jpg")]).unwrap();
+        d.take_orders("ebay", &[one("3", "ebay:1100"), one("4", "")]).unwrap();
+        d.conn.execute("INSERT INTO listings(store,ext,sku,title) VALUES('ebay','1100','279838','x'),('ebay','1200/K','279-838','x'),('ebay','1300','999','x'),('shopify','5','279838','x')", []).unwrap();
+        assert_eq!(d.pictures_of(id).unwrap(), [("ebay".to_string(), "ebay:1100".to_string()), ("shopify".into(), "https://a.com/1.jpg".into()), ("ebay".into(), "ebay:1200".into())]);
     }
 
     #[test]

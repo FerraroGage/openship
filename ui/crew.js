@@ -6,7 +6,7 @@ S.crew = { all: [], who: 0 };
 const locked = () => !!S.crew.all.length && !S.crew.who;
 const nowHere = () => S.crew.all.find(p => p.id === S.crew.who);
 const limited = () => !!S.crew.all.length && (nowHere()?.may ?? 0) < 2;
-const CLOSED = ['home', 'inbox', 'news', 'reports', 'stores', 'devices', 'set', 'more'];
+const CLOSED = ['home', 'buyers', 'inbox', 'news', 'reorder', 'reports', 'stores', 'devices', 'set', 'more', 'switch'];
 
 const crewButton = () => { const p = nowHere(); return p && !S.far ? `<button class="here" data-crewout title="Somebody else is here">${icon('user')}<span>${esc(p.name)}</span><small>Switch</small></button>` : ''; };
 D.whois = d => {
@@ -23,7 +23,7 @@ D.person = d => {
     <div class="f"><label for="k-pin">${d.p.pin ? 'New PIN' : 'PIN'}</label><input id="k-pin" data-key="pin" type="password" inputmode="numeric" maxlength="8" placeholder="${d.p.pin ? 'Stays as it is' : first ? '4 to 8 digits' : '4 to 8 digits, or none'}" value="${esc(d.typed.pin || '')}" autocomplete="off"></div>
     ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-crewkeep${d.busy ? ' disabled' : ''}>${d.p.id ? 'Save' : 'Add'}</button><button class="btn" data-shut>Cancel</button></div>`;
 };
-BLOCKS.push({ group: 'People', title: 'People', words: 'users accounts staff workers packers pin limits who employees team roles', html: () => `<div class="split">${headed('Who packs with you', 'Give them a name of their own, and pick what they may do. Each order remembers who packed it. Those who only pack see Orders, Pack and Products. They don’t see sales, the inbox, your stores or these settings.')}<button class="btn" data-person="0">Add ${S.crew.all.length ? 'somebody' : 'people'}</button></div>
+BLOCKS.push({ group: 'People', title: 'People', words: 'users accounts staff workers packers pin limits who employees team roles', html: () => `<div class="split">${headed('Who packs with you', 'Give them a name of their own, and pick what they may do. Each order remembers who packed it. Those who only pack see Orders, Pack, Shipments, Returns and Products. They don’t see sales, the inbox, your stores or these settings.')}<button class="btn" data-person="0">Add ${S.crew.all.length ? 'somebody' : 'people'}</button></div>
   ${S.crew.all.length ? `<ul class="links whol">${S.crew.all.map(p => `<li><span>${esc(p.name)} <span class="dim sm">${MAY.find(m => m[0] === p.may)[1]}${p.pin ? '' : ', no PIN'}</span></span><span class="plinks"><button class="link" data-person="${p.id}">Change</button><button class="link" data-persongone="${p.id}">Remove</button></span></li>`).join('')}</ul>` : ''}` });
 D.persongone = d => { const p = S.crew.all.find(x => x.id === d.id), one = S.crew.all.length === 1; return `<h2>Remove ${esc(p.name)}?</h2><p style="margin-top:6px">${one ? 'After that, OpenShip doesn’t ask who’s there any more.' : 'What they packed stays in the reports.'}</p>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-dopersongone>Remove</button><button class="btn" data-shut>Cancel</button></div>`; };
 

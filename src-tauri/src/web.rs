@@ -46,6 +46,9 @@ pub fn host(who: &str, real: &str) -> String {
 pub struct Answer {
     pub status: u16,
     pub text: String,
+    /// How many seconds to wait before the next one, and how many more may come before that, where the server says so.
+    pub wait: Option<u64>,
+    pub left: Option<u64>,
 }
 
 impl Answer {
@@ -88,7 +91,9 @@ pub fn ask_within(who: &str, how: &str, url: &str, headers: &[(&str, &str)], bod
     }
     let web = if url.starts_with("http://") { near(seconds) } else { agent(seconds) };
     let mut a = web.run(r.body(text).context("That isn't a web address.")?).map_err(lost)?;
-    Ok(Answer { status: a.status().as_u16(), text: a.body_mut().with_config().limit(30_000_000).read_to_string().map_err(lost)? })
+    let head = |names: &[&str]| names.iter().find_map(|n| a.headers().get(*n)?.to_str().ok()?.trim().parse::<u64>().ok());
+    let (wait, left) = (head(&["retry-after", "x-rate-limit-reset"]), head(&["x-rate-limit-remaining"]));
+    Ok(Answer { status: a.status().as_u16(), wait, left, text: a.body_mut().with_config().limit(30_000_000).read_to_string().map_err(lost)? })
 }
 
 /// Whether an address on the internet could be anyone's. This computer and its network are not.

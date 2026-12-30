@@ -8,6 +8,7 @@ use crate::{say, App, Out, St};
 use anyhow::{Context, Result};
 use base64::Engine;
 use qrcode::{EcLevel, QrCode};
+use std::collections::HashMap;
 use std::io::Cursor;
 use std::rc::Rc;
 use tauri::{AppHandle, Emitter, Manager};
@@ -26,6 +27,8 @@ pub struct Looks {
     pub numbers: bool,
     pub places: bool,
     pub code: bool,
+    /// The picked video of each part, when a code for it is wanted.
+    pub videos: HashMap<i64, String>,
 }
 
 impl Looks {
@@ -48,6 +51,7 @@ pub fn looks(d: &Db) -> Result<Looks> {
         numbers: on("slipNumbers", true),
         places: on("slipPlaces", false),
         code: on("slipCode", true),
+        videos: if on("slipVideo", false) { d.picked_videos()? } else { HashMap::new() },
     })
 }
 
@@ -98,6 +102,22 @@ impl Sheet {
     }
 }
 
+/// A code to scan, as wide as `side`.
+fn draw_code(on: &mut Vec<Op>, code: &QrCode, at: f64, top: f64, side: f64) {
+    let n = code.width();
+    let m = side / n as f64;
+    for (y, row) in code.to_colors().chunks(n).enumerate() {
+        let mut x = 0;
+        while x < n {
+            let run = row[x..].iter().take_while(|c| **c == qrcode::Color::Dark).count();
+            if run > 0 {
+                on.push(Op::Dot(at + x as f64 * m, top + y as f64 * m, run as f64 * m, m));
+            }
+            x += run.max(1);
+        }
+    }
+}
+
 pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
     let (w, h) = l.paper();
     let (pad, k) = if l.sheet { (48.0, 1.0) } else { (18.0, 1.0) };
@@ -106,18 +126,7 @@ pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
     let side = if l.sheet { 72.0 } else { 58.0 };
     let mut room = w - 2.0 * pad;
     if let Some(code) = l.code.then(|| QrCode::with_error_correction_level(&o.no, EcLevel::M).ok()).flatten() {
-        let n = code.width();
-        let m = side / n as f64;
-        for (y, row) in code.to_colors().chunks(n).enumerate() {
-            let mut x = 0;
-            while x < n {
-                let run = row[x..].iter().take_while(|c| **c == qrcode::Color::Dark).count();
-                if run > 0 {
-                    s.pages[0].push(Op::Dot(w - pad - side + x as f64 * m, pad + y as f64 * m, run as f64 * m, m));
-                }
-                x += run.max(1);
-            }
-        }
+        draw_code(&mut s.pages[0], &code, w - pad - side, pad, side);
         room -= side + 12.0;
     }
     if let Some(p) = &l.logo {
@@ -221,6 +230,28 @@ pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
             let y = s.y;
             s.put(pad, y, 12.0, Font::Plain, t);
         }
+    }
+    // The videos that somebody picked for these parts, two at most so that the slip stays one.
+    let mut how: Vec<(&str, &String)> = vec![];
+    for (item, name) in o.lines.iter().flat_map(|x| std::iter::once((x.item, x.name.as_str())).chain(x.inside.iter().map(|p| (p.item, p.name.as_str())))) {
+        if let Some(v) = l.videos.get(&item).filter(|v| how.len() < 2 && !how.iter().any(|h| h.1 == *v)) {
+            how.push((name, v));
+        }
+    }
+    for (name, v) in how {
+        let Ok(code) = QrCode::with_error_correction_level(crate::videos::link(v), EcLevel::M) else { continue };
+        let tall = 54.0;
+        s.room(tall + 24.0, &o.no);
+        s.y += 10.0;
+        s.rule();
+        let top = s.y + 9.0;
+        draw_code(s.pages.last_mut().unwrap(), &code, pad, top, tall);
+        let (x, wide) = (pad + tall + 14.0, w - 2.0 * pad - tall - 14.0);
+        s.put(x, top + 18.0, 12.0, Font::Bold, "How to install it");
+        for (k, t) in wrap(name, wide, 10.5, Font::Plain, 1).into_iter().chain(["Scan this with your phone’s camera.".to_string()]).enumerate() {
+            s.put(x, top + 33.0 + 14.0 * k as f64, 10.5, Font::Plain, &t);
+        }
+        s.y = top + tall;
     }
     let note: Vec<String> = l.note.lines().take(6).flat_map(|t| wrap(t, w - 2.0 * pad, 10.5, Font::Plain, 4)).filter(|t| !t.is_empty()).take(8).collect();
     if !note.is_empty() {
@@ -339,7 +370,7 @@ mod tests {
         let logo = Some(Rc::new(Picture { wide: 600, high: 200, grey: vec![0; 120_000] }));
         for sheet in [false, true] {
             for logo in [None, logo.clone()] {
-                let l = Looks { sheet, shop: "The Longest Name of a Shop That Anybody Has Seen ".repeat(3), logo, note: "Thank you! ".repeat(60), prices: true, numbers: true, places: true, code: true };
+                let l = Looks { sheet, shop: "The Longest Name of a Shop That Anybody Has Seen ".repeat(3), logo, note: "Thank you! ".repeat(60), prices: true, numbers: true, places: true, code: true, videos: HashMap::from([(0, "aaaaaaaaaaa".into())]) };
                 let (w, h) = l.paper();
                 let all = slip(&long(40), &l);
                 assert!(all.len() > 1);
@@ -364,6 +395,16 @@ mod tests {
         let dear = words(&Looks { prices: true, note: "Thanks!\nCall us".into(), ..Default::default() });
         assert!(dear.contains("$12.50 each") && dear.contains("Shipping and tax|$9.48|Total|$73.43|Thanks!|Call us") && !dear.contains("DB-1012"), "{dear}");
         assert_eq!((dollars(5), dollars(123_456_789)), ("$0.05".into(), "$1,234,567.89".into()));
+    }
+
+    #[test]
+    fn a_picked_video_has_a_code_once() {
+        let mut o = example();
+        (o.lines[0].item, o.lines[1].item) = (4, 5);
+        let count = |l: &Looks| slip(&o, l).into_iter().flatten().filter(|op| matches!(op, Op::Text(.., t) if t == "How to install it")).count();
+        assert_eq!(count(&Looks::default()), 0);
+        assert_eq!(count(&Looks { videos: HashMap::from([(4, "aaaaaaaaaaa".into()), (9, "bbbbbbbbbbb".into())]), ..Default::default() }), 1);
+        assert_eq!(count(&Looks { videos: HashMap::from([(4, "aaaaaaaaaaa".into()), (5, "aaaaaaaaaaa".into())]), ..Default::default() }), 1);
     }
 
     #[test]

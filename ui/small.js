@@ -8,12 +8,12 @@ const onAndroid = () => S.far && /Android/.test(navigator.userAgent) && !window.
 // Opens the same address in the Android app. Without the app the browser comes back to #noapp.
 const inApp = () => `intent://${location.host}${location.pathname}#Intent;scheme=openship;package=io.github.ferrarogage.openship;S.browser_fallback_url=${encodeURIComponent(location.href.split('#')[0] + '#noapp')};end`;
 V.more = () => `<div class="page"><div class="head"><h1>More</h1></div><section class="panel" style="margin-top:12px"><div class="rows" style="margin:0">
-  ${[['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ...(devicesTab() ? [['devices', 'Devices', 'phone']] : []), ['set', 'Settings', 'gear']].map(([k, t, i]) => `<button data-view="${k}"><span class="at">${icon(i)}<span>${t}</span></span>${icon('right')}</button>`).join('')}<button data-guide><span class="at">${icon('mic')}<span>What you can say</span></span>${icon('right')}</button></div></section>
+  ${barKept().order.filter(k => homeBy.has(k) && !THUMB.includes(k) && mayHome(k)).map(k => homeBy.get(k)).map(([k, t, i]) => `<button data-view="${k}"><span class="at">${icon(i)}<span>${t}</span>${waitBadge(k)}</span>${icon('right')}</button>`).join('')}<button data-guide><span class="at">${icon('mic')}<span>What you can say</span></span>${icon('right')}</button></div></section>
   ${ALONE ? moveCard() : ''}${S.far ? `<section class="panel" style="margin-top:12px"><h2>Your PC</h2><p style="margin-top:4px">This shows OpenShip on your PC, version ${esc(S.version)}. What you change here changes there. You can pack from here, and the labels print there. Buying labels and changing stores is done on the PC.</p><div class="acts">${onAndroid() ? `<a class="btn go" href="${esc(inApp())}">Open in the OpenShip app</a>` : ''}<a class="btn" href="../">Simple packing page</a>${window.Phone?.home ? '<button class="btn" data-athome>Use another PC</button>' : ''}</div>${location.hash === '#noapp' ? '<p class="dim sm" style="margin-top:10px">The app isn’t on this phone yet.</p>' : ''}</section>` : ''}</div>`;
 
 const picking = () => S.view === 'orders' && S.picked.size > 0 && !S.peek;
 // Something is open on top of the list: an order, a part, a new part, an email, or the parts in one place.
-const opened_ = () => S.view === 'orders' ? !picking() && !!$('aside.side') : S.view === 'items' ? S.adding || !!S.item : S.view === 'inbox' ? !!$('.mtalk') : S.view === 'places' && S.sub;
+const opened_ = () => S.view === 'orders' ? !picking() && !!$('aside.side') : ['shipments', 'returns', 'buyers'].includes(S.view) ? !!$('aside.side') : S.view === 'items' ? S.adding || !!S.item : S.view === 'inbox' ? !!$('.mtalk') : S.view === 'places' && S.sub;
 const spots = new Map();
 let place = '';
 draw = (plain => () => {
@@ -28,10 +28,10 @@ draw = (plain => () => {
   if (SMALL.matches) {
     const back = '<button class="btn sq goback" data-goback aria-label="Back">' + icon('left') + '</button>';
     if (open) $(S.view === 'places' ? '.two>.pane:last-child' : S.view === 'inbox' ? '.mread' : '.two>:last-child')?.insertAdjacentHTML('afterbegin', `<div class="backbar"><button class="btn" data-goback>${icon('left')}Back</button></div>`);
-    if (['reports', 'stores', 'devices', 'set'].includes(S.view)) $('.head')?.insertAdjacentHTML('afterbegin', back);
+    if (!THUMB.includes(homeOf(S.view)) && S.view !== 'more' && !limited() && !open) $('.head')?.insertAdjacentHTML('afterbegin', back);
     if (pick) m.insertAdjacentHTML('beforeend', `<div class="pickbar"><b>${count(S.picked.size)} picked</b><span class="grow"></span><button class="btn go" data-peek>Open</button>${allPicked() ? '' : '<button class="btn" data-pickall>All</button>'}<button class="btn" data-none>Deselect all</button></div>`);
     // Each list is found again where it was left, and whatever is opened starts at its top.
-    const now = [S.view, open && (S.adding ? 'new' : S.view === 'inbox' ? S.talk : S.order || S.item || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
+    const now = [S.view, open && (S.adding ? 'new' : S.view === 'inbox' ? S.talk : S.order || S.item || S.who || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
     if (now !== place) { spots.set(place, top); place = now; m.scrollTop = open || S.view === 'part' ? 0 : spots.get(now) || 0; } else m.scrollTop = top;
   }
   keepBack();
@@ -45,11 +45,14 @@ function stepBack() {
   else if (S.view === 'items' && S.item) A.close();
   else if (S.view === 'orders' && S.peek) { S.peek = false; draw(); }
   else if (S.view === 'orders' && (S.order || S.picked.size)) A.none();
+  else if (['shipments', 'returns'].includes(S.view) && S.order) A.none();
+  else if (S.view === 'buyers' && S.who) A.buyrow('');
   else if (S.view === 'inbox' && SMALL.matches && S.talk) { S.talk = ''; draw(); }
   else if (S.view === 'places' && S.sub) { S.sub = false; draw(); }
-  else if (['places', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
+  else if (S.view === 'switch') A.view('stores');
+  else if (['places', 'reorder', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
   else if (S.view === 'set' && SMALL.matches && (S.part >= 0 || S.sq)) { S.part = -1; S.sq = ''; draw(); }
-  else if (['reports', 'stores', 'set'].includes(S.view) && SMALL.matches) A.view('more');
+  else if (!THUMB.includes(homeOf(S.view)) && S.view !== 'more' && !limited() && SMALL.matches) A.view('more');
   else if (S.view !== 'home') A.view('home');
   else return false;
   return true;

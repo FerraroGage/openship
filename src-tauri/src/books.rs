@@ -131,7 +131,8 @@ impl Db {
             *costs.entry(ord).or_default() += each * count;
             *open.entry(ord).or_default() |= each <= 0;
         }
-        let mut q = self.conn.prepare("SELECT id,CASE WHEN piece_of<>0 THEN piece_of ELSE id END,CASE WHEN via<>'' THEN via ELSE store END,total,status,refunded,shipped,l_state,l_cost,l_at,placed FROM orders WHERE store<>'sample' ORDER BY id")?;
+        let mut q = self.conn.prepare("SELECT id,CASE WHEN piece_of<>0 THEN piece_of ELSE id END,CASE WHEN via<>'' THEN via ELSE store END,total,status,refunded,shipped,l_state,l_cost,l_at,placed FROM orders WHERE store NOT IN ('sample','past') ORDER BY id")?;
+        // Shipments that came over from ShipStation are in somebody's books already.
         let mut all: HashMap<i64, Sold> = HashMap::new();
         let mut bare: HashMap<i64, bool> = HashMap::new();
         let rows = q.query_map([], |r| {

@@ -179,6 +179,7 @@ try:
     eq("eBay's and Amazon's pictures of the listing", wait("both pictures", lambda: a.js("return Object.keys(lp).length === 2 && lp")), {"ebay": "data:image/jpeg", "amazon": "data:image/jpeg"})
     eq("asked for by the listing's number", (any("legacy_item_id=1100" in str(x) or "get_item_by_legacy_id" in str(x) for x in said()), any("/catalog/2022-04-01/items/B0STANDIN1" in str(x) for x in said())), (True, True))
     a.click("[data-orderview='']")
+    a.js("[...document.querySelectorAll('tr[data-o]')].find(r=>r.innerText.includes('1003')).click()")
     a.fill("#oz", "6")
     a.click("[data-price]")
     a.toast("Look at the address of order #1003")

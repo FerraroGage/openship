@@ -80,11 +80,12 @@ public class Main extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String to = r.getUrl().toString();
                 if (mine(to)) return false;
-                if (to.startsWith("https://github.com/") && root == null) {
+                // A video of how to put a part in opens in the browser too, or in YouTube's own app.
+                if (to.startsWith("https://github.com/") && root == null || to.startsWith("https://www.youtube.com/watch?v=") || to.startsWith("https://www.youtube.com/results?search_query=")) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
                     } catch (ActivityNotFoundException e) {
-                        Updates.says("There is no browser to open GitHub in.");
+                        Updates.says("There is no browser to open that in.");
                     }
                 }
                 return true;

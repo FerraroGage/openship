@@ -3,7 +3,7 @@
 const SHORTCUTS = [
   ['Ctrl 1 to 9', 'Go to a page, counted from the top of the side bar'], ['Ctrl F', 'Search'], ['Ctrl N', 'New order, or a new part under Products'],
   ['↑ ↓', 'The order above or below'], ['Ctrl A', 'Pick every order in the list'], ['Ctrl P', 'Price of the label'], ['Ctrl Enter', 'Buy the label at that price and print it'],
-  ['Ctrl D', 'Print the packing slip'], ['Ctrl H', 'Put on hold'], ['Esc', 'Close'], ['F1', 'This list'],
+  ['Ctrl D', 'Print the packing slip'], ['Ctrl H', 'Put on hold'], ['Esc', 'Close what is open, or call off a drag'], ['F1', 'This list'],
 ];
 const keyRows = () => `<div class="keylist">${SHORTCUTS.map(([k, t]) => `<div><span>${k.split(' ').map(x => /^(to|or)$/.test(x) ? ` ${x} ` : `<kbd>${x}</kbd>`).join('')}</span><span>${t}</span></div>`).join('')}</div>`;
 D.keys = () => `<h2>Keyboard shortcuts</h2>${keyRows()}<div class="acts"><button class="btn go" data-shut>Done</button></div>`;

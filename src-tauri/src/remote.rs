@@ -22,7 +22,7 @@ pub const NO: &str = "Do this on the PC.";
 /// What another device may ask for. Each has its line in `answer`.
 pub const OPEN: &[&str] = &[
     // Looking
-    "start", "items", "orders_now", "orders_since", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
+    "start", "items", "orders_now", "orders_since", "history", "stores_now", "photo", "line_photo", "icon", "videos_now", "pack_view",
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "room_set", "buys_now",
     // Orders
@@ -45,7 +45,7 @@ pub const LEFT: &[&str] = &[
     // Practice orders
     "practice", "practice_flow", "practice_now",
     // Files and pictures from this computer
-    "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
+    "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "photos_more", "photo_take", "save_labels", "export_rows",
     // Tags are made and given up on the PC, and so are rules
     "tag_gone", "rule_try", "rules_run", "block", "unblock", "hand_make", "hand_drop", "order_to", "known_drop", "slip_look", "slip_logo", "slip_logo_there",
     // What was ordered, and what kits are made of
@@ -53,17 +53,19 @@ pub const LEFT: &[&str] = &[
     // Emails to buyers
     "mail_now", "mail_link", "mail_unlink", "mail_auto", "mail_page", "mail_words", "mail_send", "mail_try",
     "fronts", "front_put", "front_forget", "front_open", "front_ask", "front_auto", "front_ready", "inbox_now", "inbox_on", "inbox_off", "inbox_look", "letters_read", "letters_seen", "letters_away", "letter_send", "letter_pictures", "letter_file", "news_now", "news_save", "news_live", "news_drop", "news_try", "people_now", "people_add", "people_from", "people_off",
+    // Which video goes to buyers is picked on the PC, and so is the key for finding them
+    "video_find", "video_again", "video_set", "video_add", "video_open", "video_state", "video_link", "video_unlink",
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_check", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
+    "set", "mockup", "move_take", "move_out", "move_back", "switch_now", "switch_look", "switch_files", "switch_run", "switch_undo", "switch_stop", "switch_forget", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "orderCols", "sideBar", "homeBoard", "partShow", "pageParts", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_bigcommerce", "fee_magento", "fee_site",
 ];
@@ -147,6 +149,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         // What went wrong at a store can hold an answer from it, so only that something did.
         "stores_now" => Ok(json!(crate::stores_now(s).into_iter().map(|x| json!({ "id": x.id, "name": x.name, "linked": x.linked, "woe": if x.woe.is_empty() { "" } else { "Something needs you here. Look at it on the PC." } })).collect::<Vec<_>>())),
         "photo" => crate::say(photos::show(&s, want(a, "id")?)).map(|v| json!(v)),
+        "videos_now" => crate::say(crate::videos::show(&s, want(a, "id")?)).map(|v| json!(v)),
         "icon" => Ok(json!(icons::icon(&s.dir, &want::<String>(a, "store")?))),
         "pack_view" => Ok(bare_view(station::view(&s))),
 

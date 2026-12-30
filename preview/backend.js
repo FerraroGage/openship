@@ -62,6 +62,10 @@
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
     }));
     orders.sort((a, b) => b.placed.localeCompare(a.placed));
+    // Something for the page Returns to show.
+    const out = orders.filter(o => o.status === 'shipped' && !o.refunded && o.track?.state === 'delivered');
+    for (const [n, why] of [[4, 'fit'], [11, 'unneeded']]) if (out[n]) Object.assign(out[n], { why, back: { state: 'bought', carrier: 'USPS', service: 'USPS Ground Advantage', tracking: `PREVIEW${3000 + n}`, cost: 640, at: stamp(30 + n) } });
+    for (const [n, why, good] of [[7, 'fit', 1], [15, 'broken', 0], [21, 'wrong', 1]]) if (out[n]) Object.assign(out[n], { why, returned: { at: stamp(20 * n), shelf: out[n].lines.map((l, i) => i || !good ? 0 : 1), broken: out[n].lines.map((l, i) => i || good ? 0 : 1) } });
   };
   const fill = () => { [items, history, next, before, orders, run] = [[], {}, 1, null, [], null]; samples(); };
   fill();
@@ -363,6 +367,28 @@
   // Outside the setup's demo the lists of microphones and speakers show no made-up ones.
   const HERE = [{ id: 'here', name: window.Phone?.ownSay ? 'This phone' : 'The one your browser uses', usual: true, own: false, call: false }], mics = () => demo ? MICS : HERE, outs = () => demo ? OUTS : HERE;
 
+  // Made-up videos and pictures, drawn here. None of them is real, and neither are the names of who made them.
+  const vidState = {}, drawnPic = (n, w, h, inside) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${['#dfe3e6', '#e6e2dc', '#dde4de', '#e4dee4'][n % 4]}"/><g fill="none" stroke="#4a5258" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`)}`;
+  const TOOLS = ['<rect x="110" y="30" width="100" height="120" rx="8"/><path d="M110 70h100M150 50h20"/>', '<path d="M70 130l90-80M150 40a26 26 0 1130 30M60 122l18 18"/><rect x="200" y="70" width="60" height="70" rx="6"/>', '<circle cx="160" cy="90" r="48"/><circle cx="160" cy="90" r="16"/><path d="M160 42v32M160 106v32"/>'];
+  const videosOf = id => {
+    const i = get(id), s = vidState[id] || {}, name = i.name.toLowerCase(), card = (n, title, channel, secs, no) => ({ vid: `Preview${String(id).padStart(3, '0')}${n}`, url: '#', title, channel, secs, no, pic: drawnPic(n, 320, 180, TOOLS[n]), picked: false });
+    const all = i.partNo ? [card(0, `How to replace the ${name}, ${i.partNo}`, 'Made-up Repair Videos', 252, i.partNo), card(1, `Installing a ${name} without special tools`, 'Example Appliance School', 418, ''), card(2, `${i.kind || i.name}: take the old one out and put the new one in`, 'Sample Workshop', 187, '')] : [];
+    return { list: [...all.filter(c => s[c.vid] === 'use').map(c => ({ ...c, picked: true })), ...all.filter(c => !s[c.vid])], looked: true, key: true, search: '#' };
+  };
+  const morePics = i => [['Your listing on eBay', ''], ['For sale on eBay', `New ${i.partNo} ${i.name}`], ['For sale on eBay', `${i.name} for ${i.brand || 'many brands'}, ${i.partNo}`], ['Product list at upcitemdb.com', `${i.brand} ${i.partNo} ${i.name}`]].map(([from, title], n) => ({ from, title, pic: drawnPic(n, 320, 320, `<g transform="translate(0 70)">${TOOLS[n % 3]}</g>`) }));
+
+  let moveKey = false, movedTo = null, moveStop = false;
+  const steps = async l => { moveStop = false; for (const [what, at, of] of l) { news('switching', { what, at, of }); await new Promise(r => setTimeout(r, 450)); if (moveStop) throw 'Stopped. Nothing was changed.'; } };
+  const moveFound = api => ({
+    api, files: api ? [] : [['products.csv', 'products'], ['orders.csv', 'orders'], ['shipments.csv', 'past']],
+    products: { all: 1180, known: 68, new: 1112, bare: 6, boxes: 1047, customs: 212 },
+    tags: [['Fragile', 0], ['Ask first', 5], ['Freight', 4], ['Back order', 7]].map(([name, color]) => ({ name, color, known: false })),
+    places: api ? [{ title: 'Main shop', line: '12 Example St, Boise, ID 83702', main: true, known: false }, { title: 'Garage', line: '40 Sample Rd, Nampa, ID 83651', main: false, known: false }] : [],
+    sizes: api ? [['12 × 9 × 6', 212], ['7 × 5 × 5', 118], ['26 × 13 × 7', 31]].map(([name, n]) => ({ name, n, known: false })) : [],
+    buyers: { all: api ? 6420 : 0, book: api ? 486 : 0 },
+    waiting: { all: 74, here: 68, more: 23, held: 2, gone: 1, away: { ebay: 3 }, lonely: 2, some: [{ no: 'M-1041' }, { no: 'M-1042' }] },
+    past: [1840, 7120, 21480], stores: [], unlinked: ['bigcommerce', 'ebay'],
+  });
   const calls = {
     start: () => ({ items, orders: orders.map(withBox), settings, version: window.PREVIEW_VERSION, update: null }),
     items: () => { kits(); return items; },
@@ -383,6 +409,26 @@
     mail_now: () => ({ address: '', name: '', host: '', port: 0, shipped: false, arrived: false, page: false, woe: '', words: {} }), mail_words: () => ({ subject: '', body: '' }),
     site_kind: () => real('looks at your website'), mail_link: () => real('links your email'), mail_unlink: () => {}, mail_auto: () => {}, mail_page: () => {}, mail_send: () => real('sends the email'), mail_try: () => real('sends a test'),
     programs_now: () => ({ url: '', secret: '', buyer: false, woe: '', sent: 0, ask: '', at: '' }), tell_link: () => real('tells another program'), tell_unlink: () => null, ask_key: () => real('makes a key'),
+    // A made-up shop at ShipStation. Three of the orders that wait get a tag and a note, and lose them again.
+    switch_now: () => ({ key: moveKey, undo: !!movedTo }), switch_forget: () => { moveKey = false; }, switch_stop: () => { moveStop = true; },
+    switch_look: async ({ key }) => {
+      if (key === 'wrong') throw 'ShipStation doesn’t take that key and secret. Copy both once more. A key also ends after the 3, 6 or 12 months that were picked for it, and it only works with the Standard plan or higher. Without it, use the files.';
+      await steps([['shop', 0, 0], ['products', 500, 1180], ['products', 1180, 1180], ['orders', 74, 74], ['buyers', 500, 6420], ['past', 500, 7120]]);
+      moveKey = true; return moveFound(true);
+    },
+    switch_files: async () => { await steps([['products', 0, 0]]); return moveFound(false); },
+    switch_run: async ({ want }) => {
+      await steps([...(want.past ? [['sold', 1000, 1840], ['past', 500, 1840], ['wait', 2, 0], ['past', 1840, 1840]] : []), ['saving', 0, 0]]);
+      if (movedTo) return { run: 2, at: now(), did: [], left: [{ what: 'products that were here already, with nothing new', n: 1180 }] };
+      movedTo = orders.filter(o => o.status === 'ready').slice(0, 3).map(o => ({ id: o.id, tags: o.tags || [], note: o.note }));
+      if (want.orders) for (const m of movedTo) { const o = order(m.id); o.tags = [...m.tags, 'Ask first']; o.note ||= 'Call before it ships'; }
+      if (want.tags) { const all = JSON.parse(settings.tags || '[]'); settings.tags = JSON.stringify([...all, ...[['Ask first', 5], ['Fragile', 0]].filter(x => !all.some(y => y[0] === x[0]))]); }
+      send();
+      const r = (n, what, some) => ({ what, n, ...(some ? { some } : {}) });
+      return { run: 1, at: now(), did: [...(want.products ? [r(1112, 'new products'), r(68, 'products with blanks filled in'), r(1047, 'weights and box sizes remembered')] : []), ...(want.tags ? [r(4, 'tags')] : []), ...(want.places ? [r(2, 'addresses that you ship from')] : []), ...(want.orders ? [r(23, 'waiting orders with their tags, notes and days')] : []), ...(want.lonely ? [r(2, 'waiting orders that no linked store has')] : []), ...(want.past ? [r(1764, 'past shipments'), r(76, 'orders that have their tracking number now')] : [])],
+        left: [...(want.products ? [r(6, 'products without a SKU')] : []), ...(want.past ? [r(31, 'cancelled labels and return labels')] : []), ...(want.lonely ? [] : [r(2, 'waiting orders that no linked store has. Link their store, or ship them at ShipStation', ['M-1041', 'M-1042'])])] };
+    },
+    switch_undo: async () => { await steps([['saving', 0, 0]]); for (const m of movedTo || []) Object.assign(order(m.id), { tags: m.tags, note: m.note }); movedTo = null; send(); return { run: 1, at: now(), did: [{ what: 'things are as they were before the move', n: 4096 }], left: [] }; },
     room_set: ({ item, place, count }) => { const i = get(item); i.rooms = [...(i.rooms || []).filter(r => r.place !== place), ...(count ? [{ place, count }] : [])]; },
     stock_in: ({ lines, buy }) => {
       keep(); const b = buys.find(b => b.id === buy);
@@ -419,6 +465,10 @@
     // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
     // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
     photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico', bigcommerce: 'https://www.bigcommerce.com/favicon.ico' })[store] || null,
+    photos_more: ({ id }) => morePics(get(id)), photo_take: () => real('keeps that picture'),
+    videos_now: ({ id }) => videosOf(id), video_again: ({ id }) => videosOf(id), video_find: ({ id }) => new Promise(r => setTimeout(() => r(videosOf(id)), 500)), video_add: () => real('checks the link with YouTube'), video_open: () => real('opens the video in your browser'),
+    video_set: ({ id, vid, state }) => { const s = vidState[id] ||= {}; for (const k in s) if (s[k] === 'use' && state === 'use') delete s[k]; if (state) s[vid] = state; else delete s[vid]; get(id).video = Object.keys(s).find(k => s[k] === 'use') || ''; return videosOf(id); },
+    video_state: () => ({ linked: false, used: 0, most: 90, woe: '' }), video_link: () => real('checks your key with Google'), video_unlink: () => ({ linked: false, used: 0, most: 90, woe: '' }),
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
     hold_until: ({ ids, day }) => { for (const i of ids) order(i).until = day; send(); }, order_whose: ({ ids, who }) => { for (const i of ids) order(i).whose = who; send(); },

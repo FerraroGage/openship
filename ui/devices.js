@@ -41,7 +41,7 @@ V.devices = () => `<div class="page"><div class="head"><h1>Devices</h1></div><di
 
 if (!ALONE) {
   BLOCKS.push(
-    { group: 'Devices', title: 'The side bar', more: true, words: 'tab page menu add show', html: () => `<div class="setrows in">${settingRow(setBy.get('devicesTab'))}</div>` },
+    { group: 'Devices', title: 'Devices in the side bar', more: true, words: 'tab page menu add show', html: () => `<div class="setrows in">${settingRow(setBy.get('devicesTab'))}</div>` },
     { group: 'Devices', title: 'Connect a phone', top: true, at: 2, words: 'qr code link scan android iphone tablet wifi pair', html: () => `<h3>Connect a phone</h3>${phonePanel()}` },
     ...DEVICES.map(([t, html, note, words]) => ({ group: 'Devices', title: t, fold: note, words, html: () => `<h3>${t}</h3>${html()}` })));
 }

@@ -7,7 +7,7 @@ Object.assign(S, { parcel: '', carriers: [], allRates: false });
 
 const localTime = t => Date.parse(String(t || '').replace(' ', 'T'));
 // A shipped order with a number that a carrier knows. Practice labels have none.
-const onRoad = o => o.status === 'shipped' && !!o.label.tracking && o.label.state !== 'practice';
+const onRoad = o => o.status === 'shipped' && !!o.label.tracking && !['practice', 'moved'].includes(o.label.state);
 const placeNow = o => onRoad(o) ? o.track?.state || 'label' : '';
 // The last scan, or the day of the label when nobody has scanned it.
 const stoodFor = o => Math.floor((Date.now() - (localTime(o.track?.at) || localTime(o.label.at))) / DAY);
@@ -16,10 +16,12 @@ const PARCELS = [['going', 'Not there yet', o => ['label', 'moving', 'out'].incl
 const parcelOk = o => !S.parcel || o.status !== 'shipped' || PARCELS.find(p => p[0] === S.parcel)[2](o);
 const placeWord = o => { const [t, c] = PLACES[placeNow(o)] || []; return !t ? '' : c ? `<span class="${c}"><span class="say">${t}</span></span>` : t; };
 const comes = o => o.track?.due && !['delivered', 'problem'].includes(placeNow(o)) ? new Date(`${o.track.due}T12:00`) : null;
-const parcelCell = o => !onRoad(o) ? '<span class="dim">No tracking</span>' : `${placeWord(o)}<small>${stuck(o) ? `Stuck ${many(stoodFor(o), 'day')}` : comes(o) ? `Expected <span>${nice(comes(o))}</span>` : o.track?.at ? nice(new Date(localTime(o.track.at))) : ''}</small>`;
+const parcelCell = o => o.label.state === 'moved' ? `<span class="dim">${esc(o.label.carrier) || 'Shipped'}</span><small>From ShipStation</small>` : !onRoad(o) ? '<span class="dim">No tracking</span>' : `${placeWord(o)}<small>${stuck(o) ? `Stuck ${many(stoodFor(o), 'day')}` : comes(o) ? `Expected <span>${nice(comes(o))}</span>` : o.track?.at ? nice(new Date(localTime(o.track.at))) : ''}</small>`;
 
 const parcelPart = o => {
   if (o.status !== 'shipped' || o.label.state === 'practice') return '';
+  // Bought at ShipStation. Whether it arrived is told there, or by the carrier.
+  if (o.label.state === 'moved') return `<div class="sec"><h3>Parcel</h3><p>${esc(o.label.service || o.label.carrier) || 'Shipped'}${o.label.cost ? `, ${money(o.label.cost)}` : ''}</p>${o.label.tracking ? `<p class="text">${esc(o.label.tracking)}</p>` : ''}<p class="dim sm">Went out ${nice(new Date(localTime(o.shippedAt)))} at ShipStation. Its label and any return label are there.</p>${o.label.tracking && CARRIERS[carrierOf(o.label.carrier)] && !S.far ? `<div class="acts" style="margin-top:10px"><button class="btn" data-carrierpage="${o.id}">Open at ${CARRIERS[carrierOf(o.label.carrier)]}</button></div>` : ''}</div>`;
   const l = o.label, t = o.track, at = t && localTime(t.at), looked = t && age(t.looked);
   const box = `<div class="acts parcelno"><input id="parcelno" aria-label="Tracking number" placeholder="Tracking number" value="${l.state ? '' : esc(l.tracking)}" autocomplete="off" spellcheck="false"><button class="btn" data-parcelno="${o.id}">Save</button></div>`;
   if (!l.tracking) return o.store === 'sample' ? '' : `<div class="sec"><h3>Parcel</h3><p class="dim sm">Sent it some other way? Put its number in to follow it.</p>${box}</div>`;
@@ -31,12 +33,6 @@ const parcelPart = o => {
     ${looked ? `<p class="dim sm" style="margin-top:8px">Looked ${looked === 'just now' ? looked : `${looked} ago`}.</p>` : ''}${l.state ? '' : box}</div>`;
 };
 const carrierOf = n => { const w = String(n || '').toLowerCase().split(/[ _-]/)[0]; return Object.keys(CARRIERS).find(k => k === w); };
-
-// Home
-const parcelCounts = () => {
-  const all = S.orders.filter(onRoad); if (!all.length) return '';
-  return `<section class="panel span12"><div class="top"><h2>Parcels</h2></div><div class="pcount">${PARCELS.slice(0, 4).map(([k, t, f]) => { const n = all.filter(f).length; return `<button data-parcels="${k}"><strong class="${n && k === 'problem' ? 'back' : ''}">${n && k === 'problem' ? `<span class="say">${n}</span>` : n}</strong><em>${t}</em></button>`; }).join('')}</div></section>`;
-};
 
 // The prices from every carrier, for the panel on the right of the orders.
 const daysWord = c => c.days ? many(c.days, 'day') : 'Days not given';
@@ -87,5 +83,5 @@ Object.assign(A, {
   },
   async carrierpage(id) { await call('track_page', { id: +id }); },
   async parcelno(id) { await call('track_number', { id: +id, number: $('#parcelno').value }); await again(); if (S.orders.find(o => o.id === +id)?.label.tracking) say('Saved. Press Where is it to look for it.'); },
-  parcels(k) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', oq: '', door: '', parcel: k }); A.tab('shipped'); },
+  parcels(k) { A.view('shipments'); A.where(k); },
 });
