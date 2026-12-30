@@ -53,7 +53,7 @@ tap Products; sees 'Washer lid switch'; shot 3-products
 tap 'Washer lid switch'; sees 'Bigger view'; shot 4-product
 adb shell input keyevent BACK; sleep 1; sees 'Add item'
 # Counting with the camera, which belongs to the app too
-tap Count; sees 'Count a shelf'; tap Camera; sees 'at a bar code'; sleep 2; shot 4-bars; tap Done; sees 'Count a shelf'; tap List; sees 'Add item'
+tap Count; sees 'Count a shelf'; tap 'Scan with the camera'; sees 'Each one counts as one more'; sleep 3; shot 4-bars; tap Done; sees 'Count a shelf'; tap List; sees 'Add item'
 # The made-up shop talks and listens with the phone's own speech services
 tap Pack; tap 'Start packing'; sees 'record audio'; tap 'While using the app'; sees 'Group 1 of 6'; sleep 14; look; shot 5-voice
 adb logcat -d -s OpenShip | tail -8

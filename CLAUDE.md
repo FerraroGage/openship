@@ -39,7 +39,9 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/pickup.rs`, `ui/pickup.js` | Asks USPS through Shippo to come for the boxes |
 | `src-tauri/src/customs.rs`, `ui/customs.js` | The customs form for boxes that go abroad. `needs` says which ones, `goods` remembers each part, and `form_of` gives a form only when a person has signed it for the order as it is now. Labels for abroad are bought as PDF_4x6, because PNG would lose pages, and `hand_over` saves and opens them |
 | `src-tauri/src/shelf.rs`, `ui/shelf.js` | Deliveries, counting, orders at suppliers, and kits. A kit's count is worked out in `fill_kits` each time and is never its own. `shelve` takes a line's parts off the shelf or puts them back |
-| `ui/bars.js` | Reads bar codes from a photo, for phones on the web app. On Android `Scan.java` does it live. `scripts/bars.py` makes test photos and `scripts/bars.mjs` checks them |
+| `ui/eye.js`, `eye.css` | The scanner that fills a phone's screen, with its four modes. The picture comes from the Android app (`Eye.java`, behind a see-through page), from the browser's camera on encrypted pages, or from photos |
+| `src-tauri/src/serials.rs`, `ui/serials.js` | Serial numbers: which parts need one, asking for them while packing, finding an order by one |
+| `ui/bars.js` | Reads bar codes from a photo, for phones on the web app. On Android `Eye.java` does it live. `scripts/bars.py` makes test photos and `scripts/bars.mjs` checks them |
 | `src-tauri/src/rules.rs`, `ui/rules.js` | Rules on new orders. `take_orders` runs them once for what came in. They have no way to buy, ship or cancel |
 | `src-tauri/src/stock.rs`, `ui/stock.js` | How many the stores show as left, kept the same as the shelf. Off until someone has seen the list for a store and turned it on |
 | `ui/link.js`, `scripts/keys.mjs` | Knows whose key was pasted, by its shape and by the words around it. The script checks it |
@@ -69,7 +71,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/talk.js` | Phones: talking through the Android app, reading aloud in a browser, and the window with the code to scan |
 | `src-tauri/src/afar.rs` | The linked phone as a microphone and speaker. `sound.rs` treats it as one more device |
 | `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
-| `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it |
+| `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it. `PAGES` names the pages, and one shows at a time. `openSet('Shipping')` leads to one |
 | `ui/voices.js` | The list of voices in Settings and the ways to add one |
 | `ui/sound.js` | Microphones, speakers and “Try it out”, in Settings and in the setup |
 | `ui/setup.js`, `setup.css` | The first setup. One entry in `STEPS` for each step. The setting `setup` keeps how far someone came. The preview shows it with `#setup` at the end of the address |
@@ -95,7 +97,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 15: `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 18: `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -126,6 +128,8 @@ The full Kokoro is faster than its smaller int8 version, which took about three 
 OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
+
+**Serial numbers:** `python3 scripts/serials.py /tmp/out`.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/places.py /tmp/out` ships from two addresses, and `python3 scripts/words.py /tmp/out` turns some off. `unpauses` and `hears_the_guide` in voice.rs say them with a voice. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 

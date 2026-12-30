@@ -15,6 +15,7 @@ try:
     wait("the orders", lambda: a.js("return getOrders().then(()=>S.orders.filter(o=>o.status==='ready').length>1)"))
     a.js("return setting('autoVoice','0').then(()=>1)")
     a.click("nav [data-view=set]")
+    a.part("Listening")
     a.js("document.querySelector('[data-wordsoff]').scrollIntoView({block:'center'})")
     a.shot("words-settings")
     a.click("[data-wordsoff]")

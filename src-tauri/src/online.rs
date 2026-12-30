@@ -85,6 +85,23 @@ pub struct Found {
     pub id: String,
     pub name: String,
     pub about: String,
+    pub who: String,
+}
+
+/// Whether a voice is a woman's or a man's, as each service says it. Nothing when it doesn't.
+fn who(id: &str, v: &Value) -> String {
+    let said: Vec<String> = match id {
+        "fish" => v["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_lowercase).collect(),
+        "eleven" => v["labels"]["gender"].as_str().map(str::to_lowercase).into_iter().collect(),
+        _ => v["gender"].as_str().map(str::to_lowercase).into_iter().collect(),
+    };
+    let has = |l: &[&str]| said.iter().any(|s| l.contains(&s.as_str()));
+    match (has(&["female", "woman", "feminine"]), has(&["male", "man", "masculine"])) {
+        (true, false) => "woman",
+        (false, true) => "man",
+        _ => "",
+    }
+    .into()
 }
 
 /// Voices by name. Without a name, the ones that the service puts first. Fish Audio sorts them by tags too, and has pages.
@@ -132,16 +149,16 @@ fn listed(id: &str, v: &Value) -> Vec<Found> {
                         return None;
                     }
                     let by = x["author"]["nickname"].as_str().unwrap_or("");
-                    let tags: Vec<&str> = x["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).take(3).collect();
+                    let tags: Vec<&str> = x["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|s| !matches!(s.to_lowercase().as_str(), "male" | "female")).take(3).collect();
                     (t("_id"), t("title"), if tags.is_empty() && !by.is_empty() { format!("by {by}") } else { tags.join(", ") })
                 }
                 "eleven" => {
                     let l = |k: &str| x["labels"][k].as_str().unwrap_or("").replace('_', " ");
-                    (t("voice_id"), t("name"), [l("accent"), l("gender"), l("descriptive")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "))
+                    (t("voice_id"), t("name"), [l("accent"), l("descriptive")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "))
                 }
                 _ => (t("id"), t("name"), if t("tagline").is_empty() { t("description") } else { t("tagline") }),
             };
-            (sound_id(&code) && !name.is_empty()).then(|| Found { id: code, name: name.chars().take(60).collect(), about: about.chars().take(80).collect() })
+            (sound_id(&code) && !name.is_empty()).then(|| Found { id: code, name: name.chars().take(60).collect(), about: about.chars().take(80).collect(), who: who(id, x) })
         })
         .collect()
 }
@@ -172,7 +189,7 @@ pub fn id_in(service: &str, pasted: &str) -> Option<String> {
 }
 
 /// A name for a voice that came as a bare ID.
-pub fn name_of(id: &str, voice: &str) -> Result<String> {
+pub fn name_of(id: &str, voice: &str) -> Result<(String, String)> {
     let s = service(id).context("Pick a service first.")?;
     let base = s.base();
     let url = match s.id {
@@ -190,7 +207,7 @@ pub fn name_of(id: &str, voice: &str) -> Result<String> {
         return Err(refused(s, a.status, &a.text));
     }
     let v = a.json();
-    Ok(v[if s.id == "fish" { "title" } else { "name" }].as_str().unwrap_or("Voice").chars().take(60).collect())
+    Ok((v[if s.id == "fish" { "title" } else { "name" }].as_str().unwrap_or("Voice").chars().take(60).collect(), who(s.id, &v)))
 }
 
 /// Something that trying again won't fix, like a wrong key.
@@ -335,7 +352,7 @@ mod tests {
     #[test]
     fn takes_lists_apart() {
         let v = json!({ "items": [{ "_id": "9a9cf47702da476aa4629e2506d4a857", "type": "tts", "state": "trained", "title": "Calm reader", "tags": ["calm", "male"] }, { "_id": "../x", "title": "Bad" }, { "_id": "9a9cf47702da476aa4629e2506d4a858", "state": "training", "title": "Not yet" }] });
-        assert_eq!(listed("fish", &v), [Found { id: "9a9cf47702da476aa4629e2506d4a857".into(), name: "Calm reader".into(), about: "calm, male".into() }]);
+        assert_eq!(listed("fish", &v), [Found { id: "9a9cf47702da476aa4629e2506d4a857".into(), name: "Calm reader".into(), about: "calm".into(), who: "man".into() }]);
         assert_eq!(listed("eleven", &json!({ "voices": [{ "voice_id": "21m00Tcm4TlvDq8ikWAM", "name": "Someone", "labels": { "accent": "american" } }] }))[0].about, "american");
         assert!(listed("cartesia", &Value::Null).is_empty());
     }

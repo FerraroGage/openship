@@ -68,6 +68,8 @@ class App:
         time.sleep(.15)
     def fill(self, q, v): self.js("const e=document.querySelector(arguments[0]);e.focus();e.value=arguments[1];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))", q, v); time.sleep(.08)
     def shot(self, n): (out / f"{n}.png").write_bytes(base64.b64decode(ask("GET", self.at + "/screenshot")["value"]))
+    # One page of Settings. The others aren't on the screen then.
+    def part(self, name): self.js("A.part(GROUPS.indexOf(arguments[0]))", name)
     def toast(self, has): return wait(f"“{has}”", lambda: has in (self.text("#toast") or ""))
     def pack(self): return self.js("return S.pack")
     def close(self): ask("DELETE", self.at)
@@ -90,6 +92,7 @@ try:
     eq("welcomes", a.text(".hero h2"), "Welcome to OpenShip")
     eq("nothing made up is there", a.js("return [S.orders.length,S.items.length,!!document.querySelector('[data-practice],#mock')]"), [0, 0, False])
     a.click("nav [data-view=set]")
+    a.part("Advanced")
     a.js("document.querySelector('#set-mockup').click()")
     a.toast("Mockup mode is on")
     eq("the bar says so", a.text("#mock"), lambda t: "made up" in t)
@@ -140,6 +143,7 @@ try:
     a.click("[data-link]")
     a.toast("Postage is ready")
     a.click("nav [data-view=set]")
+    a.part("Shipping")
     wait("the settings", lambda: a.text(".setp"))
     for k, v in {"name": "Test Shop", "street1": "1 Example Way", "city": "Boise", "state": "ID", "zip": "83702", "phone": "5550100", "email": "shop@example.com"}.items():
         a.fill(f"#fr-{k}", v)
@@ -229,6 +233,7 @@ try:
             os.rename(d / "x.tmp", d / "x.wav")
 
     a.click("nav [data-view=set]")
+    a.part("Listening")
     wait("the microphones", lambda: a.js("return document.querySelectorAll('#ears .dev').length") == 3)
     a.js("document.querySelector('#ears').scrollIntoView()")
     wait("a level for both", lambda: a.js("return S.ears.bars.length===2 && S.ears.bars.every(b=>!b.shut)"))
@@ -392,6 +397,7 @@ try:
     # An online voice, here a pretend one
     if clips and a.js("return S.voices.ready"):
         a.click("nav [data-view=set]")
+        a.part("Voice")
         a.click("[data-vtab=fish]")
         a.fill("#fishkey", "wrong")
         a.click("[data-fishlink]")
@@ -400,7 +406,7 @@ try:
         a.js("const e=document.querySelector('#fishkey');e.focus();e.value='standin-key-long-enough';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))")
         found = lambda: a.js("return [...document.querySelectorAll('[data-fishpick] b')].map(b=>b.innerText)")
         eq("the first voices come by themselves", wait("the first voices", found), ["Calm reader", "Slow reader", "Bad reader", "Warm storyteller"])
-        a.click("[data-fishtag=female]")
+        a.click("[data-fishwho=woman]")
         wait("the women", lambda: found() == ["Bad reader", "Warm storyteller"])
         a.js("const e=document.querySelector('#fishq');e.value='calm';e.dispatchEvent(new Event('input',{bubbles:true}))")
         wait("one voice", lambda: found() == ["Calm reader"])
@@ -414,7 +420,7 @@ try:
         wait("the pasted one", lambda: a.js("return S.voices.voice") == "fish:" + "%032x" % 4)
         eq("both are kept", a.js("return S.voices.groups.find(g=>g.id==='fish').voices.map(v=>v.name)"), ["Calm reader", "Warm storyteller"])
         # One that is slow to begin is waited for, and one that doesn't work says why.
-        a.click("[data-fishtag='']")
+        a.click("[data-fishwho='']")
         wait("all of them", lambda: a.js("return [...document.querySelectorAll('[data-playvoice] ~ [data-fishpick] b')].map(b=>b.innerText).join()") == "Slow reader,Bad reader")
         a.js("A.playvoice(arguments[0])", "fish:" + "%032x" % 2)
         eq("the slow one is waited for", wait("it", lambda: a.js("return S.told?.text")), lambda t: "It works" in t and "2" in t)
@@ -439,6 +445,7 @@ try:
 
     # The helper, here one on this computer
     a.click("nav [data-view=set]")
+    a.part("Advanced")
     a.click("[data-sethelper]")
     a.click("[data-helperkind=local]")
     a.fill("#k-base", "http://127.0.0.1:9911/ai")
@@ -506,6 +513,7 @@ try:
 
     # The setup once more, left in the middle
     a.click("nav [data-view=set]")
+    a.part("Updates and data")
     a.click("[data-setupagain]")
     wait("the setup", lambda: a.text("#setup h1"))
     eq("the shop is still known", a.js("return document.querySelector('#fr-name').value"), "Test Shop")

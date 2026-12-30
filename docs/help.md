@@ -141,8 +141,26 @@ All of it is under **Products**.
 - **What to order**, under Reports, makes a list for each supplier. **Copy the list** puts it in an email, and **I ordered these** remembers it, so that the delivery can be checked against it when it comes.
 - **Count**: pick a shelf and scan what is there, or scan a part once and type how many. It shows what is different before you save, and **Undo** takes the whole count back.
 - A code that no part has yet can be given to a part, and is known from then on.
-- With a phone, **Camera** in the Android app reads one bar code after the other. In the web app, **Photo** takes a picture of one. Both read UPC, EAN, Code 128 and Code 39.
+- With a phone, **Scan** opens its camera. See [Scanning with the phone](#scanning-with-the-phone).
 - **Kits**: open a part in the bigger view and press **Make it a kit**. A kit has as many as its parts allow. On the Pack page it shows the parts to fetch, and scanning wants every one of them. When it ships, its parts come off the shelf, and the stores hear of it if they are kept the same.
+
+### Scanning with the phone
+
+The round button at the bottom right opens the camera over the whole screen. On top you pick what it is for.
+
+- **Look up** shows the part with its photo, its place and how many are left. Plus and minus correct the count. It also finds an order by the bar code on its shipping label, or by a serial number.
+- **Delivery** counts every part that came, one more with each scan. **Count** does the same for what is on a shelf. Nothing changes until you save it on that page.
+- **Pack** checks that each part goes in the box that is open. It is there while you pack.
+
+The frame turns green when OpenShip knows the code, and red when it doesn't. Then you can pick the part it belongs to, or add a new one. **Type it** is for a code that can't be read, and phones that have a light show a button for it.
+
+In the Android app the picture is live. In the web app you take a photo of each bar code, because browsers keep the camera to encrypted pages. Both read UPC, EAN, Code 128 and Code 39.
+
+### Serial numbers
+
+Open a part in the bigger view and tick **Note the serial number of each one before it ships**. While you pack, OpenShip then asks for the number on each of them: scan it or type it. **Next** warns you once when one is missing. You can also fill them in beside an order.
+
+The number stands on the packing slip, and the search under Orders finds the order by it later. A number that is on another order already is refused.
 
 ## Stock counts
 
@@ -259,40 +277,40 @@ Press **Download** on the Pack page once. It gets about 260 MB, and after that e
 
 A command only counts when it is all you say. "Skip this one" skips, and "did you skip lunch" does nothing. Two or three words are heard better than one.
 
-The voice and the microphone turn on when you start packing. **Settings**, **Voice** switches that off.
+The voice and the microphone turn on when you start packing. **Settings, Voice** switches that off.
 
 A headset works best. With speakers, the app leaves its own voice out of what it hears.
 
-**What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings**, **Voice**, and on a phone under **More**.
+**What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings, Listening**, and on a phone under **More**.
 
 ### Turning words off
 
-**Settings, Voice, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
+**Settings, Listening, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
 
 ### Microphone and speakers
 
 The first time you open OpenShip, a short setup goes through this with you. **Settings, Updates and data, Run the setup again** opens it once more.
 
-Under **Settings**, **Voice**, every microphone has a bar that shows what it hears right now.
+Under **Settings, Listening**, every microphone has a bar that shows what it hears right now.
 
 - **Find my microphone** listens with all of them while you say one sentence, and picks the one that hears you best. It says why. A quiet microphone can win too, because OpenShip turns it up.
 - **Lock this microphone** means that no other one is ever used. When it is unplugged, OpenShip says so and waits, and goes on by itself when it is back. Without the lock, another microphone steps in when yours is gone or gives no sound for eight seconds, and yours takes over again when it is back.
 - **Microphone boost** is automatic. Pick a fixed amount if that suits your microphone better.
-- **Speakers**: press one to use it, and it says a sentence. When they are unplugged, OpenShip reads out on others and says so.
+- **Speakers**, under **Settings, Voice**: press one to use it, and it says a sentence. When they are unplugged, OpenShip reads out on others and says so.
 
 All of this counts right away, also in the middle of packing, and so do another voice, its speed and the volume. OpenShip remembers what you picked after a restart, also when Windows changes its own choice.
 
-**Try it out**, at the end of the Voice settings, shows what OpenShip hears, what it would do, and how long it took from your last word. It never touches an order.
+**Try it out**, on the same page as the microphone, shows what OpenShip hears, what it would do, and how long it took from your last word. It never touches an order.
 
 If no microphone hears anything, Windows may keep desktop apps away from it. OpenShip then says so and has a button that opens the right page. Turn on **Let desktop apps access your microphone** there.
 
 ### Other voices
 
-Under **Settings**, **Voice**, press the arrow next to a voice to listen, and press its name to pick it. They sit in three tabs: **This computer** (all, women or men), **Fish Audio** and **Others**. There are four ways to get more.
+Under **Settings, Voice**, press the arrow next to a voice to listen, and press its name to pick it. They sit in three tabs: **This computer**, **Fish Audio** and **Others**. In each of them women and men have a heading of their own. When a voice doesn't say which it is, it stands under **Not sorted yet**, and you put it in its place with **Woman** or **Man**. There are four ways to get more.
 
-- **Get 8 more** downloads voices that sound more like a person, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
+- **Get 8 that sound more like a person** downloads them, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
 - **Add from a file** takes any [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en) in English. Download its `.onnx` and `.onnx.json` files into one folder, and pick the `.onnx` file. Its MODEL_CARD says what it may be used for, and some are not for business.
-- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there, copy it and paste it in that tab. It connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick a kind such as Women or Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
+- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there, copy it and paste it in that tab. It connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick women or men and a style such as Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
 - **Others** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
 
 Prices and terms are from December 2026. Look at each site before you count on them.

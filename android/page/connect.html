@@ -19,6 +19,11 @@ input::placeholder{color:var(--dim);opacity:1}
 button,.b{font:inherit;font-weight:600;color:inherit;background:none;border:1px solid var(--ctl);border-radius:10px;min-height:48px;padding:0 16px;display:inline-flex;align-items:center;text-decoration:none}
 .warn button{border-color:#161616}.go{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .plain{border-color:transparent;padding-left:0}[hidden]{display:none!important}
+#eye{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;color:#fff}
+.thru,.thru body{background:transparent!important;overflow:hidden}.thru body>:not(#eye){visibility:hidden}
+.aim{position:absolute;left:50%;top:42%;width:min(68vw,300px);height:min(68vw,300px);transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 200vmax rgb(0 0 0/.5)}
+.aim i{position:absolute;width:44px;height:44px;border:0 solid #fff}.aim i:nth-child(1){left:0;top:0;border-width:4px 0 0 4px;border-radius:22px 0 0}.aim i:nth-child(2){right:0;top:0;border-width:4px 4px 0 0;border-radius:0 22px 0 0}.aim i:nth-child(3){right:0;bottom:0;border-width:0 4px 4px 0;border-radius:0 0 22px}.aim i:nth-child(4){left:0;bottom:0;border-width:0 0 4px 4px;border-radius:0 0 0 22px}
+.low{position:relative;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;padding:20px 20px calc(18px + env(safe-area-inset-bottom));text-align:center;margin-top:auto}.low button{width:100%;justify-content:center;margin-top:14px}
 :focus-visible{outline:3px solid #1766c2;outline-offset:2px}
 </style>
 </head>
@@ -30,6 +35,7 @@ button,.b{font:inherit;font-weight:600;color:inherit;background:none;border:1px 
 <form id="f"><label for="a">Or type the address under the code</label><input id="a" placeholder="http://192.168…" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="d" id="bad" style="margin-top:8px" hidden>That isn’t an address from OpenShip on your own network. Copy all of it.</p><div class="acts"><button>Connect</button></div></form></section>
 <section><h2>Just looking?</h2><p class="d">A made-up shop to try things in, without a PC. Nothing in it is real.</p><div class="acts"><a class="b" href="index.html">Open the made-up shop</a></div></section>
 <section><h2>Updates</h2><p class="d">This is version <span id="v"></span>. It updates by itself. <span id="says"></span></p><div class="acts"><button id="update">Check now</button></div></section>
+<div id="eye" role="dialog" aria-label="Scan the code" hidden><div class="aim"><i></i><i></i><i></i><i></i></div><div class="low"><p id="hint"></p><button id="stop">Cancel</button></div></div>
 <script>
 const $ = q => document.querySelector(q), phone = window.Phone, SAYS = {
   trying: 'Looking for your PC.',
@@ -47,7 +53,14 @@ $('#again').onclick = $('#show').onclick = () => phone.again();
 $('#forget').onclick = () => phone.forget();
 $('#update').onclick = () => phone.update();
 $('#f').onsubmit = e => { e.preventDefault(); $('#bad').hidden = phone.connect($('#a').value); };
-$('#scan').onclick = () => phone.scan();
+// The camera shows behind this page while it is on.
+const HINT = 'Point the camera at the code. On the PC, press Pack, then Link a phone.';
+const see = on => { $('#eye').hidden = !on; document.documentElement.classList.toggle('thru', on); $('#hint').textContent = HINT; on ? phone.eyeOn() : phone.eyeOff(); };
+$('#scan').onclick = () => see(true);
+$('#stop').onclick = () => see(false);
+window.phoneEye = s => { if (s.why) $('#hint').textContent = s.why; };
+window.phoneCode = c => { if (c) see(false); else $('#hint').textContent = 'That is another code. On the PC, press Pack, then Link a phone.'; };
+window.stepBack = () => { const on = !$('#eye').hidden; if (on) see(false); return on; };
 if (phone) fromPhone(JSON.parse(phone.state()));
 // It is found again without a press, for as long as someone looks at this page and isn't typing.
 setInterval(() => { if (now.link === 'lost' && !document.hidden && !document.activeElement?.matches('input')) phone.again(); }, 10000);

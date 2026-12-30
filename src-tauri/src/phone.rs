@@ -22,11 +22,11 @@ macro_rules! ui {
 }
 /// The files of the app. A new file in ui/index.html needs a line here, and a test says so.
 const UI: &[(&str, &str, &[u8])] = ui![
-    "app.css" "text/css; charset=utf-8", "products.css" "text/css; charset=utf-8", "orders.css" "text/css; charset=utf-8", "board.css" "text/css; charset=utf-8", "parcels.css" "text/css; charset=utf-8", "reports.css" "text/css; charset=utf-8", "small.css" "text/css; charset=utf-8",
+    "app.css" "text/css; charset=utf-8", "products.css" "text/css; charset=utf-8", "orders.css" "text/css; charset=utf-8", "board.css" "text/css; charset=utf-8", "parcels.css" "text/css; charset=utf-8", "reports.css" "text/css; charset=utf-8", "small.css" "text/css; charset=utf-8", "eye.css" "text/css; charset=utf-8",
     "remote.js" "text/javascript; charset=utf-8", "colors.js" "text/javascript; charset=utf-8", "logo.js" "text/javascript; charset=utf-8",
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
     "orders.js" "text/javascript; charset=utf-8", "shows.js" "text/javascript; charset=utf-8", "boxes.js" "text/javascript; charset=utf-8", "labels.js" "text/javascript; charset=utf-8", "customs.js" "text/javascript; charset=utf-8", "rules.js" "text/javascript; charset=utf-8", "shelf.js" "text/javascript; charset=utf-8", "bars.js" "text/javascript; charset=utf-8", "mail.js" "text/javascript; charset=utf-8", "front.js" "text/javascript; charset=utf-8", "inbox.js" "text/javascript; charset=utf-8", "news.js" "text/javascript; charset=utf-8", "stock.js" "text/javascript; charset=utf-8", "link.js" "text/javascript; charset=utf-8", "screens.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "board.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
-    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8",
+    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
     "sound.js" "text/javascript; charset=utf-8", "crew.js" "text/javascript; charset=utf-8", "scale.js" "text/javascript; charset=utf-8", "books.js" "text/javascript; charset=utf-8", "origins.js" "text/javascript; charset=utf-8", "lexicon.js" "text/javascript; charset=utf-8", "serials.js" "text/javascript; charset=utf-8", "pickup.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
     "icons/180.png" "image/png", "icons/192.png" "image/png", "icons/512.png" "image/png", "icons/mask.png" "image/png",
@@ -34,7 +34,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
 const INDEX: &str = include_str!("../../ui/index.html");
 
 const PAGE_RULES: &str = "default-src 'none'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const APP_RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const APP_RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// A command with everything it needs, such as an item with a few thousand model numbers.
 const MOST: usize = 512 * 1024;

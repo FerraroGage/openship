@@ -89,7 +89,7 @@ Object.assign(A, {
   async folkadd() { const d = S.dialog; d.bad = ''; try { const n = await invoke('people_add', { text: d.typed.text, agreed: d.agreed }); d.typed.text = ''; d.agreed = false; await seeFolk(); say(n ? `${many(n, 'person', 'people')} added.` : 'Nobody new in that.'); } catch (e) { d.bad = String(e); } draw(); },
   async folkfrom(store) { const d = S.dialog; d.busy = store; d.bad = ''; draw(); try { const n = await invoke('people_from', { store }); await seeFolk(); say(n ? `${many(n, 'person', 'people')} added.` : `Nobody new at ${STORE[store]}.`); } catch (e) { d.bad = String(e); } d.busy = ''; draw(); },
   async folkoff(mail) { await call('people_off', { mail }); await seeFolk(); draw(); say(`${mail} gets no more of these.`); },
-  newsaddress() { S.dialog = null; A.view('set'); S.part = GROUPS.indexOf('Shipping'); draw(); },
+  newsaddress: () => openSet('Shipping'),
 });
 document.addEventListener('change', guard(async e => {
   const t = e.target, d = S.dialog;

@@ -13,7 +13,7 @@ try:
     wait("the first screen", lambda: a.text(".hero"))
     a.js("return Promise.all([setting('from',JSON.stringify({name:'Shop',street1:'1 Example St',city:'Boise',state:'ID',zip:'83702',country:'US',phone:'2085550100'})),setting('shipPrinter','pdf'),setting('checkAddress',0),setting('autoVoice','0'),setting('email','shop@example.com')]).then(()=>invoke('store_unlink',{store:'ebay'})).then(()=>invoke('postage_link',{key:'shippo_live_standin'})).then(()=>invoke('store_link',{store:'shopify',typed:{shop:'my-shop',id:'i',secret:'s'}})).then(relink).then(()=>invoke('sync')).then(getOrders).then(()=>1)")
     a.click("nav [data-view=set]")
-    a.js("S.part=GROUPS.indexOf('People');draw()")
+    a.part("People")
     a.click("[data-person='0']")
     a.fill("#k-name", "Alex")
     a.click("[data-crewkeep]")
@@ -28,7 +28,7 @@ try:
     a.shot("crew-add")
     a.click("[data-crewkeep]")
     a.toast("Sam is in the list")
-    a.js("document.querySelector(`[data-part='${GROUPS.indexOf('People')}']`).click()")
+    a.part("People")
     time.sleep(.6)
     a.shot("crew-list")
 

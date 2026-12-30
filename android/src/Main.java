@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -17,6 +18,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -37,9 +39,11 @@ public class Main extends Activity {
     private Talk talk;
     /** The phone's own voice and ears, only for the made-up shop. */
     private Own voice;
-    /** The camera page is open. That is no sign of leaving. */
-    private boolean scanning;
-    private static final int MIC = 1, CODE = 2;
+    /** The camera behind the pages, while a page asks for it. */
+    private Eye eye;
+    /** What the camera is for: 0 nothing, 1 the PC's code, 2 bar codes. */
+    private int sees;
+    private static final int MIC = 1, CAMERA = 3;
     /** The new version that was already told about, so that it is said once. */
     private String told = "";
     private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -80,6 +84,7 @@ public class Main extends Activity {
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 Main.this.hush();
+                look(0);
             }
 
             /** Nothing but the linked PC is ever asked for anything, whatever a page says. Only the made-up shop may get the stores' icons. */
@@ -101,7 +106,21 @@ public class Main extends Activity {
             }
         });
         web.addJavascriptInterface(new Phone(), "Phone");
-        setContentView(web);
+        eye = new Eye(this, new Eye.Told() {
+            @Override
+            public void state(boolean lamp, boolean zooms, String why) {
+                seen(lamp, zooms, why);
+            }
+
+            @Override
+            public void code(String text) {
+                Main.this.code(text);
+            }
+        });
+        FrameLayout all = new FrameLayout(this);
+        all.addView(eye.view);
+        all.addView(web);
+        setContentView(all);
         Updates.changed = new Runnable() {
             @Override
             public void run() {
@@ -250,7 +269,7 @@ public class Main extends Activity {
     protected void onStart() {
         super.onStart();
         open = true;
-        scanning = false;
+        if (sees != 0) look(sees);
         clock.post(hourly);
     }
 
@@ -265,14 +284,15 @@ public class Main extends Activity {
             shop("off", true, "why", "");
         }
         open = false;
+        eye.stop();
         clock.removeCallbacks(hourly);
-        if (!scanning && !isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
+        if (!isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
     }
 
     @Override
     protected void onDestroy() {
         Updates.changed = null;
-        Scan.hears = null;
+        eye.stop();
         web.destroy();
         super.onDestroy();
     }
@@ -296,6 +316,11 @@ public class Main extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int n, String[] what, int[] how) {
+        if (n == CAMERA) {
+            if (how.length > 0 && how[0] == PackageManager.PERMISSION_GRANTED) look(sees);
+            else seen(false, false, "Without the camera nothing can be scanned. Allow it in the phone's settings, under Apps, or type the number.");
+            return;
+        }
         if (n != MIC) return;
         if (how.length > 0 && how[0] == PackageManager.PERMISSION_GRANTED) mic(true, "");
         else mic(false, shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ? "Without the microphone the phone can't hear you. Press the button again to allow it." : "Allow the microphone for OpenShip in the phone's settings, under Apps.");
@@ -406,11 +431,63 @@ public class Main extends Activity {
         }
     }
 
-    /** The code was read. The camera was pointed at it on purpose, but it could still be somebody else's. */
+    // The camera
+
+    /** Turns the camera on for the page that shows, or off. The page above it makes itself see-through. */
+    private void look(int what) {
+        sees = what;
+        web.setBackgroundColor(what == 0 ? Color.WHITE : Color.TRANSPARENT);
+        if (what == 0) {
+            eye.stop();
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
+        else if (open) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            eye.start(what == 2);
+        }
+    }
+
+    private void seen(final boolean lamp, final boolean zooms, final String why) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isDestroyed()) return;
+                try {
+                    web.evaluateJavascript("window.phoneEye&&phoneEye(" + new JSONObject().put("lamp", lamp).put("zooms", zooms).put("why", why) + ")", null);
+                } catch (org.json.JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+    }
+
+    /** Something was read. A bar code goes to the page. The PC's code was pointed at on purpose, but it could still be somebody else's, so that is asked about. */
+    private void code(String text) {
+        if (isDestroyed()) return;
+        if (sees == 2) {
+            web.evaluateJavascript("window.phoneCode&&phoneCode(" + JSONObject.quote(text) + ")", null);
+            return;
+        }
+        if (sees != 1) return;
+        if (Pc.clean(text) == null) {
+            web.evaluateJavascript("window.phoneCode&&phoneCode('')", null);
+            return;
+        }
+        eye.buzz(true);
+        look(0);
+        web.evaluateJavascript("window.phoneCode&&phoneCode('ok')", null);
+        from(new Intent().setData(Uri.parse(text)));
+    }
+
     @Override
-    protected void onActivityResult(int n, int how, Intent i) {
-        super.onActivityResult(n, how, i);
-        if (n == CODE && how == RESULT_OK) from(i);
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                eye.fit();
+            }
+        });
     }
 
     private String state() {
@@ -476,32 +553,64 @@ public class Main extends Activity {
             else Updates.look(getApplicationContext());
         }
 
-        /** Opens the camera to read the PC's code. */
+        /** Turns the camera on behind the page: for the PC's code on the app's own page to connect, and for bar codes everywhere else. */
         @JavascriptInterface
-        public void scan() {
-            if (root == null) runOnUiThread(new Runnable() {
+        public void eyeOn() {
+            runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    scanning = true;
-                    startActivityForResult(new Intent(Main.this, Scan.class), CODE);
+                    look(root == null && String.valueOf(web.getUrl()).startsWith(OWN + "connect.html") ? 1 : 2);
                 }
             });
         }
 
-        /** Opens the camera to read the bar codes on parts. Each one goes to phoneCode, which gives back what it is. */
+        @JavascriptInterface
+        public void eyeOff() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    look(0);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void eyeLight(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    eye.light(on);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void eyeZoom(final float by) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    eye.zoom(by);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void buzz(final boolean good) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    eye.buzz(good);
+                }
+            });
+        }
+
+        /** What pages from before 0.16 ask for. */
         @JavascriptInterface
         public void code() {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    scanning = true;
-                    Scan.hears = new Scan.Hears() {
-                        @Override
-                        public void code(String text, ValueCallback<String> says) {
-                            if (!isDestroyed()) web.evaluateJavascript("window.phoneCode?phoneCode(" + JSONObject.quote(text) + "):''", says);
-                        }
-                    };
-                    startActivity(new Intent(Main.this, Scan.class).putExtra("bars", true));
+                    new AlertDialog.Builder(Main.this).setMessage("Update OpenShip on the PC first, then scan again.").setPositiveButton("OK", null).show();
                 }
             });
         }

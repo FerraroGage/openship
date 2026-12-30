@@ -21,6 +21,7 @@ try:
 
     # Another address
     a.click("nav [data-view=set]")
+    a.part("Shipping")
     a.click('[data-door="new"]')
     a.click("[data-doorkeep]")
     eq("it says what is missing", wait("why", lambda: a.text("#dlg .warn")), lambda t: "the street" in t and "the ZIP code" in t)
@@ -91,6 +92,7 @@ try:
     eq("the filter tells them apart", (a.js("return seen().length"), a.js("S.door=moreDoors()[0].id;draw();return seen().length")), (0, len(left)))
     a.shot("places-filter")
     a.click("nav [data-view=set]")
+    a.part("Shipping")
     a.js("document.querySelector('[data-door]:not([data-door=new])').click()")
     a.click("[data-doorgone]")
     eq("it asks first", wait("it", lambda: a.text("#dlg p.sm:last-child")), lambda t: "would go from the main address" in t)

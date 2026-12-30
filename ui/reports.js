@@ -260,7 +260,7 @@ Object.assign(A, {
   openlist(v) { const [k, x] = cutKey(v); S.dialog = null; S.q = ''; S.by = { brand: '', kind: '', stock: '', [k]: x }; A.view('items'); },
   openstore(k) { S.dialog = null; Object.assign(S, { store: k, service: '', dueBy: '', parcel: '', oq: '', door: '' }); S.view = 'orders'; A.tab('ready'); },
   // Straight to the right place in Settings.
-  feeset() { A.view('set'); $('#set-fee_ebay')?.scrollIntoView({ block: 'center' }); },
+  feeset: () => openSet('Stores', '.fees'),
   async reorderfile() {
     const r = reorder(); r.rows = r.rows.filter(theirs); const n = v => (v / 100).toFixed(2);
     const rows = [['Part number', 'Part', 'Brand', 'Order', 'Cost each', 'Cost', 'To spare', 'Sold a week', 'Lasts, days', 'Place', 'SKU', 'Supplier'], ...r.rows.map(x => [x.i.partNo, x.i.name, x.i.brand, x.order, x.cost == null ? '' : n(cents(x.i.cost)), x.cost == null ? '' : n(x.cost), x.left, round(x.week), Math.floor(x.lasts), x.i.place, x.i.sku, x.i.supplier])].map(v => v.map(c => String(c ?? '')));

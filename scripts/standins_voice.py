@@ -62,7 +62,7 @@ def answer(who, web, how, path, q, b):
     last = path.rsplit("/", 1)[1]
     if last in ids:
         n = NAMES[ids.index(last)]
-        return web.give({"_id": last, "voice_id": last, "id": last, "title": n, "name": n})
+        return web.give({"_id": last, "voice_id": last, "id": last, "title": n, "name": n, "tags": TAGS.get(n, [])})
     if last not in ("model", "voices"):
         return web.give({"message": "Not found"}, 404)
     web.give({"fish": {"total": len(hits), "items": [{"_id": i, "type": "tts", "state": "trained", "title": n, "tags": TAGS[n], "author": {"nickname": "someone"}} for i, n in hits]},

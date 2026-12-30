@@ -32,7 +32,6 @@
                 <data android:scheme="openship" />
             </intent-filter>
         </activity>
-        <activity android:name=".Scan" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|fontScale" />
         <receiver android:name=".Installed" android:exported="false" />
     </application>
 </manifest>

@@ -69,15 +69,6 @@ const BARS = (() => {
   };
   return { read, photo };
 })();
-// The button that opens the camera: the app's own on Android, and otherwise a photo.
-const eyes = () => window.Phone?.code ? `<button class="btn" data-eyes>${icon('scan')}Camera</button>` : S.far || matchMedia('(pointer:coarse)').matches ? `<label class="btn" for="shelfpic">${icon('scan')}Photo</label><input id="shelfpic" type="file" accept="image/*" capture="environment" class="gone">` : '';
 DRAW.scan = '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M12 9v6M16 9v6"/>';
-Object.assign(A, { eyes: () => window.Phone.code() });
-// The Android app gives what it read to this.
-window.phoneCode = code => { shelfScan(String(code)); const i = find(SHELF.found); return SHELF.lost ? `No part here has ${SHELF.lost}. Press Done to say which one it is.` : i ? `${i.name}, ${countNow(i.id)}. Show the next one.` : ''; };
-document.addEventListener('change', guard(async e => {
-  if (e.target.id !== 'shelfpic' || !e.target.files[0]) return;
-  const file = e.target.files[0]; e.target.value = '';
-  const code = await BARS.photo(file);
-  if (code) shelfScan(code); else say('No bar code found in that photo. Hold the phone closer and straight, or type the number.');
-}));
+// The Android app gives what it read to this. Its camera page from before 0.16 shows the words that come back.
+window.phoneCode = code => { if (S.eye) { eyeTakes(String(code)).catch(e => say(String(e))); return ''; } shelfScan(String(code)); const i = find(SHELF.found); return SHELF.lost ? `No part here has ${SHELF.lost}. Press Done to say which one it is.` : i ? `${i.name}, ${countNow(i.id)}. Show the next one.` : ''; };

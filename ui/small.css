@@ -76,7 +76,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 
 /* Stores and Settings */
 .acc{grid-template-columns:38px minmax(0,1fr)}.acc>.btn{grid-column:2;justify-self:start;margin-top:6px}
-.setp{display:block}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}#setnav button{flex:none;min-height:44px}#setnav [aria-current]{background:none;color:var(--dim);font-weight:500}
+.setp{display:block}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav:empty{display:none}.setpages button{min-height:60px}.whois button{min-height:44px;flex:1;padding:0 4px}.vgrid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.whois{padding:0 6px 6px}.vo:has(.whois){padding-right:0}
 #setlist .panel{padding:16px}.setrow{grid-template-columns:minmax(0,1fr) 250px}.setrow.switch{grid-template-columns:minmax(0,1fr) auto}
 
 /* Windows over the screen */
@@ -86,7 +86,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 }
 
 @media(min-width:601px) and (max-width:900px){
-main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inline:20px}
+main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 .head .grow{display:block}.head>h1{flex:none}.pv-head h1{padding-top:4px}
 .home :is(.span5,.span7):not(.hero,.stack){grid-column:span 6!important}.home .hero+.span5.span5{grid-column:span 12!important}.acc{grid-template-columns:38px minmax(0,1fr) auto}.acc>.btn{grid-column:3;margin:0}
 .ptools #q{flex:1 1 200px}.ptools select{flex:0 1 150px}.ptools [data-by=sort]{flex:0 1 230px}
@@ -121,7 +121,7 @@ main{padding-inline:20px}.tabs,.otools,#setnav{margin-inline:-20px;padding-inlin
 /* Forms */
 .f,.pv .f,#side .f{grid-template-columns:104px minmax(0,1fr)}.pv-nums .f{grid-template-columns:104px minmax(0,1fr) 46px}
 .set,.set.wide2{grid-template-columns:minmax(0,1fr)!important;gap:4px}.set>:is(input,select,.step,span){margin-bottom:8px}
-.setrow{grid-template-columns:minmax(0,1fr);padding:12px 0}.setrow .short,.setrow.money .short{width:130px}
+.fees{grid-template-columns:minmax(0,1fr) 100px 100px;gap:10px 12px}.fees input{width:100%;min-width:0}.fees .ctl{gap:5px}.setrow{grid-template-columns:minmax(0,1fr);padding:12px 0}.setrow .short,.setrow.money .short{width:130px}
 .pick{grid-template-columns:100px 52px minmax(0,1fr)}.schemes{grid-template-columns:repeat(2,minmax(0,1fr))}
 .two2:not(.sizes){gap:8px}.ready .two2{grid-template-columns:minmax(0,1fr)}
 .qr{grid-template-columns:minmax(0,1fr);justify-items:center}.map,.dlg .map{grid-template-columns:104px minmax(0,1fr)}.map>span{grid-column:2}

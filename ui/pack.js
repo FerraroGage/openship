@@ -67,7 +67,7 @@ const voiceCard = () => {
     <p class="dim" style="margin-top:4px">${p?.starting ? 'Starting…' : on ? (p.listening ? 'On, and listening.' : 'Reading out loud, not listening.') : 'Reads out what to pack and listens for commands.'}</p>${p ? woeLine(p.mic) + woeLine(p.speakers) : ''}
     ${v.about ? `<p class="dim sm" style="margin-top:8px">${esc(v.about)}</p>` : ''}${p && !on && p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}
     ${on || p?.starting ? '' : '<div class="acts"><button class="btn go" data-listen="1">Turn on</button><button class="btn" data-listen="">Only read out loud</button></div>'}
-    <p class="sm" style="margin-top:12px"><button class="link" data-view="set">More voice settings</button></p></section>`;
+    <p class="sm" style="margin-top:12px"><button class="link" data-setpart="Voice">More voice settings</button></p></section>`;
 };
 // The board, with this app's own pictures and icons.
 const packBoard = p => board(p, { pic: thingPic, mark: b => logo(shopOfBox(b)) });

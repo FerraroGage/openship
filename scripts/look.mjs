@@ -68,6 +68,9 @@ export async function tour(p, out, tag, touch, far) {
   await view('reports'); await pic('reports'); if (small) await pic('reports', true);
   await view('stores'); await pic('stores');
   await view('set'); await pic('settings'); if (small) await pic('settings', true);
+  // Each page of it.
+  for (const n of await p.evaluate(() => GROUPS.map((g, n) => hasPart(g) ? n : -1).filter(n => n >= 0))) { if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${n}"]`); await pic(`settings-${n}`, true); }
+  if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${await p.evaluate(() => GROUPS.indexOf('Look'))}"]`);
   await click('[data-scheme="light own"]'); await click('[data-scheme="dark own"]'); await p.locator('#hue-dark').scrollIntoViewIfNeeded(); await pic('scheme'); await click('[data-scheme="light paper"]'); await click('[data-scheme="dark night"]');
   await view('pack'); await pic('ready');
   if (!await p.locator('[data-packthese]').count()) return bad;

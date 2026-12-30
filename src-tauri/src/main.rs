@@ -669,7 +669,7 @@ fn voices(s: St) -> Voices {
     let p = voices::Places::of(&s.dir);
     let all = sound::now(Duration::from_secs(2));
     let (extra, size) = voice::extra(&p.files);
-    let some = |e: &str, all: &[(&str, i32)]| all.iter().map(|(n, i)| voices::One { id: format!("{e}:{i}"), name: n.to_string(), about: if voices::WOMEN.contains(n) { "Woman" } else { "Man" }.into() }).collect::<Vec<_>>();
+    let some = |e: &str, all: &[(&str, i32)]| all.iter().map(|(n, i)| voices::One { id: format!("{e}:{i}"), name: n.to_string(), about: String::new(), who: if voices::WOMEN.contains(n) { "woman" } else { "man" }.into() }).collect::<Vec<_>>();
     let mut groups = vec![
         VoiceGroup { id: "supertonic", linked: true, megabytes: 0, voices: some("supertonic", &voices::FIRST) },
         VoiceGroup { id: "kokoro", linked: extra, megabytes: if extra { 0 } else { size }, voices: if extra { some("kokoro", &voices::MORE) } else { vec![] } },
@@ -739,10 +739,10 @@ fn voice_search(service: String, name: String, tag: String, page: u32) -> Out<Ve
 
 /// Keeps an online voice: one from the search, or one whose ID or link was pasted.
 #[tauri::command(async)]
-fn voice_keep(s: St, service: String, voice: String, name: String) -> Out<voices::One> {
+fn voice_keep(s: St, service: String, voice: String, name: String, who: Option<String>) -> Out<voices::One> {
     let id = if online::sound_id(&voice) { Some(voice.clone()) } else { None }.filter(|_| !name.is_empty()).or_else(|| online::id_in(&service, &voice)).ok_or("There is no voice in that. Copy the voice's link or its ID.")?;
-    let name = if name.is_empty() { say(online::name_of(&service, &id))? } else { name };
-    let one = voices::One { id: format!("{service}:{id}"), name, about: String::new() };
+    let (name, who) = if name.is_empty() { say(online::name_of(&service, &id))? } else { (name, who.unwrap_or_default()) };
+    let one = voices::One { id: format!("{service}:{id}"), name, about: String::new(), who };
     let mut all = kept_voices(&s);
     all.retain(|v| v.id != one.id);
     all.push(one.clone());

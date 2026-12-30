@@ -31,7 +31,7 @@ draw = (plain => () => {
     if (['reports', 'stores', 'set'].includes(S.view)) $(S.view === 'set' ? '.setp aside h1' : '.head')?.insertAdjacentHTML('afterbegin', back);
     if (pick) m.insertAdjacentHTML('beforeend', `<div class="pickbar"><b>${many(S.picked.size, 'order')} picked</b><span class="grow"></span><button class="btn go" data-peek>Open</button><button class="btn" data-none>Clear</button></div>`);
     // Each list is found again where it was left, and whatever is opened starts at its top.
-    const now = [S.view, open && (S.adding ? 'new' : S.order || S.item || S.place), S.view === 'part' && S.item].join();
+    const now = [S.view, open && (S.adding ? 'new' : S.order || S.item || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
     if (now !== place) { spots.set(place, top); place = now; m.scrollTop = open || S.view === 'part' ? 0 : spots.get(now) || 0; } else m.scrollTop = top;
   }
   keepBack();
@@ -47,6 +47,7 @@ function stepBack() {
   else if (S.view === 'orders' && (S.order || S.picked.size)) A.none();
   else if (S.view === 'places' && S.sub) { S.sub = false; draw(); }
   else if (['places', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
+  else if (S.view === 'set' && SMALL.matches && (S.part >= 0 || S.sq)) { S.part = -1; S.sq = ''; draw(); }
   else if (['reports', 'stores', 'set'].includes(S.view) && SMALL.matches) A.view('more');
   else if (S.view !== 'home') A.view('home');
   else return false;
@@ -56,7 +57,7 @@ function stepBack() {
 let deep = false, skip = false;
 function keepBack() {
   if (window.Phone || !SMALL.matches && !S.far) return;
-  const inside = S.dialog || S.view !== 'home';
+  const inside = S.dialog || S.eye || S.view !== 'home';
   if (inside && !deep) { history.pushState(1, ''); deep = true; } else if (!inside && deep) { deep = false; skip = true; history.back(); }
 }
 addEventListener('popstate', () => { if (skip) { skip = false; return; } if (deep) { deep = false; stepBack(); } });
@@ -64,7 +65,7 @@ addEventListener('popstate', () => { if (skip) { skip = false; return; } if (dee
 Object.assign(A, {
   goback: stepBack,
   peek() { S.peek = true; draw(); },
-  view: (plain => v => { if (SMALL.matches) { Object.assign(S, { item: 0, order: 0, adding: false, sub: false, peek: false }); S.picked.clear(); } return plain(v); })(A.view),
+  view: (plain => v => { if (SMALL.matches) { Object.assign(S, { item: 0, order: 0, adding: false, sub: false, peek: false, part: -1, sq: '' }); S.picked.clear(); } return plain(v); })(A.view),
   place: (plain => p => { S.sub = SMALL.matches; plain(p); })(A.place),
 });
 SMALL.addEventListener('change', () => { if (!S.dialog) draw(); });

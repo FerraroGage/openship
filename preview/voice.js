@@ -7,6 +7,9 @@ window.OWN = (() => {
   let to = null, ear = null, asked = null, turn = 0;
   const english = () => speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang)).sort((a, b) => /natural|premium|enhanced|google/i.test(b.name) - /natural|premium|enhanced|google/i.test(a.name));
   if (reads && !phone) speechSynthesis.getVoices();
+  // A device doesn't say whose voice is whose, so the usual names have to do. The rest can be sorted by hand.
+  const HERS = /\b(female|zira|jenny|aria|samantha|victoria|karen|moira|tessa|fiona|susan|hazel|michelle|ana|emma|ava|libby|sonia|natasha|clara|catherine|heera|neerja|allison|kate|serena|nicky|joelle|us english)\b/i, HIS = /\b(male|david|mark|george|james|guy|daniel|alex|fred|tom|eric|roger|steffan|christopher|andrew|brian|ryan|liam|william|aaron|rishi|ravi|richard|sean|thomas|oliver|arthur|evan|nathan)\b/i;
+  const who = n => HERS.test(n) ? 'woman' : HIS.test(n) ? 'man' : '';
   // Part numbers are read one sign at a time.
   const aloud = t => t.replace(/\b(?=[a-z-]*\d)[a-z\d-]{5,}\b/gi, w => w.replace(/-/g, '').split('').join(' '));
   const hush = () => { turn++; if (phone) return phone.ownHush(); if (reads) speechSynthesis.cancel(); const e = ear; ear = null; e?.abort(); };
@@ -21,7 +24,7 @@ window.OWN = (() => {
   return {
     reads, hears,
     about: phone ? 'In this made-up shop your phone’s own speech service does it. Linked to your PC, OpenShip itself listens and talks.' : hears ? 'In this preview your browser’s own speech service does it, so what you say may go to the browser’s maker. In the real app it stays on your PC.' : 'In this preview your browser reads out loud. This one can’t listen, so press the buttons. The real app can.',
-    voices: () => phone || !reads ? [] : english().slice(0, 8).map(v => ({ id: `own:${v.voiceURI}`, name: v.name.replace(/^(Microsoft|Google) /, '').replace(/ Online \(Natural\).*| - English.*/, ''), about: '' })),
+    voices: () => phone || !reads ? [] : english().slice(0, 8).map(v => ({ id: `own:${v.voiceURI}`, name: v.name.replace(/^(Microsoft|Google) /, '').replace(/ Online \(Natural\).*| - English.*/, ''), about: '', who: who(v.name) })),
     /** Asks for the microphone if it is needed. What comes back is why it can't, or nothing. */
     open(listen, calls) { hush(); to = calls; return !listen || !phone ? Promise.resolve('') : new Promise(r => { asked = r; phone.ownMic(); }); },
     say(text, voice, speed) {

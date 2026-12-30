@@ -793,6 +793,9 @@ pub struct One {
     pub name: String,
     #[serde(default)]
     pub about: String,
+    /// "woman", "man", or nothing when it isn't known. The list is sorted by it.
+    #[serde(default)]
+    pub who: String,
 }
 
 /// The voices that came from files. One with many speakers shows the first ten.
@@ -803,9 +806,9 @@ pub fn filed(p: &Places) -> Vec<One> {
         let Some(v) = std::fs::read(d.path().join("voice.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
         let (name, many) = (v["name"].as_str().unwrap_or("Voice"), v["speakers"].as_u64().unwrap_or(1));
         if many < 2 {
-            out.push(One { id: format!("file:{slug}"), name: name.into(), about: String::new() });
+            out.push(One { id: format!("file:{slug}"), name: name.into(), about: String::new(), who: String::new() });
         } else {
-            out.extend((0..many.min(10)).map(|n| One { id: format!("file:{slug}/{n}"), name: format!("{name} {}", n + 1), about: String::new() }));
+            out.extend((0..many.min(10)).map(|n| One { id: format!("file:{slug}/{n}"), name: format!("{name} {}", n + 1), about: String::new(), who: String::new() }));
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -986,7 +989,7 @@ pub fn add(p: &Places, from: &Path, check: impl Fn(&Path) -> Result<()>) -> Resu
         if !p.own.join(&slug).exists() {
             std::fs::rename(&new, p.own.join(&slug))?;
         }
-        Ok(One { id: if speakers > 1 { format!("file:{slug}/0") } else { format!("file:{slug}") }, name, about: String::new() })
+        Ok(One { id: if speakers > 1 { format!("file:{slug}/0") } else { format!("file:{slug}") }, name, about: String::new(), who: String::new() })
     })();
     let _ = std::fs::remove_dir_all(&tmp);
     r

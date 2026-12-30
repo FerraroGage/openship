@@ -2,12 +2,11 @@ package io.github.ferrarogage.openship;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
-import android.graphics.Color;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
@@ -19,108 +18,110 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
-import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.util.Size;
-import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
-/** The camera, looking for the code that the PC shows, or for the bar codes on parts, one after the other. Pictures are only looked at, never kept. */
-public class Scan extends Activity implements TextureView.SurfaceTextureListener {
-    private TextureView view;
-    private TextView words;
+/** The camera behind the pages. It looks for the code that the PC shows, or for the bar codes on parts, and tells the page. Pictures are only looked at, never kept. */
+final class Eye implements TextureView.SurfaceTextureListener {
+    interface Told {
+        /** It is on, or `why` says why it isn't. */
+        void state(boolean lamp, boolean zooms, String why);
+
+        void code(String text);
+    }
+
+    private final Activity on;
+    private final Told told;
+    final TextureView view;
     private HandlerThread back;
     private Handler work;
     private CameraDevice camera;
+    private CameraCaptureSession session;
+    private CaptureRequest.Builder ask;
     private ImageReader eye;
     private Size size;
+    private Rect whole;
     private int turned;
-    private boolean there, done, bars;
+    private float zoom = 1;
+    private boolean there, wanted, bars, lamp, lit;
     private String last = "";
     private long seen;
-    /** Who hears about each bar code, and gives back what it is. */
-    static Hears hears;
 
-    interface Hears {
-        void code(String text, android.webkit.ValueCallback<String> says);
-    }
-
-    @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        float dp = getResources().getDisplayMetrics().density;
-        FrameLayout all = new FrameLayout(this);
-        all.setBackgroundColor(Color.BLACK);
-        view = new TextureView(this);
+    Eye(Activity on, Told told) {
+        this.on = on;
+        this.told = told;
+        view = new TextureView(on);
+        view.setVisibility(View.GONE);
         view.setSurfaceTextureListener(this);
-        all.addView(view);
-        LinearLayout low = new LinearLayout(this);
-        low.setOrientation(LinearLayout.VERTICAL);
-        low.setBackgroundColor(0xff1c1c1c);
-        int p = (int) (16 * dp);
-        low.setPadding(p, p, p, p);
-        words = new TextView(this);
-        words.setTextColor(Color.WHITE);
-        words.setTextSize(17);
-        bars = getIntent().getBooleanExtra("bars", false);
-        words.setText(bars ? "Point the camera at a bar code. Each one you show it counts as one more." : "Point the camera at the code. On the PC, press Pack, then Link a phone.");
-        low.addView(words);
-        Button shut = new Button(this);
-        shut.setText(bars ? "Done" : "Cancel");
-        shut.setAllCaps(false);
-        shut.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                finish();
-            }
-        });
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int) (52 * dp));
-        at.topMargin = p / 2;
-        low.addView(shut, at);
-        all.addView(low, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-        setContentView(all);
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
     }
 
-    @Override
-    public void onRequestPermissionsResult(int n, String[] what, int[] how) {
-        if (how.length > 0 && how[0] == PackageManager.PERMISSION_GRANTED) open();
-        else words.setText(bars ? "Without the camera the code can't be read. You can type the number instead." : "Without the camera the code can't be read. You can type the address under the code instead.");
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
+    /** With `bars` it reads the bar codes on parts, and otherwise only the square code of the PC. */
+    void start(boolean bars) {
+        stop();
+        this.bars = bars;
+        wanted = true;
+        zoom = 1;
+        lit = false;
+        last = "";
         back = new HandlerThread("camera");
         back.start();
         work = new Handler(back.getLooper());
+        view.setVisibility(View.VISIBLE);
         open();
     }
 
-    @Override
-    protected void onPause() {
+    void stop() {
+        wanted = false;
+        view.setVisibility(View.GONE);
         if (camera != null) camera.close();
         if (eye != null) eye.close();
+        if (back != null) back.quitSafely();
         camera = null;
+        session = null;
+        ask = null;
         eye = null;
-        back.quitSafely();
-        super.onPause();
+        back = null;
+        work = null;
+    }
+
+    void light(boolean on) {
+        lit = on && lamp;
+        again();
+    }
+
+    void zoom(float by) {
+        zoom = Math.max(1, Math.min(4, by));
+        again();
+    }
+
+    /** Puts the light and the zoom into what the camera is doing. */
+    private void again() {
+        if (ask == null || session == null || whole == null) return;
+        ask.set(CaptureRequest.FLASH_MODE, lit ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        int w = (int) (whole.width() / zoom), h = (int) (whole.height() / zoom), x = (whole.width() - w) / 2, y = (whole.height() - h) / 2;
+        ask.set(CaptureRequest.SCALER_CROP_REGION, new Rect(x, y, x + w, y + h));
+        try {
+            session.setRepeatingRequest(ask.build(), null, work);
+        } catch (CameraAccessException | IllegalStateException e) {
+            // It was closed in the meantime.
+        }
+    }
+
+    private void sorry(String why) {
+        told.state(false, false, why);
     }
 
     private void open() {
-        if (!there || camera != null || work == null || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
-        CameraManager m = (CameraManager) getSystemService(CAMERA_SERVICE);
+        if (!wanted || !there || camera != null || work == null || on.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+        CameraManager m = (CameraManager) on.getSystemService(Context.CAMERA_SERVICE);
         try {
             String id = null;
             for (String one : m.getCameraIdList()) {
@@ -129,12 +130,16 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
                 if (way != null && way == CameraCharacteristics.LENS_FACING_BACK) break;
             }
             if (id == null) {
-                words.setText("There is no camera here. You can type the address under the code instead.");
+                sorry("There is no camera here. You can type the number instead.");
                 return;
             }
             CameraCharacteristics about = m.getCameraCharacteristics(id);
             Integer sensor = about.get(CameraCharacteristics.SENSOR_ORIENTATION);
             turned = sensor == null ? 90 : sensor;
+            whole = about.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            lamp = Boolean.TRUE.equals(about.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+            Float most = about.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            final boolean zooms = whole != null && most != null && most >= 2;
             StreamConfigurationMap map = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             size = best(map == null ? new Size[0] : map.getOutputSizes(ImageFormat.YUV_420_888));
             fit();
@@ -148,12 +153,12 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
             m.openCamera(id, new CameraDevice.StateCallback() {
                 @Override
                 public void onOpened(CameraDevice c) {
-                    if (eye == null) {
+                    if (eye == null || !wanted) {
                         c.close();
                         return;
                     }
                     camera = c;
-                    begin();
+                    begin(zooms);
                 }
 
                 @Override
@@ -166,11 +171,11 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
                 public void onError(CameraDevice c, int e) {
                     c.close();
                     camera = null;
-                    words.setText("The camera couldn't be opened. Another app may be using it.");
+                    sorry("The camera couldn't be opened. Another app may be using it.");
                 }
             }, null);
         } catch (CameraAccessException | RuntimeException e) {
-            words.setText("The camera couldn't be opened. You can type the address under the code instead.");
+            sorry("The camera couldn't be opened. You can type the number instead.");
         }
     }
 
@@ -188,7 +193,7 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
         return best;
     }
 
-    private void begin() {
+    private void begin(final boolean zooms) {
         try {
             SurfaceTexture t = view.getSurfaceTexture();
             t.setDefaultBufferSize(size.getWidth(), size.getHeight());
@@ -200,8 +205,12 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
             camera.createCaptureSession(Arrays.asList(screen, eye.getSurface()), new CameraCaptureSession.StateCallback() {
                 @Override
                 public void onConfigured(CameraCaptureSession s) {
+                    if (camera == null) return;
+                    session = s;
+                    ask = q;
                     try {
-                        if (camera != null) s.setRepeatingRequest(q.build(), null, work);
+                        s.setRepeatingRequest(q.build(), null, work);
+                        told.state(lamp, zooms, "");
                     } catch (CameraAccessException | IllegalStateException e) {
                         // It was closed in the meantime.
                     }
@@ -209,11 +218,11 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
 
                 @Override
                 public void onConfigureFailed(CameraCaptureSession s) {
-                    words.setText("The camera couldn't be started. You can type the address under the code instead.");
+                    sorry("The camera couldn't be started. You can type the number instead.");
                 }
             }, null);
         } catch (CameraAccessException | RuntimeException e) {
-            words.setText("The camera couldn't be started. You can type the address under the code instead.");
+            sorry("The camera couldn't be started. You can type the number instead.");
         }
     }
 
@@ -238,50 +247,27 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
             i.close();
         }
         if (text == null) return;
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (done || isFinishing()) return;
-                if (bars) {
-                    part(text);
-                    return;
-                }
-                if (Pc.clean(text) == null) {
-                    words.setText("That is another code. On the PC, press Pack, then Link a phone.");
-                    return;
-                }
-                done = true;
-                setResult(RESULT_OK, new Intent().setData(Uri.parse(text)));
-                finish();
-            }
-        });
-    }
-
-    /** One look at a part counts once: the code has to leave the picture before it counts again. */
-    private void part(String text) {
-        long now = android.os.SystemClock.uptimeMillis();
+        // One look at a part counts once: the code has to leave the picture before it counts again.
+        long now = SystemClock.uptimeMillis();
         boolean again = text.equals(last) && now - seen < 900;
         last = text;
         seen = now;
-        if (again || hears == null) return;
-        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-        hears.code(text, new android.webkit.ValueCallback<String>() {
+        if (!again) on.runOnUiThread(new Runnable() {
             @Override
-            public void onReceiveValue(String said) {
-                try {
-                    String s = said == null || "null".equals(said) ? "" : new org.json.JSONArray("[" + said + "]").getString(0);
-                    if (!s.isEmpty()) words.setText(s);
-                } catch (org.json.JSONException e) {
-                    // The page said nothing.
-                }
+            public void run() {
+                if (wanted) told.code(text);
             }
         });
     }
 
+    void buzz(boolean good) {
+        view.getRootView().performHapticFeedback(good ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+    }
+
     /** Fills the screen without pulling the picture out of shape, whichever way the phone is held. */
-    private void fit() {
+    void fit() {
         if (size == null || view.getWidth() == 0) return;
-        int now = getWindowManager().getDefaultDisplay().getRotation() * 90;
+        int now = on.getWindowManager().getDefaultDisplay().getRotation() * 90;
         float w = view.getWidth(), h = view.getHeight();
         boolean upright = (turned - now + 360) % 180 != 0;
         // The view first stretches the picture over itself. This takes that back, and turns it.
@@ -292,17 +278,6 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
         m.setRectToRect(from, to, Matrix.ScaleToFit.FILL);
         if (now != 0) m.postRotate(-now, w / 2, h / 2);
         view.setTransform(m);
-    }
-
-    @Override
-    public void onConfigurationChanged(Configuration c) {
-        super.onConfigurationChanged(c);
-        view.post(new Runnable() {
-            @Override
-            public void run() {
-                fit();
-            }
-        });
     }
 
     @Override

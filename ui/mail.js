@@ -46,7 +46,7 @@ Object.assign(A, {
   async maillink() { const t = S.mailTyped; if (await mailDo('link', () => invoke('mail_link', { post: { address: t.address, pass: t.pass, host: t.host, port: +t.port || 0 } }))) { S.mailTyped = { address: '', pass: '', host: '', port: '' }; say('It works. Now pick which emails go out.'); draw(); } },
   async mailunlink() { await call('mail_unlink'); await seeMail(); draw(); say('Unlinked. No more emails go out.'); },
   async mailtest(kind) { if (await mailDo('test', () => invoke('mail_try', { kind }))) say(`Sent to ${S.mail.address}. Look in your inbox.`); },
-  mailset() { S.dialog = null; A.view('set'); S.part = GROUPS.indexOf('Emails'); draw(); },
+  mailset: () => openSet('Emails'),
   mailedit(what) { S.dialog = { kind: 'mailedit', what, typed: { ...S.mail.words[what] } }; draw(); $('#mail-body').focus(); },
   mailfill(k) { const b = $('#mail-body'), at = b.selectionStart, t = `{${k}}`; b.setRangeText(t, at, b.selectionEnd, 'end'); S.dialog.typed.body = b.value; b.focus(); },
   async mailkeep(first) {

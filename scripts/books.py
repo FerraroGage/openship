@@ -65,6 +65,7 @@ try:
     # Colors: one press, no window, and one's own for light and for dark
     css = lambda k: a.js("return getComputedStyle(document.documentElement).getPropertyValue('--'+arguments[0]).trim()", k)
     a.click("nav [data-view=set]")
+    a.part("Look")
     a.click('[data-look="light"]')
     a.js("document.querySelector('[data-scheme=\"light moss\"]').scrollIntoView()")
     a.click('[data-scheme="light moss"]')

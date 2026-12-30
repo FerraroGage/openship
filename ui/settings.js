@@ -8,7 +8,13 @@
 //   block  the title of the block that shows it, when it doesn't stand in the plain list.
 //   when   show it only when this is true.   after  do this once it has changed.   id  for the box, when a script needs it.
 // Anything bigger than one box, like the address, goes in BLOCKS.
-const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'People', 'Products', 'Stores', 'Emails', 'Look', 'Updates and data', 'Advanced'];
+// The pages of Settings, under three small headings: the name, its icon, and what is on it.
+const PAGES = [
+  ['Work', [['Shipping', 'truck', 'Address, labels, postage and boxes'], ['Orders and packing', 'box', 'The list of orders and the Pack page'], ['Voice', 'sound', 'Who reads to you, how much and how loud'], ['Listening', 'mic', 'Microphone and the words it knows']]],
+  ['Shop', [['Stores', 'link', 'Stock, tracking and fees'], ['Products', 'tag', 'Pictures, stock and product labels'], ['Emails', 'mail', 'What buyers get from you'], ['People', 'user', 'Who packs, and what they may do']]],
+  ['This app', [['Look', 'pics', 'Colors, units and the first page'], ['Phone', 'phone', 'What a linked phone may do'], ['Updates and data', 'sync', 'Version, backups and exports'], ['Advanced', 'gear', 'Helper, mockup mode and the rest']]],
+];
+const GROUPS = PAGES.flatMap(([, l]) => l.map(([g]) => g));
 const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
 // Only the stores that someone really sells at.
 const packAgain = () => { if (S.view === 'pack') draw(); };
@@ -28,31 +34,31 @@ const SETTINGS = [
   { key: 'trackHours', group: 'Advanced', sub: 'Shipping', label: 'Look for each parcel every', unit: 'hours', type: 'number', min: 2, max: 48, start: '4', words: 'tracking' },
   { key: 'limitEach', group: 'Shipping', sub: 'Postage', label: 'Buy without asking, up to', help: 'For one label. Empty means nothing is bought until you say yes to the price.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
   { key: 'limitDay', group: 'Shipping', sub: 'Postage', label: 'Buy without asking, in one day', help: 'With both filled in, “print labels” buys right away while it stays under them.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
-  { key: 'scale', group: 'Shipping', sub: 'Usual box', label: 'Read the weight from a USB scale', help: 'Plug it in and switch it on. The weight fills in by itself when you put a box on it.', type: 'switch', start: '1', words: 'scales weigh dymo ounces pounds' },
-  { key: 'boxLong', group: 'Shipping', sub: 'Usual box', label: 'Length', help: 'Used until a group of orders has its own box.', type: 'length', start: '9', words: 'size parcel' },
-  { key: 'boxWide', group: 'Shipping', sub: 'Usual box', label: 'Width', type: 'length', start: '6', words: 'size parcel' },
-  { key: 'boxHigh', group: 'Shipping', sub: 'Usual box', label: 'Height', type: 'length', start: '4', words: 'size parcel' },
+  { key: 'scale', group: 'Shipping', sub: 'Box and weight', label: 'Read the weight from a USB scale', help: 'Plug it in and switch it on. The weight fills in by itself when you put a box on it.', type: 'switch', start: '1', words: 'scales weigh dymo ounces pounds' },
+  { key: 'boxLong', group: 'Shipping', sub: 'Box and weight', label: 'Usual box, length', help: 'Used until a group of orders has its own box.', type: 'length', start: '9', words: 'size parcel' },
+  { key: 'boxWide', group: 'Shipping', sub: 'Box and weight', label: 'Usual box, width', type: 'length', start: '6', words: 'size parcel' },
+  { key: 'boxHigh', group: 'Shipping', sub: 'Box and weight', label: 'Usual box, height', type: 'length', start: '4', words: 'size parcel' },
 
-  { key: 'groupOrders', group: 'Packing', sub: 'List of orders', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
-  { key: 'orderView', group: 'Packing', sub: 'List of orders', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple medium most compact view rows photos pictures', options: [['', 'Simple, one line each'], ['full', 'Medium, with details'], ['most', 'Most, with a picture of every part']] },
-  { key: 'orderSort', group: 'Packing', sub: 'List of orders', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
-  { key: 'packShows', group: 'Packing', sub: 'While packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']], after: () => packAgain() },
-  { key: 'packOrder', group: 'Packing', sub: 'While packing', label: 'Pack in this order', help: 'Counts from the next time you press Start packing.', type: 'choice', start: '', words: 'sort route walk shelf', options: [['', 'By shelf, so you walk less'], ['big', 'Biggest groups first'], ['due', 'Ship by, soonest first'], ['old', 'Oldest orders first']] },
-  { key: 'bigScreen', group: 'Packing', sub: 'While packing', label: 'Open the other monitors when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors second' },
+  { key: 'groupOrders', group: 'Orders and packing', sub: 'List of orders', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
+  { key: 'orderView', group: 'Orders and packing', sub: 'List of orders', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple medium most compact view rows photos pictures', options: [['', 'Simple, one line each'], ['full', 'Medium, with details'], ['most', 'Most, with a picture of every part']] },
+  { key: 'orderSort', group: 'Orders and packing', sub: 'List of orders', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
+  { key: 'packShows', group: 'Orders and packing', sub: 'While packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']], after: () => packAgain() },
+  { key: 'packOrder', group: 'Orders and packing', sub: 'While packing', label: 'Pack in this order', help: 'Counts from the next time you press Start packing.', type: 'choice', start: '', words: 'sort route walk shelf', options: [['', 'By shelf, so you walk less'], ['big', 'Biggest groups first'], ['due', 'Ship by, soonest first'], ['old', 'Oldest orders first']] },
+  { key: 'bigScreen', group: 'Orders and packing', sub: 'While packing', label: 'Open the other monitors when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors second' },
   // What stands on the Pack page. The page draws itself again right away, also behind the open window.
-  { key: 'packSize', group: 'Packing', sub: 'The Pack page', label: 'Size', type: 'range', min: .8, max: 1.5, step: .05, start: '1', words: 'bigger smaller zoom', after: v => { const e = $('.packbox'); if (e) e.style.zoom = v; } },
-  { key: 'packList', group: 'Packing', sub: 'The Pack page', label: 'The whole list', type: 'choice', start: '', options: [['', 'On the right'], ['left', 'On the left'], ['none', 'Hidden']], after: () => packAgain() },
+  { key: 'packSize', group: 'Orders and packing', sub: 'The Pack page', label: 'Size', type: 'range', min: .8, max: 1.5, step: .05, start: '1', words: 'bigger smaller zoom', after: v => { const e = $('.packbox'); if (e) e.style.zoom = v; } },
+  { key: 'packList', group: 'Orders and packing', sub: 'The Pack page', label: 'The whole list', type: 'choice', start: '', options: [['', 'On the right'], ['left', 'On the left'], ['none', 'Hidden']], after: () => packAgain() },
   ...[['packFar', 'How far you are', 'progress bar speed time left'], ['packPics', 'Pictures', 'photos'], ['packWho', 'Who it’s for', 'buyers names orders'], ['packWords', 'What to say, on the buttons', 'hints commands'], ['packVoice', 'The voice, and what it heard', 'microphone typing']]
-    .map(([key, label, words]) => ({ key, group: 'Packing', sub: 'The Pack page', label, type: 'switch', start: '1', words, after: () => packAgain() })),
+    .map(([key, label, words]) => ({ key, group: 'Orders and packing', sub: 'The Pack page', label, type: 'switch', start: '1', words, after: () => packAgain() })),
 
   { key: 'words', group: 'Voice', block: 'How much it says', label: 'How much it says', type: 'choice', start: '3', options: () => WORDS.map(([k, t]) => [k, t]), words: 'talk less more quiet short simple detailed read out places part numbers' },
-  { key: 'autoVoice', group: 'Voice', label: 'Turn the voice and microphone on when packing starts', type: 'switch', start: '1' },
-  { key: 'sounds', group: 'Voice', label: 'Short tone when a command is understood', type: 'switch', start: '1', words: 'beep sound' },
+  { key: 'autoVoice', group: 'Voice', sub: 'When it talks', label: 'Turn the voice and microphone on when packing starts', type: 'switch', start: '1' },
+  { key: 'sounds', group: 'Listening', sub: 'When it hears you', label: 'Short tone when a command is understood', type: 'switch', start: '1', words: 'beep sound' },
   // Which voice is picked in voices.js.
-  { key: 'speed', group: 'Voice', label: 'Speed', type: 'range', min: .8, max: 1.5, step: .05, start: '1.05', when: voiceReady },
+  { key: 'speed', group: 'Voice', block: 'Speakers', label: 'Speed', type: 'range', min: .8, max: 1.5, step: .05, start: '1.05', when: voiceReady },
   // Which microphone and which speakers are picked in sound.js.
-  { key: 'micLock', group: 'Voice', block: 'Microphone', label: 'Lock this microphone', help: 'Only this one is ever used. When it is unplugged, OpenShip waits until it is back.', type: 'switch', start: '0', after: v => lockMic(v) },
-  { key: 'boost', group: 'Voice', block: 'Microphone', label: 'Microphone boost', help: 'Brings a quiet microphone up. Automatic follows how loud you talk.', type: 'choice', start: 'auto', options: [['auto', 'Automatic'], ['0', 'None'], ['6', 'A little'], ['12', 'More'], ['20', 'A lot'], ['28', 'As much as possible']] },
+  { key: 'micLock', group: 'Listening', block: 'Microphone', label: 'Lock this microphone', help: 'Only this one is ever used. When it is unplugged, OpenShip waits until it is back.', type: 'switch', start: '0', after: v => lockMic(v) },
+  { key: 'boost', group: 'Listening', block: 'Microphone', label: 'Microphone boost', help: 'Brings a quiet microphone up. Automatic follows how loud you talk.', type: 'choice', start: 'auto', options: [['auto', 'Automatic'], ['0', 'None'], ['6', 'A little'], ['12', 'More'], ['20', 'A lot'], ['28', 'As much as possible']] },
   { key: 'volume', group: 'Voice', block: 'Speakers', label: 'Volume', type: 'range', min: .1, max: 2, step: .05, start: '1' },
 
   { key: 'photos', group: 'Products', sub: 'Pictures', label: 'Find product photos on the web', help: 'Looks up the part number. You can always put in your own photo.', type: 'switch', start: '1', words: 'pictures images' },
@@ -68,8 +74,8 @@ const SETTINGS = [
   { key: 'syncMinutes', group: 'Advanced', sub: 'Stores', label: 'Look for new orders every', unit: 'minutes', type: 'number', min: 2, max: 1440, start: '10', words: 'sync' },
   { key: 'stockKeep', group: 'Stores', label: 'Keep back from the stores', help: 'So the last ones of a part are never sold twice.', type: 'number', min: 0, max: 999, unit: 'of each part', start: '0', words: 'stock counts quantity buffer oversell' },
   { key: 'tell', group: 'Stores', label: 'Give stores the tracking number', help: 'As soon as a label is bought.', type: 'switch', start: '1' },
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
   { key: 'keepDays', group: 'Advanced', sub: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
 
   { key: 'phoneStay', group: 'Phone', label: 'Keep the phone link on', help: 'It comes back by itself when OpenShip starts, until you turn the link off.', type: 'switch', start: '1', words: 'web app android tablet wifi' },
@@ -105,9 +111,10 @@ const wordsPanel = () => { const v = WORDS.find(w => w[0] === pref('words')) || 
 const BLOCKS = [
   { group: 'Shipping', title: 'Rules', words: 'automation automatic if then tag hold', html: () => { const n = ruleList().filter(r => !r.off).length; return `<div class="split"><div><h3>Rules</h3><p class="dim" style="margin-top:2px">${n ? `${many(n, 'rule')} at work on every new order.` : 'Tag, hold or cover orders by themselves as they come in.'}</p></div><button class="btn" data-rules>Open</button></div>`; } },
   { group: 'Shipping', title: 'Where you ship from', top: true, words: 'address name street city state zip phone email sender return several more second warehouse location', html: () => doorPanel() },
-  { group: 'Voice', title: 'Voice files', top: true, words: 'download microphone speakers speed', when: () => !voiceReady(), html: () => S.voices ? '<div class="split"><p class="dim">Get the voice files on the Pack page to pick a voice, microphone and speakers.</p><button class="btn" data-view="pack">Open Pack</button></div>' : '<p class="dim">Looking for the voice files…</p>' },
-  { group: 'Voice', title: 'How much it says', top: true, words: 'talk less more quiet short simple detailed maximum minimum read out places part numbers', html: () => wordsPanel() },
-  { group: 'Voice', title: 'What you can say', top: true, words: 'commands words guide help terms list', html: () => '<div class="split"><div><h3>What you can say</h3><p class="dim" style="margin-top:2px">Every command and question, and what each one does.</p></div><button class="btn" data-guide>Open</button></div>' },
+  { group: 'Voice', title: 'Voice files', top: true, at: 0, words: 'download microphone speakers speed', when: () => !voiceReady(), html: () => S.voices ? '<div class="split"><p class="dim">Get the voice files on the Pack page to pick a voice, microphone and speakers.</p><button class="btn" data-view="pack">Open Pack</button></div>' : '<p class="dim">Looking for the voice files…</p>' },
+  { group: 'Voice', title: 'How much it says', top: true, at: 2, words: 'talk less more quiet short simple detailed maximum minimum read out places part numbers', html: () => wordsPanel() },
+  { group: 'Listening', title: 'What you can say', top: true, at: 2, words: 'commands words guide help terms list', html: () => '<div class="split"><div><h3>What you can say</h3><p class="dim" style="margin-top:2px">Every command and question, and what each one does.</p></div><button class="btn" data-guide>Open</button></div>' },
+  { group: 'Stores', title: 'Fees', words: 'cost percent commission card reports money ebay amazon', when: () => feeStores().length, html: () => feePanel() },
   { group: 'Emails', title: 'Emails to buyers', top: true, words: 'mail gmail smtp shipped delivered arrived notify customer message tracking page return', html: () => mailPanel() },
   { group: 'Look', title: 'Colors', words: 'color scheme dark light theme highlight', html: () => colorPanel() },
   { group: 'Advanced', title: 'Helper', words: 'ai grok chatgpt gemini local model ollama key', html: () => { const h = S.helper; return '<h3>Helper</h3>' + (h ? `<div class="setrow"><div><label for="model">${HELPERS[h.kind]}</label><small>Small, quick models are best here. Commands never wait for it.</small></div><select id="model">${[...new Set([h.model, ...h.models])].map(m => `<option${m === h.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div><div class="acts"><button class="btn" data-unhelper>Remove</button></div>` : '<p class="dim">The app understands commands and plain questions by itself. Grok, ChatGPT, Gemini or a small model on this computer can help with the rest.</p><div class="acts"><button class="btn" data-sethelper>Set up a helper</button></div>'); } },
@@ -135,13 +142,25 @@ const setHits = g => {
 };
 // The rows under their small headings, in the order in which those first come up.
 const bySub = rows => { const m = new Map(); for (const e of rows) m.set(e.sub || '', [...(m.get(e.sub || '') || []), e]); return [...m].map(([k, l]) => `${k ? `<h3 class="sub">${k}</h3>` : ''}<div class="setrows">${l.map(settingRow).join('')}</div>`).join(''); };
-const settingsList = () => GROUPS.map((g, n) => {
-  const { rows, blocks } = setHits(g), part = b => `<div class="setblock">${b.html()}</div>`;
+// One line for each store: its part of a sale, and what it takes for every order.
+const feeStores = () => SETTINGS.filter(e => e.key.startsWith('fee_') && usable(e));
+const feePanel = () => `<h3>Fees, for the reports</h3><p class="dim" style="margin-top:2px">What the store and the card company keep of each sale, as your statements show it. Only Reports use it.</p><div class="fees"><span></span><span class="dim sm">Part of the sale</span><span class="dim sm">For each order</span>${feeStores().map(e => { const each = setBy.get(e.key.replace('fee_', 'each_')), name = STORE[e.key.slice(4)] || 'Orders from a file'; return `<b>${name}</b><span class="ctl" title="${esc(e.label)}">${control(e)}</span><span class="ctl" title="${esc(each.label)}">${control(each)}</span>`; }).join('')}</div>`;
+const panelOf = g => {
+  const { rows, blocks } = setHits(g), part = b => `<div class="setblock">${b.html()}</div>`, inOrder = blocks.toSorted((a, b) => (a.at || 5) - (b.at || 5));
   if (!rows.length && !blocks.length) return '';
-  return `<section class="panel" id="part-${n}"><div class="split"><h2>${g}</h2>${!S.sq && SETTINGS.some(e => e.group === g) ? `<button class="link dim sm" data-firsts="${g}"${changed(g).length ? '' : ' hidden'}>Put back the first settings</button>` : ''}</div>${blocks.filter(b => b.top).map(part).join('')}${bySub(rows)}${blocks.filter(b => !b.top).map(part).join('')}</section>`;
-}).join('') || `<div class="panel empty">Nothing matches “${esc(S.sq)}”.</div>`;
-const settingsNav = () => GROUPS.map((g, n) => { const { rows, blocks } = setHits(g); return rows.length || blocks.length ? `<button data-part="${n}"${n === (S.part || 0) ? ' aria-current="true"' : ''}>${g}</button>` : ''; }).join('');
-V.set = () => `<div class="page" id="setpage"><div class="setp"><aside><h1>Settings</h1><input id="sq" type="search" placeholder="Search settings" aria-label="Search settings" value="${esc(S.sq)}" autocomplete="off" spellcheck="false"><div id="setnav">${settingsNav()}</div></aside><div id="setlist">${settingsList()}</div></div></div>`;
+  return `<section class="panel" id="part-${GROUPS.indexOf(g)}"><div class="split"><h2>${g}</h2>${!S.sq && SETTINGS.some(e => e.group === g) ? `<button class="link dim sm" data-firsts="${g}"${changed(g).length ? '' : ' hidden'}>Put back the first settings</button>` : ''}</div>${inOrder.filter(b => b.top).map(part).join('')}${bySub(rows)}${inOrder.filter(b => !b.top).map(part).join('')}</section>`;
+};
+// One page at a time, and while something is searched for, whatever fits from all of them. A phone starts with the list of pages.
+S.part = 0;
+const hasPart = g => { const h = setHits(g); return h.rows.length || h.blocks.length; };
+// A linked phone has only a few of them.
+const partNow = () => SMALL.matches && S.part < 0 ? -1 : hasPart(GROUPS[S.part]) ? S.part : GROUPS.findIndex(hasPart);
+const pageList = () => PAGES.map(([t, l]) => { const on = l.filter(([g]) => hasPart(g)); return on.length ? `<section class="panel"><h2>${t}</h2><div class="rows setpages">${on.map(([g, i, what]) => `<button data-part="${GROUPS.indexOf(g)}"><span class="at">${icon(i)}<span>${g}<small>${what}</small></span></span>${icon('right')}</button>`).join('')}</div></section>` : ''; }).join('');
+const settingsList = () => S.sq.trim() ? GROUPS.map(panelOf).join('') || `<div class="panel empty">Nothing matches “${esc(S.sq)}”.</div>` : partNow() < 0 ? pageList() : panelOf(GROUPS[partNow()]);
+const settingsNav = () => SMALL.matches ? '' : PAGES.map(([t, l]) => { const on = l.filter(([g]) => hasPart(g)); return on.length ? `<h4>${t}</h4>${on.map(([g]) => { const n = GROUPS.indexOf(g); return `<button data-part="${n}"${!S.sq.trim() && n === partNow() ? ' aria-current="true"' : ''}>${g}</button>`; }).join('')}` : ''; }).join('');
+V.set = () => `<div class="page" id="setpage"><div class="setp"><aside><h1>Settings</h1>${SMALL.matches && S.part >= 0 && !S.sq ? '' : `<input id="sq" type="search" placeholder="Search settings" aria-label="Search settings" value="${esc(S.sq)}" autocomplete="off" spellcheck="false">`}<div id="setnav">${settingsNav()}</div></aside><div id="setlist">${settingsList()}</div></div></div>`;
+/** Opens one page of Settings, and there one setting or block when it is named. */
+const openSet = (group, at = '') => { S.dialog = null; S.sq = ''; A.view('set'); A.part(GROUPS.indexOf(group)); if (at) $(at)?.scrollIntoView({ block: 'center' }); };
 
 // Keeps what was typed or picked, in the units that the database uses.
 async function keepSetting(t, done) {
@@ -164,22 +183,12 @@ async function keepSetting(t, done) {
   await e.after?.(v);
 }
 document.addEventListener('change', guard(async e => { if (e.target.dataset.set && !['checkbox', 'range'].includes(e.target.type) && e.target.tagName !== 'SELECT') await keepSetting(e.target, true); }));
-// The section on the screen is the one picked on the left.
-document.addEventListener('scroll', e => {
-  if (e.target.id !== 'setpage') return;
-  const p = e.target, all = [...p.querySelectorAll('#setlist>[id]')], end = p.scrollTop + p.clientHeight >= p.scrollHeight - 4;
-  // The last ones may be too short to reach the top, so a pressed one stays picked at the very end.
-  if (end && S.jumped) return;
-  S.jumped = false;
-  const top = p.getBoundingClientRect().top, now = end ? all.at(-1) : all.filter(x => x.getBoundingClientRect().top - top < 120).at(-1) || all[0];
-  if (now) markPart(+now.id.slice(5));
-}, true);
-const markPart = n => { S.part = n; document.querySelectorAll('[data-part]').forEach(b => +b.dataset.part === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); };
 const wordFor = (e, v) => e.type === 'switch' ? (v === '1' ? 'On' : 'Off') : e.type === 'choice' ? choices(e).find(([k]) => k === v)?.[1] || v || 'The usual one' : e.type === 'percent' ? (v ? `${v}%` : 'Not set') : e.type === 'money' ? (+v ? money(+v) : e.none) : e.type === 'length' ? `${sizeBox(v)} ${inCm() ? 'cm' : 'in'}` : v;
 D.firsts = d => `<h2>Put back the first settings?</h2><p class="dim" style="margin-top:4px">These change under ${esc(d.group)}. ${d.group === 'Shipping' ? 'Your address stays.' : d.group === 'Look' ? 'Your colors stay.' : ''}</p><div class="rows">${changed(d.group).map(e => `<div><span>${e.label}</span><span class="num">${esc(wordFor(e, e.start))}</span></div>`).join('')}</div><div class="acts"><button class="btn go" data-dofirsts="${esc(d.group)}">Put them back</button><button class="btn" data-shut>Cancel</button></div>`;
 Object.assign(A, {
   async words(k) { const done = setting('words', k); draw(); await done; },
-  part(n) { S.jumped = true; $(`#part-${n}`)?.scrollIntoView({ block: 'start' }); markPart(+n); },
+  part(n) { S.part = +n; S.sq = ''; draw(); $('#main').scrollTop = 0; const p = $('#setpage'); if (p) p.scrollTop = 0; },
+  setpart: k => openSet(k),
   firsts(group) { S.dialog = { kind: 'firsts', group }; draw(); },
   async dofirsts(group) { for (const e of changed(group)) await (e.keep ? e.keep(e.start) : setting(e.key, e.start)); S.dialog = null; draw(); say('The first settings are back.'); },
 });
