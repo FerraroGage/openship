@@ -57,6 +57,8 @@ pub enum Body {
     Json(Value),
     Form(Vec<(&'static str, String)>),
     Xml(String),
+    /// Something that isn't text, such as a photo, with its kind.
+    Bytes(String, Vec<u8>),
 }
 
 pub fn ask_within(who: &str, how: &str, url: &str, headers: &[(&str, &str)], body: Option<&Body>, seconds: u64) -> Result<Answer> {
@@ -66,10 +68,11 @@ pub fn ask_within(who: &str, how: &str, url: &str, headers: &[(&str, &str)], bod
     }
     let lost = |_| anyhow!("Couldn't reach {who}. Check your internet and try again.");
     let (kind, text) = match body {
-        None => ("", String::new()),
-        Some(Body::Json(v)) => ("application/json", v.to_string()),
-        Some(Body::Xml(t)) => ("text/xml", t.clone()),
-        Some(Body::Form(f)) => ("application/x-www-form-urlencoded", f.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect::<Vec<_>>().join("&")),
+        None => ("", vec![]),
+        Some(Body::Json(v)) => ("application/json", v.to_string().into_bytes()),
+        Some(Body::Xml(t)) => ("text/xml", t.clone().into_bytes()),
+        Some(Body::Bytes(k, b)) => (k.as_str(), b.clone()),
+        Some(Body::Form(f)) => ("application/x-www-form-urlencoded", f.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect::<Vec<_>>().join("&").into_bytes()),
     };
     if !kind.is_empty() {
         r = r.header("Content-Type", kind);

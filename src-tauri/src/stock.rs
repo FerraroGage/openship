@@ -91,6 +91,25 @@ impl Db {
         Ok(self.conn.query_row("SELECT COALESCE(SUM(l.count),0) FROM lines l JOIN orders o ON o.id=l.ord WHERE l.item=? AND o.store=? AND o.status NOT IN ('shipped','cancelled')", params![item, store], |r| r.get(0))?)
     }
 
+    /// How many of a part may be sold now.
+    pub fn left_of(&self, item: i64) -> Result<i64> {
+        let count = |i: i64| -> Result<i64> { Ok(self.get(i)?.filter(|i| i.deleted.is_none()).map_or(0, |i| i.count)) };
+        let (promised, keep) = (self.promised()?, self.number("stockKeep", 0));
+        let can = |i: i64| -> Result<i64> { Ok(left(count(i)?, promised.get(&i).copied().unwrap_or(0), keep)) };
+        match self.kits()?.get(&item) {
+            Some(k) => {
+                let each: HashMap<i64, i64> = k.iter().map(|p| Ok((p.item, can(p.item)?))).collect::<Result<_>>()?;
+                Ok(enough(k, |i| each.get(&i).copied().unwrap_or(0)))
+            }
+            None => can(item),
+        }
+    }
+
+    /// Whether a store has a listing with one of this part's numbers.
+    pub fn sold_there(&self, store: &str, item: i64) -> Result<bool> {
+        Ok(self.listings(store)?.iter().any(|l| l.item == item))
+    }
+
     pub fn listings(&self, store: &str) -> Result<Vec<Listing>> {
         let items = self.items()?;
         self.meet(&Finder::new(&items, false))?;
@@ -151,7 +170,7 @@ fn on(s: &App, store: &str) -> bool {
 }
 
 /// Asks a store what it lists.
-fn look(s: &App, store: &str) -> Result<()> {
+pub fn look(s: &App, store: &str) -> Result<()> {
     let all = if store == "ebay" { s.ebay.listings()? } else { s.passes.listings(store)? };
     s.with(|d| d.keep_listings(store, &all))
 }
@@ -205,18 +224,22 @@ pub fn keep(app: &AppHandle, fresh: bool) {
     }
 }
 
+/// Something went up just now, so the next round asks the stores what they list.
+pub static AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Goes on for as long as the app runs. A change on the shelf goes out within half a minute.
 pub fn work(app: &AppHandle) {
     let s = app.state::<App>();
     let mut looked: Option<Instant> = None;
     loop {
-        std::thread::sleep(Duration::from_secs(20));
+        std::thread::sleep(Duration::from_secs(if cfg!(debug_assertions) && std::env::var_os("OPENSHIP_QUICK").is_some() { 2 } else { 20 }));
         let every = Duration::from_secs(60) * s.with(|d| Ok(d.number("syncMinutes", 10))).unwrap_or(10).clamp(5, 1440) as u32;
-        let fresh = looked.is_none_or(|t| t.elapsed() >= every);
+        let fresh = AGAIN.swap(false, std::sync::atomic::Ordering::SeqCst) || looked.is_none_or(|t| t.elapsed() >= every);
         if fresh {
             looked = Some(Instant::now());
         }
         keep(app, fresh);
+        crate::front::keep(app);
     }
 }
 

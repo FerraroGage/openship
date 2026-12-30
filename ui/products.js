@@ -124,11 +124,11 @@ const facts = o => {
   const g = gain(o), fits = listOf(o.fits).length;
   return [['UPC', esc(o.upc)], ['Other numbers', esc(o.alt)], ['Your SKU', esc(o.sku)], ['Supplier', esc(o.supplier)], ['On its way', onWay(o.id) || ''], ['Kit of', isKit(o) ? many(sum(o.kit.map(p => p.count)), 'part') : ''], ['Profit', g == null ? '' : `${money(g)} each`], ['Sold in 30 days', soldOf(o.id)], ['Fits', fits ? many(fits, 'model') : '']].filter(([, v]) => v !== '').map(([k, v]) => `<div><dt>${k}</dt><dd class="text">${v}</dd></div>`).join('');
 };
-const doings = o => `<button class="btn" data-label="${o.id}">Print label</button>${o.onEbay ? '<button class="btn" data-view="ebay">On the eBay list</button>' : `<button class="btn" data-sell="${o.id}">Sell on eBay</button>`}<button class="btn" data-trash="${o.id}">Move to trash</button>`;
+const doings = o => `<button class="btn" data-label="${o.id}">Print label</button>${o.onEbay ? '<button class="btn" data-view="ebay">On the eBay list</button>' : shopSites().some(s => s.id === 'ebay') ? '' : `<button class="btn" data-sell="${o.id}">Sell on eBay</button>`}<button class="btn" data-trash="${o.id}">Move to trash</button>`;
 const detail = o => `<div class="pane" id="side"><div class="ptop"><button data-big="${o.id}" title="Bigger view" aria-label="Bigger view of ${esc(o.name)}">${photoOf(o, 'm')}</button><div><h2 id="title">${esc(o.name)}</h2><p class="dim sm" id="under">${esc(under(o))}</p><p class="dim sm mono text">${o.no}</p></div><button class="btn sq" data-close aria-label="Close" title="Close">${icon('close')}</button></div>
   <button class="btn wide" data-big="${o.id}">${icon('grow')}Bigger view</button>
   ${['count', 'place', 'partNo', 'price'].map(f => F[f](o)).join('')}<dl class="facts" id="facts">${facts(o)}</dl>${F.notes(o)}
-  <div class="acts">${doings(o)}</div>
+  <div class="acts">${doings(o)}</div>${frontPart(o)}
   <h3 style="margin-top:20px">History</h3><ul class="hist" id="hist">${past_()}</ul></div>`;
 
 // Looking for parts. A number is found with or without its dashes, spaces and leading zeros.
@@ -256,7 +256,7 @@ const V = {
     const o = find(S.item), l = turns(), at = l.indexOf(o), own = (f, t, hint = '') => field(o, f, t, '', `placeholder="${hint}"`).replace('</div>', `<button class="btn sq" data-copy="${f}" aria-label="Copy ${esc(t)}" title="Copy">${icon('copy')}</button></div>`);
     const sec = (name, title, body, right = '') => `<section class="panel pv-${name}"><div class="split"><h2>${title}</h2>${right}</div>${body}</section>`;
     return `<div class="col"><div class="head pv-head"><button class="btn" data-leave>${icon('left')}Back</button><h1 id="title">${esc(o.name)}</h1><span class="grow"></span><span class="dim num">${at + 1} of ${l.length.toLocaleString()}</span><button class="btn sq" data-turn="-1" aria-label="The one before" title="The one before"${at < 1 ? ' disabled' : ''}>${icon('left')}</button><button class="btn sq" data-turn="1" aria-label="The next one" title="The next one"${at > l.length - 2 ? ' disabled' : ''}>${icon('right')}</button></div>
-      <div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
+      <div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${frontPart(o)}${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
       <div class="pv-right"><div class="pv-in"><div>
         ${sec('nums', 'Numbers', NUMBERS.map(n => own(...n)).join('') + `<div class="f"><span class="dim lab">OpenShip no.</span><span class="mono text">${o.no}</span><button class="btn sq" data-copy="no" aria-label="Copy the OpenShip number" title="Copy">${icon('copy')}</button></div>`)}
         ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
@@ -336,13 +336,13 @@ function draw() {
   const wait = S.orders.filter(o => o.status === 'ready').length, bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v;
   if (hopping && $('#nav').firstChild) $('#nav').replaceChildren($('#nav').firstChild); else $('#nav').innerHTML = `<button class="name" data-hop>${LOGO}OpenShip</button>`;
   if (!hopping) pose(0);
-  $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ['set', 'Settings', 'gear'], ['more', 'More', 'more']]
-      .map(([k, t, i]) => `<button data-view="${k}"${own(S.view) === k || k === 'more' && ['reports', 'stores', 'set'].includes(S.view) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span>${k === 'orders' && wait ? `<i aria-label="${wait} to ship">${wait}</i>` : k === 'stores' && bad ? `<i class="bad" aria-label="${bad} needs you">${bad}</i>` : ''}</button>`).join('') +
+  $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ...(inboxShown() ? [['inbox', 'Inbox', 'mail']] : []), ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ['set', 'Settings', 'gear'], ['more', 'More', 'more']]
+      .map(([k, t, i]) => `<button data-view="${k}"${own(S.view) === k || k === 'more' && ['reports', 'stores', 'set'].includes(S.view) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span>${k === 'orders' && wait ? `<i aria-label="${wait} to ship">${wait}</i>` : k === 'inbox' && unread() ? `<i aria-label="${unread()} not read">${unread()}</i>` : k === 'stores' && bad ? `<i class="bad" aria-label="${bad} needs you">${bad}</i>` : ''}</button>`).join('') +
     (S.update ? `<div class="up"><p class="sm">Version ${esc(S.update)} is ready.</p><button class="btn" data-install>Restart now</button></div>` : ''));
   $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {

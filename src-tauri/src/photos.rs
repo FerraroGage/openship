@@ -206,7 +206,7 @@ pub fn read(bytes: &[u8], most: u32, kinds: &[ImageFormat]) -> Result<DynamicIma
 const PHOTOS: [ImageFormat; 3] = [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP];
 
 /// The photo as it is kept: a JPEG of at most 900 dots, on white where it was see-through.
-fn shrink(bytes: &[u8]) -> Result<Vec<u8>> {
+pub fn shrink(bytes: &[u8]) -> Result<Vec<u8>> {
     let p = read(bytes, 900, &PHOTOS)?;
     if p.width() < 40 || p.height() < 40 {
         bail!("That picture is too small to use.");
@@ -336,6 +336,12 @@ pub fn find(app: &AppHandle, id: i64) -> Result<bool> {
 
 fn there(dir: &Path, i: &Item) -> bool {
     !matches!(i.photo.as_str(), "" | "none") && file(dir, i.id).is_file()
+}
+
+/// The photo itself, to send along.
+pub fn bytes(s: &App, id: i64) -> Result<Option<Vec<u8>>> {
+    let Some(i) = s.with(|d| d.get(id))?.filter(|i| there(&s.dir, i)) else { return Ok(None) };
+    Ok(Some(std::fs::read(file(&s.dir, i.id))?))
 }
 
 /// The photo, ready for the screen.

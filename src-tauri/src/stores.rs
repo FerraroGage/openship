@@ -126,7 +126,7 @@ impl Passes {
         }
     }
 
-    fn graph(&self, k: &Value, query: &str, with: Value) -> Result<Value> {
+    pub fn graph(&self, k: &Value, query: &str, with: Value) -> Result<Value> {
         let pass = self.get("shopify", k)?;
         let url = format!("{}/admin/api/2026-10/graphql.json", shopify_base(k));
         for n in 0.. {

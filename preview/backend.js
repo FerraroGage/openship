@@ -266,6 +266,8 @@
       return Object.assign(old, item, { place });
     },
     raise: ({ id, by }) => { keep(); const i = get(id); log(id, `Count changed from ${i.count} to ${i.count + by}`); i.count += by; },
+    fronts: () => ({ list: [], auto: [], woes: [] }), front_ask: () => ({ kinds: [], wants: [] }), front_auto: () => null, front_ready: () => 0, front_put: () => { throw 'This is the preview. Nothing goes on a website from here.'; }, front_forget: () => null, front_open: () => null,
+    inbox_now: () => ({ on: true, woe: '', list: [] }), letters_read: () => [], letters_seen: () => null, letters_away: () => null,
     mail_now: () => ({ address: '', name: '', host: '', port: 0, shipped: false, arrived: false, page: false, woe: '', words: {} }), mail_words: () => ({ subject: '', body: '' }),
     site_kind: () => real('looks at your website'), mail_link: () => real('links your email'), mail_unlink: () => {}, mail_auto: () => {}, mail_page: () => {}, mail_send: () => real('sends the email'), mail_try: () => real('sends a test'),
     stock_in: ({ lines, buy }) => {

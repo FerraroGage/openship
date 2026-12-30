@@ -51,6 +51,9 @@ pub struct Post {
     pub port: u16,
     pub user: String,
     pub pass: String,
+    /// Where the inbox is read, when that isn't the usual place.
+    pub read_host: String,
+    pub read_port: u16,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -147,9 +150,15 @@ impl Post {
         Ok(b.port(self.port).timeout(Some(Duration::from_secs(25))).credentials(Credentials::new(self.user.clone(), self.pass.clone())).build())
     }
 
-    fn message(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>) -> Result<Message> {
+    fn message(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>) -> Result<Message> {
         let from = Mailbox::new((!self.name.is_empty()).then(|| self.name.clone()), self.address.parse().map_err(|_| anyhow!("Your own email address doesn't look right."))?);
-        let m = Message::builder().from(from).to(Mailbox::new(None, to.trim().parse().map_err(|_| anyhow!("The buyer's email address doesn't look right."))?)).subject(w.subject.trim());
+        // A name of its own, so that answers to it can be put beside it.
+        let mid = format!("<{}@{}>", crate::stores::once(), self.address.rsplit('@').next().unwrap_or("openship"));
+        let mut m = Message::builder().message_id(Some(mid)).from(from).to(Mailbox::new(None, to.trim().parse().map_err(|_| anyhow!("The buyer's email address doesn't look right."))?)).subject(w.subject.trim());
+        if let Some((mid, refs)) = before {
+            let own = |s: &str| s.split_whitespace().map(|x| format!("<{}>", x.trim_matches(['<', '>']))).collect::<Vec<_>>().join(" ");
+            m = m.in_reply_to(own(&mid)).references(own(&refs));
+        }
         let text = SinglePart::builder().header(ContentType::TEXT_PLAIN).body(w.body.replace("\r\n", "\n"));
         Ok(match file {
             Some((name, bytes)) => m.multipart(MultiPart::mixed().singlepart(text).singlepart(Attachment::new(name.into()).body(bytes, ContentType::parse("application/pdf")?)))?,
@@ -157,11 +166,12 @@ impl Post {
         })
     }
 
-    fn send(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>) -> Result<()> {
+    /// Sends it, and gives back the letter as it went out.
+    pub fn send(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>) -> Result<Vec<u8>> {
         ensure!(!w.subject.trim().is_empty() && !w.body.trim().is_empty(), "An email needs a subject and some words.");
-        let m = self.message(to, w, file)?;
+        let m = self.message(to, w, file, before)?;
         self.transport()?.send(&m).map_err(why)?;
-        Ok(())
+        Ok(m.formatted())
     }
 }
 
@@ -182,7 +192,7 @@ fn why(e: lettre::transport::smtp::Error) -> anyhow::Error {
     }
 }
 
-fn post() -> Result<Option<Post>> {
+pub fn post() -> Result<Option<Post>> {
     Ok(keys::get("mail")?.and_then(|v| serde_json::from_value(v).ok()))
 }
 
@@ -264,7 +274,7 @@ fn round(s: &App) -> bool {
     let mut any = false;
     for (id, kind) in due.into_iter().take(AT_ONCE) {
         let Ok((to, w)) = s.with(|d| { let o = d.order(id)?; Ok((o.mail.clone(), d.letter(kind, &o, &p.address))) }) else { continue };
-        let r = p.send(&to, &w, None).map_err(|e| e.to_string());
+        let r = p.send(&to, &w, None, None).map(|_| ()).map_err(|e| e.to_string());
         *WOE.lock().unwrap_or_else(|e| e.into_inner()) = r.as_ref().err().cloned().unwrap_or_default();
         // A server that doesn't answer isn't the order's fault, so that doesn't use up its tries.
         let lost = r.as_ref().is_err_and(|e| e.contains("doesn't answer") || e.contains("password") || e.contains("busy"));
@@ -338,6 +348,7 @@ pub fn mail_link(mut post: Post) -> Out<()> {
 #[tauri::command(async)]
 pub fn mail_unlink(s: St) -> Out<()> {
     say(keys::clear("mail"))?;
+    say(crate::inbox::inbox_off(s.clone()).map_err(anyhow::Error::msg))?;
     say(s.with(|d| { d.set("mailSince_shipped", "")?; d.set("mailSince_arrived", "") }))
 }
 
@@ -383,7 +394,7 @@ pub fn mail_send(app: AppHandle, s: St, id: i64, kind: String, subject: String, 
         } else {
             None
         };
-        let r = p.send(&o.mail, &Words { subject, body }, file.map(|f| ("return-label.pdf", f)));
+        let r = p.send(&o.mail, &Words { subject, body }, file.map(|f| ("return-label.pdf", f)), None).map(|_| ());
         s.with(|d| d.mailed(id, if matches!(kind.as_str(), "shipped" | "arrived" | "back") { &kind } else { "note" }, &r.as_ref().map(|_| ()).map_err(|e| e.to_string())))?;
         r
     })())?;
@@ -406,7 +417,7 @@ pub fn mail_try(s: St, kind: String) -> Out<String> {
             };
             Ok(d.letter(&kind, &o, &p.address))
         })?;
-        p.send(&p.address, &Words { subject: format!("Test: {}", w.subject), ..w }, None)?;
+        p.send(&p.address, &Words { subject: format!("Test: {}", w.subject), ..w }, None, None)?;
         Ok(p.address)
     })())
 }
@@ -487,9 +498,9 @@ mod tests {
     fn only_a_proper_message_is_made() {
         let p = Post { address: "shop@example.com".into(), name: "Shop, \"and\" more".into(), host: "127.0.0.1".into(), port: 1, ..Default::default() };
         let w = Words { subject: "Hi\r\nBcc: other@example.com".into(), body: "Grüße".into() };
-        let m = String::from_utf8(p.message("ann@example.com", &filled(&w, &Order::default(), "", None), None).unwrap().formatted()).unwrap();
+        let m = String::from_utf8(p.message("ann@example.com", &filled(&w, &Order::default(), "", None), None, None).unwrap().formatted()).unwrap();
         assert!(!m.contains("\nBcc:") && m.contains("To: ann@example.com"), "{m}");
-        assert!(p.message("ann@example.com, bob@example.com", &w, None).is_err() && p.message("nobody", &w, None).is_err());
+        assert!(p.message("ann@example.com, bob@example.com", &w, None, None).is_err() && p.message("nobody", &w, None, None).is_err());
         assert_eq!((known("Me@Gmail.com").unwrap().0, known("a@my.shop")), ("smtp.gmail.com", None));
     }
 }

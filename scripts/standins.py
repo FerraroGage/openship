@@ -72,10 +72,10 @@ class Web(BaseHTTPRequestHandler):
     def do_POST(self): self.answer("POST")
 
     def answer(self, how):
-        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
         u = urlparse(self.path)
         path, q = unquote(u.path), parse_qs(u.query)
-        body = {"xml": raw} if raw[:1] == "<" else json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
+        body = {"file": raw.count("\ufffd") > 20, "name": 'name="file"' in raw or "name=" not in raw, "with": 'name="key"' in raw} if "\ufffd" in raw else {"xml": raw} if raw[:1] == "<" else json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
         if path == "/left":
             return self.give(left)
         if path == "/sites":
@@ -117,6 +117,8 @@ class Web(BaseHTTPRequestHandler):
     def do_PATCH(self): self.answer("PATCH")
 
     def shopify(self, how, path, q, b):
+        if standins_sites.shop(self, path, b, HERE):
+            return
         if "productVariants(" in b["query"]:
             one = lambda n, t: {"id": f"gid://shopify/ProductVariant/{n}", "title": "Default Title", "sku": t[0], "product": {"title": t[1], "status": "ACTIVE"}, "inventoryItem": {"id": f"gid://shopify/InventoryItem/{n}", "tracked": True, "inventoryLevels": {"nodes": [{"location": {"id": "gid://shopify/Location/1"}, "quantities": [{"quantity": left["shopify"][t[0]]}]}]}}}
             return self.give({"data": {"productVariants": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [one(1, BIN), one(2, KIT)]}}})
@@ -158,13 +160,20 @@ class Web(BaseHTTPRequestHandler):
         if path == "/ws/api.dll":
             # eBay's older interface speaks XML.
             x, ns = b["xml"], 'xmlns="urn:ebay:apis:eBLBaseComponents"'
+            if standins_sites.bay(self, x, ns):
+                return
             if "GetMyeBaySelling" in x:
                 item = lambda n, t, sku: f"<Item><ItemID>{n}</ItemID><ListingType>FixedPriceItem</ListingType><Quantity>{left['ebay'][sku] + 3}</Quantity><QuantityAvailable>{left['ebay'][sku]}</QuantityAvailable><SKU>{sku}</SKU><Title>{t}</Title></Item>"
-                return self.give(f'<?xml version="1.0"?><GetMyeBaySellingResponse {ns}><Ack>Success</Ack><ActiveList><ItemArray>{item(1100, BIN[1], BIN[0])}{item(1101, "Washer Lid Switch", "8318084")}<Item><ItemID>1102</ItemID><Title>No number</Title><QuantityAvailable>1</QuantityAvailable></Item></ItemArray><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages></PaginationResult></ActiveList></GetMyeBaySellingResponse>'.encode(), kind="text/xml")
+                return self.give(f'<?xml version="1.0"?><GetMyeBaySellingResponse {ns}><Ack>Success</Ack><ActiveList><ItemArray>{standins_sites.bay_items()}{item(1100, BIN[1], BIN[0])}{item(1101, "Washer Lid Switch", "8318084")}<Item><ItemID>1102</ItemID><Title>No number</Title><QuantityAvailable>1</QuantityAvailable></Item></ItemArray><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages></PaginationResult></ActiveList></GetMyeBaySellingResponse>'.encode(), kind="text/xml")
             for one in re.findall(r"<InventoryStatus>(.*?)</InventoryStatus>", x):
                 n, count = re.search(r"<ItemID>(\d+)", one)[1], int(re.search(r"<Quantity>(\d+)", one)[1])
+                if n in standins_sites.kept["bay"]:
+                    standins_sites.kept["bay"][n]["count"] = count
+                    continue
                 left["ebay"][{"1100": BIN[0], "1101": "8318084"}[n]] = count
             return self.give(f'<?xml version="1.0"?><ReviseInventoryStatusResponse {ns}><Ack>Success</Ack></ReviseInventoryStatusResponse>'.encode(), kind="text/xml")
+        if standins_sites.bay_asks(self, how, path, q, b):
+            return
         if "get_item_by_legacy_id" in path:
             return self.give({"itemId": "v1|1100|0", "image": {"imageUrl": f"{HERE}/pictures/listing.png"}})
         if "/buy/browse/" in path:

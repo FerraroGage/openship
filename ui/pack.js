@@ -118,7 +118,7 @@ Object.assign(A, {
   do: what => invoke('pack_do', { what }),
   async packthese(ids) { S.view = 'pack'; quiet(); draw(); await invoke('pack_start', { ids: ids === 'all' ? null : nums(ids) }); if (pref('bigScreen') === '1') invoke('screen_open', { id: null, on: true }).catch(e => say(String(e))); if (pref('autoVoice') === '1') await soundOn(); },
   // What turned on by itself turns off by itself, so that nothing keeps listening afterwards.
-  async endpack() { await invoke('pack_end'); if (!S.far && pref('autoVoice') === '1' && S.pack?.voice) await invoke('voice_off'); await reload(); await again(); },
+  async endpack() { await invoke('pack_end'); if (!S.far && pref('autoVoice') === '1' && (S.pack?.voice || S.pack?.starting)) await invoke('voice_off'); await reload(); await again(); },
   stop: i => invoke('pack_jump', { to: +i }),
   async getvoice() {
     S.got = [0, 1]; draw();

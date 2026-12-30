@@ -129,7 +129,7 @@ fn full_name(a: &Value) -> String {
     format!("{} {}", s(&a["firstName"]), s(&a["lastName"])).trim().to_string()
 }
 
-fn says(v: &Value) -> String {
+pub fn says(v: &Value) -> String {
     [&v["message"], &v["error"]["message"], &v["error"], &v["errors"][0]["message"]].into_iter().map(|m| cut(&s(m))).find(|m| !m.is_empty()).unwrap_or_default()
 }
 
@@ -141,7 +141,7 @@ fn wix_site(typed: &str) -> String {
     t.split(['/', '?', '#']).next().unwrap_or("").trim().to_string()
 }
 
-fn wix(k: &Value, how: &str, path: &str, body: Option<Value>) -> Result<Answer> {
+pub fn wix(k: &Value, how: &str, path: &str, body: Option<Value>) -> Result<Answer> {
     let a = ask("Wix", how, &format!("{}{path}", host("wix", "https://www.wixapis.com")), &[("Authorization", &s(&k["key"])), ("wix-site-id", &s(&k["site"]))], body.map(Body::Json).as_ref())?;
     match a.status {
         401 | 403 => bail!("Wix didn't let the app in. Check the key and the site ID, and that the key has the permissions for Wix Stores and Wix eCommerce."),
@@ -471,7 +471,7 @@ fn woo_url(k: &Value, path: &str, with: &[(&str, &str)]) -> String {
     if q.is_empty() { start } else { format!("{start}{first}{}", q.join("&")) }
 }
 
-fn woo_ask(k: &Value, how: &str, path: &str, with: &[(&str, &str)], body: Option<Value>) -> Result<Answer> {
+pub fn woo_ask(k: &Value, how: &str, path: &str, with: &[(&str, &str)], body: Option<Value>) -> Result<Answer> {
     let pass = basic(&s(&k["id"]), &s(&k["secret"]));
     let head: Vec<(&str, &str)> = if k["loose"] == true { vec![] } else { vec![("Authorization", &pass)] };
     ask("your website", how, &woo_url(k, path, with), &head, body.map(Body::Json).as_ref())
@@ -511,7 +511,7 @@ fn woo_link(k: Value) -> Result<Value> {
     bail!(last)
 }
 
-fn woo_wrong(a: &Answer, what: &str) -> Result<()> {
+pub fn woo_wrong(a: &Answer, what: &str) -> Result<()> {
     if matches!(a.status, 401 | 403) {
         bail!("Your website didn't let the app {what}. The key needs Read/Write, from someone who is an administrator there.");
     }
@@ -654,7 +654,7 @@ fn woo_put(k: &Value, l: &Listing) -> Result<()> {
 
 // Squarespace
 
-fn squarespace(k: &Value, how: &str, path: &str, once: Option<&str>, body: Option<Value>) -> Result<Answer> {
+pub fn squarespace(k: &Value, how: &str, path: &str, once: Option<&str>, body: Option<Value>) -> Result<Answer> {
     let pass = format!("Bearer {}", s(&k["key"]));
     let mut head = vec![("Authorization", pass.as_str())];
     head.extend(once.map(|x| ("Idempotency-Key", x)));

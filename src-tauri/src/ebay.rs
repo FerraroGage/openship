@@ -211,6 +211,30 @@ fn listed(x: &str) -> Vec<Listing> {
     out
 }
 
+/// What putting it up costs, in cents. eBay lists every kind of fee, and this one is their sum.
+fn fee(x: &str) -> i64 {
+    let Some((_, rest)) = x.split_once("<Name>ListingFee</Name>") else { return 0 };
+    let n = rest.split("<Fee").nth(1).and_then(|f| f.split('>').nth(1)).and_then(|f| f.split('<').next()).and_then(|f| f.trim().parse::<f64>().ok());
+    (n.unwrap_or(0.0) * 100.0).round() as i64
+}
+
+/// Something to put up for sale.
+#[derive(Default)]
+pub struct New {
+    pub title: String,
+    /// As a page.
+    pub words: String,
+    pub price: String,
+    pub condition: String,
+    pub category: String,
+    pub sku: String,
+    pub count: i64,
+    pub more: Vec<(String, String)>,
+    pub picture: Option<String>,
+    pub city: String,
+    pub zip: String,
+}
+
 impl Ebay {
     fn older(&self, call: &str, inside: &str) -> Result<String> {
         let me = self.bearer()?;
@@ -263,6 +287,93 @@ impl Ebay {
             Err(e) if some.iter().any(|l| l.want == 0) => vec![Err(format!("{e} To show 0, turn on “Out of stock” under Site preferences on eBay."))],
             Err(e) => vec![Err(e.to_string())],
         }
+    }
+
+    /// What eBay would call the kind of thing that `words` name, the likeliest first: its number, and its name with what
+    /// it stands under.
+    pub fn categories(&self, words: &str) -> Result<Vec<(String, String)>> {
+        let v = self.window("commerce/taxonomy/v1", &format!("category_tree/0/get_category_suggestions?q={}", encode(words)))?;
+        let name = |n: &serde_json::Value| n["categoryName"].as_str().unwrap_or("").to_string();
+        Ok(v["categorySuggestions"].as_array().into_iter().flatten().filter_map(|c| {
+            let above = c["categoryTreeNodeAncestors"].as_array().and_then(|a| a.first()).map(name).unwrap_or_default();
+            let it = name(&c["category"]);
+            Some((c["category"]["categoryId"].as_str()?.to_string(), if above.is_empty() { it } else { format!("{above}: {it}") }))
+        }).take(6).collect())
+    }
+
+    /// What eBay insists on knowing about a thing of this kind: the name of each, and the answers it knows.
+    pub fn wants(&self, category: &str) -> Result<Vec<(String, Vec<String>)>> {
+        let v = self.window("commerce/taxonomy/v1", &format!("category_tree/0/get_item_aspects_for_category?category_id={}", encode(category)))?;
+        Ok(v["aspects"].as_array().into_iter().flatten().filter(|a| a["aspectConstraint"]["aspectRequired"] == true).filter_map(|a| {
+            let known = a["aspectValues"].as_array().into_iter().flatten().filter_map(|x| Some(x["localizedValue"].as_str()?.to_string())).take(200).collect();
+            Some((a["localizedAspectName"].as_str()?.to_string(), known))
+        }).collect())
+    }
+
+    /// The seller's own rules for paying, sending back and shipping, as eBay keeps them. eBay's default of each counts.
+    fn policies(&self) -> Result<String> {
+        let x = self.older("GetUserPreferences", "<ShowSellerProfilePreferences>true</ShowSellerProfilePreferences>")?;
+        let all = between(&x, "SupportedSellerProfile");
+        let mut out = String::new();
+        for (kind, tag, id) in [("SHIPPING", "SellerShippingProfile", "ShippingProfileID"), ("RETURN_POLICY", "SellerReturnProfile", "ReturnProfileID"), ("PAYMENT", "SellerPaymentProfile", "PaymentProfileID")] {
+            let of: Vec<&&str> = all.iter().filter(|p| first(p, "ProfileType") == kind).collect();
+            let Some(p) = of.iter().find(|p| first(p, "IsDefault") == "true").or(of.first()) else {
+                bail!("eBay needs to know how you ship and take things back. Set that up on eBay first, under Account, Business policies.");
+            };
+            out += &format!("<{tag}><{id}>{}</{id}></{tag}>", xml(&first(p, "ProfileID")));
+        }
+        Ok(format!("<SellerProfiles>{out}</SellerProfiles>"))
+    }
+
+    /// Gives eBay a photo, and says where eBay keeps it.
+    pub fn photo(&self, form: (&str, &[u8])) -> Result<String> {
+        let me = self.bearer()?;
+        let at = format!("{}/commerce/media/v1_beta/image/create_image_from_file", host("apim"));
+        let r = away(web().post(at).header("Authorization", &me).header("Content-Type", form.0).send(form.1))?;
+        let to = r.headers().get("Location").and_then(|l| l.to_str().ok()).unwrap_or("").to_string();
+        let id = to.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        if !r.status().is_success() || id.is_empty() {
+            bail!("eBay didn't take the photo.");
+        }
+        let mut r = away(web().get(format!("{}/commerce/media/v1_beta/image/{}", host("apim"), encode(id))).header("Authorization", &me).call())?;
+        let v: serde_json::Value = serde_json::from_str(&away(r.body_mut().read_to_string())?).unwrap_or_default();
+        Ok(v["imageUrl"].as_str().filter(|u| !u.is_empty()).context("eBay didn't take the photo.")?.to_string())
+    }
+
+    /// Puts something up for sale, or changes the listing `ext`. With `check` eBay only says what it would cost, in cents.
+    pub fn sell(&self, ext: &str, n: &New, check: bool) -> Result<(String, i64)> {
+        let tag = |t: &str, v: &str| if v.is_empty() { String::new() } else { format!("<{t}>{}</{t}>", xml(v)) };
+        let mut x = tag("Title", &n.title) + &tag("Description", &n.words) + &format!("<StartPrice currencyID=\"USD\">{}</StartPrice>", n.price) + &tag("ConditionID", &n.condition);
+        // An empty box would wipe what stands there, so what isn't to change is left out altogether.
+        if !n.category.is_empty() {
+            x += &format!("<PrimaryCategory>{}</PrimaryCategory>", tag("CategoryID", &n.category));
+        }
+        x += &tag("SKU", &n.sku);
+        if !n.more.is_empty() {
+            x += &format!("<ItemSpecifics>{}</ItemSpecifics>", n.more.iter().map(|(k, v)| format!("<NameValueList>{}{}</NameValueList>", tag("Name", k), tag("Value", v))).collect::<String>());
+        }
+        if let Some(p) = &n.picture {
+            x += &format!("<PictureDetails>{}</PictureDetails>", tag("PictureURL", p));
+        }
+        if !ext.is_empty() {
+            self.older("ReviseFixedPriceItem", &format!("<Item>{}{x}</Item>", tag("ItemID", ext)))?;
+            return Ok((ext.into(), 0));
+        }
+        x += &format!("<Quantity>{}</Quantity><ListingType>FixedPriceItem</ListingType><ListingDuration>GTC</ListingDuration><Country>US</Country><Currency>USD</Currency><Site>US</Site>", n.count);
+        x += &(tag("Location", &n.city) + &tag("PostalCode", &n.zip) + &self.policies()?);
+        let a = self.older(if check { "VerifyAddFixedPriceItem" } else { "AddFixedPriceItem" }, &format!("<Item>{x}</Item>"))?;
+        Ok((first(&a, "ItemID"), fee(&a)))
+    }
+
+    /// Takes a listing down, because there is none left.
+    pub fn end(&self, ext: &str) -> Result<()> {
+        self.older("EndFixedPriceItem", &format!("<ItemID>{}</ItemID><EndingReason>NotAvailable</EndingReason>", xml(ext))).map(|_| ())
+    }
+
+    /// Puts a listing back that was taken down. It gets a new number.
+    pub fn again(&self, ext: &str, count: i64) -> Result<String> {
+        let a = self.older("RelistFixedPriceItem", &format!("<Item><ItemID>{}</ItemID><Quantity>{count}</Quantity></Item>", xml(ext)))?;
+        Ok(first(&a, "ItemID"))
     }
 
     pub fn linked(&self) -> bool {
@@ -323,6 +434,9 @@ impl Ebay {
 
     /// Asks eBay's shop window, the way any buyer would see it.
     fn shop_window(&self, path: &str) -> Result<serde_json::Value> {
+        self.window("buy/browse/v1", path)
+    }
+    fn window(&self, api: &str, path: &str) -> Result<serde_json::Value> {
         let me = {
             let mut t = self.shopper.lock().unwrap();
             match t.as_ref().filter(|t| t.1 > Instant::now()) {
@@ -336,7 +450,7 @@ impl Ebay {
                 }
             }
         };
-        let mut r = away(web().get(format!("{}/buy/browse/v1/{path}", host("api"))).header("Authorization", &me).header("X-EBAY-C-MARKETPLACE-ID", MARKET).call())?;
+        let mut r = away(web().get(format!("{}/{api}/{path}", host("api"))).header("Authorization", &me).header("X-EBAY-C-MARKETPLACE-ID", MARKET).call())?;
         let body = away(r.body_mut().read_to_string())?;
         if !r.status().is_success() {
             bail!("eBay didn't look for that.{}", reason(&body));
@@ -457,6 +571,12 @@ mod tests {
         let all: Vec<_> = listed(x).into_iter().map(|l| (l.ext, l.sku, l.title, l.there)).collect();
         let is = |e: &str, s: &str, t: &str, n: i64| (e.to_string(), s.to_string(), t.to_string(), Some(n));
         assert_eq!(all, [is("11", "A&B-1", "Pump & motor", 7), is("13/B-S", "B-S", "Belt[Small]", 3), is("13/B-L", "B-L", "Belt", 4)]);
+    }
+
+    #[test]
+    fn reads_what_a_listing_costs() {
+        assert_eq!(fee("<Fees><Fee><Name>BoldFee</Name><Fee currencyID=\"USD\">2.0</Fee></Fee><Fee><Name>ListingFee</Name><Fee currencyID=\"USD\">0.35</Fee></Fee></Fees>"), 35);
+        assert_eq!(fee("<Ack>Success</Ack>"), 0);
     }
 
     #[test]

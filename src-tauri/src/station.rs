@@ -35,6 +35,8 @@ pub struct Station {
     heard: Mutex<VecDeque<Line>>,
     speaking: AtomicBool,
     listening: AtomicBool,
+    /// How often somebody turned the voice off, so that one that is still starting doesn't come on after that.
+    pub offs: AtomicU64,
     pub starting: AtomicBool,
     thinking: AtomicU64,
     trouble: Mutex<String>,
@@ -758,11 +760,17 @@ pub fn voice_on(app: &AppHandle, listen: bool) -> Result<()> {
     let _one = s.voicing.lock().unwrap_or_else(|e| e.into_inner());
     voice_off(app);
     s.station.starting.store(true, SeqCst);
+    let offs = s.station.offs.load(SeqCst);
     show(app);
     let (tell, news) = channel();
     let made = Voice::start(Places::of(&s.dir), &tone(&s), Sounds::of(&s.with(|d| d.settings()).unwrap_or_default()), listen, tell);
     s.station.starting.store(false, SeqCst);
     let v = made.inspect_err(|_| show(app))?;
+    if s.station.offs.load(SeqCst) != offs {
+        drop(v);
+        show(app);
+        return Ok(());
+    }
     v.secrets(secrets(&s));
     if let Some(r) = &*s.station.run.lock().unwrap() {
         v.names(&r.hot());
@@ -828,6 +836,12 @@ pub fn voice_on(app: &AppHandle, listen: bool) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Off because somebody said so, also when it is only just starting.
+pub fn silence(app: &AppHandle) {
+    st(app).station.offs.fetch_add(1, SeqCst);
+    voice_off(app);
 }
 
 pub fn voice_off(app: &AppHandle) {

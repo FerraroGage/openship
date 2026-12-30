@@ -52,6 +52,7 @@ pub const LEFT: &[&str] = &[
     "buy_add", "buy_end", "kit_set",
     // Emails to buyers
     "mail_now", "mail_link", "mail_unlink", "mail_auto", "mail_page", "mail_words", "mail_send", "mail_try",
+    "fronts", "front_put", "front_forget", "front_open", "front_ask", "front_auto", "front_ready", "inbox_now", "inbox_on", "inbox_off", "inbox_look", "letters_read", "letters_seen", "letters_away", "letter_send", "letter_pictures", "letter_file",
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper

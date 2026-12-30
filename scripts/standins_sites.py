@@ -1,9 +1,101 @@
 """Pretends to be the websites that OpenShip links to: Wix, GoDaddy, WooCommerce, Squarespace, and a cart that speaks
 ShipStation's list of orders. Each has an order to ship, one that isn't paid, and answers the way its guide says."""
-import base64, re
+import base64, html, re
 
 NEW = "00000000-0000-0000-0000-000000000000"
-kept = {"wix": {"id": "wi1", "revision": "3", "quantity": 9}, "woo": {"11": 9, "12/21": 4}, "squarespace": {"sv1": 9}, "told": {}}
+kept = {"wix": {"id": "wi1", "revision": "3", "quantity": 9}, "woo": {"11": 9, "12/21": 4}, "squarespace": {"sv1": 9}, "told": {}, "up": {}, "photos": [], "bay": {}}
+
+
+def shop(web, path, b, here):
+    """What Shopify does when a new product comes in. Gives back whether this was one."""
+    if path == "/photo":
+        assert b["file"] and b["with"], b
+        kept["photos"].append("shopify")
+        web.give(b"", 201)
+        return True
+    ask = b.get("query", "")
+    say = lambda v: web.give({"data": v}) or True
+    if "stagedUploadsCreate" in ask:
+        return say({"stagedUploadsCreate": {"stagedTargets": [{"url": f"{here}/shopify/photo", "resourceUrl": f"{here}/shopify/photo/1.jpg", "parameters": [{"name": "key", "value": "a/b"}]}], "userErrors": []}})
+    if "locations(" in ask:
+        return say({"locations": {"nodes": [{"id": "gid://shopify/Location/1"}]}})
+    if "productSet(" in ask:
+        new = b["variables"]["i"] is None
+        assert new or b["variables"]["i"]["id"] == "gid://shopify/Product/77", b
+        put("shopify", b["variables"]["s"], new)
+        return say({"productSet": {"product": {"id": "gid://shopify/Product/77", "handle": "door-bin", "onlineStoreUrl": None if new else "https://parts.example.com/products/door-bin"}, "userErrors": []}})
+    if "publications(" in ask:
+        return say({"publications": {"nodes": [{"id": "gid://shopify/Publication/1", "name": "Point of Sale"}, {"id": "gid://shopify/Publication/2", "name": "Online Store"}]}})
+    if "productUpdate(" in ask:
+        kept["up"]["shopify"]["status"] = b["variables"]["p"]["status"]
+        return say({"productUpdate": {"product": {"id": "gid://shopify/Product/77"}, "userErrors": []}})
+    if "publishablePublish(" in ask:
+        kept["up"]["shopify"]["on"] = b["variables"]["p"][0]["publicationId"]
+        return say({"publishablePublish": {"userErrors": []}})
+    return False
+
+
+def bay(web, x, ns):
+    """eBay's older interface, for what goes up for sale. Gives back whether this was one of its calls."""
+    call = re.search(r"<(\w+)Request ", x)[1]
+    say = lambda inside, ok="Success": web.give(f'<?xml version="1.0"?><{call}Response {ns}><Ack>{ok}</Ack>{inside}</{call}Response>'.encode(), kind="text/xml") or True
+    of = lambda t: html.unescape((re.search(f"<{t}[^>]*>(.*?)</{t}>", x, re.S) or [0, ""])[1])
+    if call == "GetUserPreferences":
+        one = lambda n, kind, best: f"<SupportedSellerProfile><CategoryGroup><IsDefault>{best}</IsDefault><Name>ALL</Name></CategoryGroup><ProfileID>{n}</ProfileID><ProfileType>{kind}</ProfileType></SupportedSellerProfile>"
+        return say(f"<SellerProfilePreferences><SellerProfileOptedIn>true</SellerProfileOptedIn><SupportedSellerProfiles>{one(1, 'SHIPPING', 'false')}{one(2, 'SHIPPING', 'true')}{one(3, 'RETURN_POLICY', 'false')}{one(4, 'PAYMENT', 'true')}</SupportedSellerProfiles></SellerProfilePreferences>")
+    if call in ("AddFixedPriceItem", "VerifyAddFixedPriceItem"):
+        assert [of(t) for t in ("ShippingProfileID", "ReturnProfileID", "PaymentProfileID", "PostalCode", "PictureURL")] == ["2", "3", "4", "83702", "https://i.example.com/1.jpg"], x
+        fee = "0.35" if "Costly" in of("Title") else "0.0"
+        n = str(2000 + len(kept["bay"]))
+        if call[0] == "A":
+            more = dict(re.findall(r"<Name>(.*?)</Name><Value>(.*?)</Value>", x))
+            kept["bay"][n] = {"title": of("Title"), "price": of("StartPrice"), "count": int(of("Quantity")), "sku": of("SKU"), "category": of("CategoryID"), "condition": of("ConditionID"), "more": more, "words": of("Description"), "on": True}
+        return say(f'{f"<ItemID>{n}</ItemID>" if call[0] == "A" else ""}<Fees><Fee><Name>BoldFee</Name><Fee currencyID="USD">0.0</Fee></Fee><Fee><Name>ListingFee</Name><Fee currencyID="USD">{fee}</Fee></Fee></Fees>')
+    if call == "ReviseFixedPriceItem":
+        kept["bay"][of("ItemID")].update(title=of("Title"), price=of("StartPrice"), again="ItemSpecifics" in x)
+        return say("")
+    if call == "ReviseInventoryStatus" and "<Quantity>0<" in x and any(f"<ItemID>{n}<" in x for n in kept["bay"]):
+        return say("<Errors><ShortMessage>Quantity</ShortMessage><LongMessage>Invalid quantity.</LongMessage><ErrorCode>515</ErrorCode><SeverityCode>Error</SeverityCode></Errors>", "Failure")
+    if call == "EndFixedPriceItem":
+        kept["bay"][of("ItemID")]["on"] = False
+        return say("")
+    if call == "RelistFixedPriceItem":
+        old, n = kept["bay"][of("ItemID")], str(2000 + len(kept["bay"]))
+        kept["bay"][n] = {**old, "on": True, "count": int(of("Quantity"))}
+        return say(f"<ItemID>{n}</ItemID>")
+    return False
+
+
+def bay_items():
+    one = lambda n, v: f"<Item><ItemID>{n}</ItemID><ListingType>FixedPriceItem</ListingType><QuantityAvailable>{v['count']}</QuantityAvailable><SKU>{v['sku']}</SKU><Title>{html.escape(v['title'])}</Title></Item>"
+    return "".join(one(n, v) for n, v in kept["bay"].items() if v["on"])
+
+
+def bay_asks(web, how, path, q, b):
+    say = lambda v, code=200: web.give(v, code) or True
+    if "get_category_suggestions" in path:
+        one = lambda n, name, above: {"category": {"categoryId": n, "categoryName": name}, "categoryTreeNodeAncestors": [{"categoryName": above}, {"categoryName": "Home"}]}
+        return say({"categorySuggestions": [one("99697", "Parts & Accessories", "Dishwashers"), one("159903", "Dishwasher Pumps", "Dishwasher Parts")]})
+    if "get_item_aspects_for_category" in path:
+        must = lambda n, *v: {"localizedAspectName": n, "aspectConstraint": {"aspectRequired": True}, "aspectValues": [{"localizedValue": x} for x in v]}
+        return say({"aspects": [must("Brand", "Whirlpool", "LG"), *([must("Color", "White", "Black")] if q["category_id"] == ["159903"] else []), {"localizedAspectName": "Width", "aspectConstraint": {"aspectRequired": False}}]})
+    if path.endswith("/create_image_from_file"):
+        assert b["file"], b
+        kept["photos"].append("ebay")
+        web.send_response(201)
+        web.send_header("Location", "https://apim.ebay.com/commerce/media/v1_beta/image/v1_abc")
+        web.send_header("Content-Length", "0")
+        web.end_headers()
+        return True
+    if path.endswith("/image/v1_abc"):
+        return say({"imageUrl": "https://i.example.com/1.jpg", "expirationDate": "2027-02-01T00:00:00Z"})
+    return False
+
+
+def put(who, v, new):
+    was = kept["up"].get(who, {"times": 0})
+    assert new == (was["times"] == 0), f"{who} got a new one twice"
+    kept["up"][who] = {**was, **v, "times": was["times"] + 1}
 
 
 def answer(who, web, how, path, q, b, part, at, here):
@@ -15,6 +107,10 @@ def answer(who, web, how, path, q, b, part, at, here):
         # The front page of a website made with Wix
         return give(b'<html><head><script src="https://static.parastorage.com/x.js"></script></head></html>', kind="text/html")
     if who == "wix":
+        if path == "/upload" and how == "PUT":
+            assert q["filename"] == ["part.jpg"] and b["file"], (q, b)
+            kept["photos"].append("wix")
+            return give({"file": {"id": "f1", "url": "https://static.example.com/f1.jpg"}})
         if auth != "IST.good" or head.get("wix-site-id") != "a1b2c3d4-1111-2222-3333-444455556666":
             return give({"message": "Forbidden"}, 403)
         if path == "/ecom/v1/orders/search":
@@ -29,6 +125,17 @@ def answer(who, web, how, path, q, b, part, at, here):
             return give({"fulfillmentId": "f1"})
         if path == "/stores/v3/provision/version":
             return give({"catalogVersion": "V3_CATALOG"})
+        if path == "/site-media/v1/files/generate-upload-url":
+            assert int(b["sizeInBytes"]) > 100
+            return give({"uploadUrl": f"{here}/wix/upload?token=1"})
+        if path == "/stores/v3/products-with-inventory":
+            put("wix", b["product"], True)
+            return give({"product": {"id": "wp1", "revision": "1", "url": {"url": "https://shop.example.com/product-page/door-bin"}}})
+        if path == "/stores/v3/products/wp1":
+            if how == "PATCH":
+                assert b["product"]["revision"] == "1" and b["product"]["variantsInfo"]["variants"][0]["id"] == "wv1", b
+                put("wix", b["product"], False)
+            return give({"product": {"id": "wp1", "revision": "1", "variantsInfo": {"variants": [{"id": "wv1"}]}}})
         item = kept["wix"]
         if path == "/stores/v3/inventory-items/query":
             return give({"inventoryItems": [{**item, "variantId": "v1", "locationId": "l1", "trackQuantity": True, "product": {"name": name, "variantSku": sku}}], "pagingMetadata": {"count": 1, "cursors": {}}})
@@ -92,6 +199,12 @@ def answer(who, web, how, path, q, b, part, at, here):
             told.append((r.split("/")[1], b["status"]))
             return give({"id": 301})
         few = lambda n, kind, sku_, count: {"id": n, "name": name if n == 11 else "Hose", "sku": sku_, "type": kind, "manage_stock": count is not None, "stock_quantity": count, "attributes": []}
+        if r == "products" and how == "POST":
+            put("woo", b, True)
+            return give({"id": 99, "permalink": "https://myshop.com/product/door-bin", "images": []}, 201)
+        if r == "products/99":
+            put("woo", b, False)
+            return give({"id": 99, "permalink": "https://myshop.com/product/door-bin", "images": [{"id": 1}]})
         if r == "products":
             return give([few(11, "simple", sku, kept["woo"]["11"]), few(12, "variable", "", None), few(13, "external", "X", None)])
         if r == "products/12/variations":
@@ -111,6 +224,22 @@ def answer(who, web, how, path, q, b, part, at, here):
         if m := re.fullmatch(r"/orders/(\w+)/fulfillments", path):
             told.append((m[1], b["shipments"][0]["trackingNumber"], b["shouldSendNotification"], sorted(b["shipments"][0])))
             return give(b"", 204)
+        if path == "/store_pages":
+            return give({"storePages": [{"id": "page1", "isEnabled": True}]})
+        if path == "/products" and how == "POST":
+            put("squarespace", b, True)
+            return give({"id": "sp1", "url": "https://sq.example.com/store/door-bin", "variants": [{"id": "spv1"}]}, 201)
+        if path == "/products/sp1/images":
+            assert b["file"] and b["name"], b
+            kept["photos"].append("squarespace")
+            return give({"imageId": "i1"}, 202)
+        if path == "/products/sp1/variants/spv1":
+            put("squarespace", {"variants": [b]}, False)
+            return give({"id": "spv1"})
+        if path == "/products/sp1":
+            if how == "POST":
+                put("squarespace", b, False)
+            return give({"products": [{"id": "sp1", "url": "https://sq.example.com/store/door-bin", "variants": [{"id": "spv1"}]}]})
         if path == "/inventory":
             return give({"inventory": [{"variantId": "sv1", "sku": sku, "descriptor": name, "isUnlimited": False, "quantity": kept["squarespace"]["sv1"]}], "pagination": {"hasNextPage": False}})
         if path == "/inventory/adjustments" and head.get("Idempotency-Key"):

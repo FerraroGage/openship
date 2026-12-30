@@ -14,7 +14,7 @@ async function start() {
     news();
     // The rest is asked for side by side, because some of it takes a moment.
     const get = (what, how) => invoke(what).then(how);
-    await Promise.all([relink(), getBuys(), get('pack_view', x => { S.pack = x; }), get('voices', x => { S.voices = x; })]);
+    await Promise.all([relink(), getBuys(), seeFronts(), seeMail().then(() => mailOn() && seeInbox()), get('pack_view', x => { S.pack = x; }), get('voices', x => { S.voices = x; })]);
     if (!S.dialog) draw();
   } catch (e) {
     $('#app').innerHTML = `<div class="empty text" style="grid-column:1/-1">${esc(e)}</div>`;
