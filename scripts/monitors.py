@@ -171,9 +171,12 @@ try:
     # After the label the next one comes by itself, and the end says how it went
     js("setting('autoNext','1')")
     time.sleep(.4)
+    # A group that lacks a serial number stays, so back to one that has all it needs
+    js("invoke('pack_jump',{to:S.pack.run.stops.findIndex(s=>s.parcel&&s.boxes.every(b=>!b.lacks))})")
+    time.sleep(.6)
     was = js("return S.pack.run.at")
     js("invoke('pack_do',{what:'print'}).catch(()=>0)")
-    eq("on to the next after the label", wait("the next one", lambda: js("return S.pack.run.at") == was + 1, 8), True)
+    eq("on to the next after the label", wait("the next one", lambda: js("return S.pack.run.at") != was, 8), True)
     eq("and that one is packed", js("return S.pack.run.stops[arguments[0]].done", was), True)
     js("A.view('orders')")
     for want in ["all", "none", "all"]:

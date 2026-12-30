@@ -505,8 +505,10 @@ try:
     a.shot("table")
     # And one of them off again, on the screen itself
     a.js("document.body.classList.add('near')")
-    a.js("document.querySelector('#bar [data-shows=board]').click()")
+    a.js("document.querySelector('#bar [data-edit]').click()")
+    a.js("document.querySelector('#side [data-spot=\"drop:board\"]').click()")
     eq("the group is on it alone", wait("one", lambda: a.js("return document.querySelectorAll('.part').length") == 1), True)
+    a.js("document.querySelector('#side [data-done]').click()")
     ask("POST", a.at + "/window", {"handle": a.main})
     eq("the PC knows", wait("the setting", lambda: a.js("return S.scr.list[0].shows.join()") == "group"), True)
     a.click("[data-screen='']")
