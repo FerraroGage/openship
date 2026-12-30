@@ -49,6 +49,9 @@ try:
     for k in a.js("return LOOKS_.map(l=>l[0])"):
         a.js("A.packlook(arguments[0])", k)
         eq(f"the look “{k or 'standard'}” has everything", a.js("return [!!document.querySelector('.now .boxis b'),!!document.querySelector('.now #w'),!!document.querySelector('.now [data-do=print]'),document.querySelector('.see').scrollWidth<=document.querySelector('.see').clientWidth+1]"), [True] * 4)
+        # Words that stick out of what they stand in lie on top of something else.
+        eq("and no words stick out", a.js("""const out=[],see=document.querySelector('.now .see');for(const e of see.querySelectorAll('*')){if(e.children.length||!e.textContent.trim()||e.closest('svg'))continue;
+          const g=document.createRange();g.selectNodeContents(e);const r=g.getBoundingClientRect();for(let p=e;p!==see;p=p.parentElement){const b=p.getBoundingClientRect();if(b.width&&getComputedStyle(p).display!=='inline'&&getComputedStyle(p).textOverflow!=='ellipsis'&&r.right>b.right+1.5){out.push(e.textContent);break}}}return out"""), [])
         a.shot(f"look-{k or 'standard'}")
     a.js("A.packlook('check')")
     a.click("[data-tick]")

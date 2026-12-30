@@ -114,7 +114,7 @@ const stopList = r => {
   return `<aside class="pane stops">${part('ready', 'Not printed yet', of(x => !x.done && !hasLabel(x)))}${part('label', 'Printed', of(x => !x.done && hasLabel(x)))}${done.length ? fold('packdone', 'Packed', `<b>${n(done)}</b>`, rows(done)) : part('packed', 'Packed', [])}</aside>`;
 };
 // A low window, a narrow one or big letters leave less room, and what isn't the group itself gets smaller then.
-const roomFor = size => { const h = innerHeight / size; return `${h < 820 ? ' tight' : ''}${h < 640 || h < 820 && innerWidth <= 1180 ? ' snug' : ''}`; };
+const roomFor = size => { const h = innerHeight / size; return `${h < 860 ? ' tight' : ''}${h < 640 || h < 820 && innerWidth <= 1180 ? ' snug' : ''}`; };
 let wasRoom = '';
 addEventListener('resize', () => { const now = S.view === 'pack' ? roomFor(+pref('packSize') || 1) : ''; if (now !== wasRoom) { wasRoom = now; if (S.view === 'pack') draw(); } });
 // Before packing starts there is nothing to see a change on, so the orders that wait stand in, and nothing can be pressed.
