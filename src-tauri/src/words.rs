@@ -4,6 +4,7 @@
 //! does nothing. Anything that spends money has its own words, which only count right after a price was read out.
 
 use crate::carriers::Carrier;
+use crate::change::Found;
 use std::sync::RwLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
@@ -18,6 +19,8 @@ pub enum Cmd {
     Continue,
     Back,
     Repeat,
+    /// The last weight or box that was said goes back to what it was. Without one it is the same as going back.
+    Undo,
     /// Orders that came in while packing: put them on the list, or leave them for another time.
     Add,
     Later,
@@ -40,8 +43,31 @@ pub enum Ask {
     /// A part, by its number or the end of it, in small letters with nothing in between.
     Part(String),
     Ounces(f64),
+    Grams(f64),
+    /// The box: its sides, in centimeters or in inches when somebody said so, or its name, or the next one.
+    Size([f64; 3], Option<bool>),
+    /// Only two of the three sides were said.
+    Sides,
+    Carton(String),
+    Bigger,
+    Smaller,
+    Usual,
+    /// Takes back the last change like these.
+    PutBack,
     Cheapest,
     Fastest,
+    /// The lowest price and the quickest way, without picking them.
+    Least,
+    Soonest,
+    /// What it weighs, when it has to go out, what the buyer paid for shipping, how many there are, and its numbers.
+    Weight,
+    Due,
+    Paid,
+    Stock,
+    Sku,
+    PartNo,
+    /// Another copy of a label.
+    Again,
     /// What one carrier would ask, and using it for this group. Neither buys anything.
     Costs(Carrier),
     Use(Carrier),
@@ -69,7 +95,8 @@ const COMMANDS: &[(Cmd, &[&str])] = &[
     (Cmd::Pause, &["pause", "paws", "boss", "pause it", "pause packing", "pause that", "pause for a second", "pause for a minute", "hold on", "hold on a second", "hold on a minute", "hold up", "hang on", "hang on a second", "hang on a minute", "wait", "wait up", "wait a second", "wait a minute", "wait a moment", "one second", "one minute", "one moment", "just a second", "just a minute", "just a moment", "give me a second", "give me a minute", "give me a moment", "stop", "stop for now", "stop for a second", "stop for a minute", "stop packing", "take a break", "i need a break", "time for a break", "break time", "lunch break", "be right back", "ill be right back", "i have to go", "pause this", "pause here", "pause the packing", "pause for a moment", "pause a second", "pause a minute", "put it on pause", "take a pause", "freeze", "hold", "hold it", "hold it right there", "hold that thought", "hold on one second", "hold on one minute", "hold on a moment", "hang on one second", "hang on a moment", "hang tight", "sit tight", "stand by", "time out", "one sec", "just a sec", "give me a sec", "wait a sec", "hold on a sec", "hang on a sec", "just one second", "just one minute", "wait for me", "wait there", "wait one second", "wait one minute", "i need a minute", "i need a second", "i need a moment", "stop it", "stop there", "stop here", "stop right there", "stop talking", "be quiet", "quiet", "hush", "im on the phone", "phone call", "im taking a break", "taking a break", "let me take a break", "coffee break", "water break", "bathroom break", "lunch time"]),
     // The last ones are how the listener sometimes writes "unpause" down.
     (Cmd::Continue, &["keep going", "keep packing", "continue", "continue packing", "carry on", "go on", "go ahead", "resume", "resume packing", "unpause", "unpause it", "start again", "start packing", "start packing again", "start back up", "lets go", "lets get going", "lets pack", "im back", "im here", "im ready", "im good", "ready to go", "ready to pack", "back to work", "back to packing", "where were we", "where was i", "pick it back up", "un pause", "un pause it", "unpaused", "un paused", "on pause", "unpausing", "started again", "and break", "and the break", "pick up where we leapt off", "unpause that", "unpause this", "unpause packing", "unpause the packing", "end pause", "end the pause", "end break", "end the break", "stop pausing", "undo pause", "take it off pause", "keep moving", "keep it moving", "keep it going", "continue on", "continue it", "proceed", "resume it", "resume the packing", "go", "go again", "go on then", "start", "start up", "start it back up", "start up again", "start it again", "begin", "begin again", "play", "press play", "hit play", "pick up where we left off", "where did we leave off", "where did i leave off", "lets continue", "lets keep going", "lets do this", "lets do it", "lets roll", "lets get back to it", "back to it", "i am back", "i am here", "i am ready", "were back", "were good", "were ready", "ready", "ready again", "all set", "good to go", "im all set", "im good to go", "wake up", "break is over", "the break is over", "breaks over"]),
-    (Cmd::Back, &["back", "go back", "back up", "go back one", "previous", "previous one", "last one again", "back one", "one back", "go back to the last one", "go to the last one", "go to the previous one", "last one", "the last one", "the one before", "the previous one", "go backwards", "take me back", "previous order", "previous group", "undo", "undo that"]),
+    (Cmd::Back, &["back", "go back", "back up", "go back one", "previous", "previous one", "last one again", "back one", "one back", "go back to the last one", "go to the last one", "go to the previous one", "last one", "the last one", "the one before", "the previous one", "go backwards", "take me back", "previous order", "previous group"]),
+    (Cmd::Undo, &["undo", "undo that", "undo it"]),
     (Cmd::Repeat, &["repeat", "repeat that", "say that again", "say it again", "say again", "again", "one more time", "what was that", "what did you say", "i miss that", "read it again", "pardon", "repeat it", "repeat this", "repeat that one", "come again", "read that again", "read it one more time", "read it out again", "tell me again", "what was it", "what did you just say", "say what", "i didnt hear that", "i didnt hear you", "i didnt catch that", "didnt catch that", "i missed that", "say that one more time", "say it one more time", "sorry what was that"]),
     // These two only do something while the app offers new orders.
     (Cmd::Add, &["add them", "add it", "add them too", "add them all", "add those", "add the new orders", "add the new order", "add them to this group", "add them to the list", "add these", "at it", "at them", "at all of them", "at all of those", "add all of them", "add all of those", "put them on the list", "put them in", "include them"]),
@@ -77,8 +104,8 @@ const COMMANDS: &[(Cmd, &[&str])] = &[
 ];
 
 /// Said around a command without changing it.
-const BEFORE: &[&str] = &["okay", "ok", "alright", "please", "um", "uh", "hey", "and", "now", "so", "yeah", "yep", "yes", "well", "computer", "lets", "just", "you can", "can you"];
-const AFTER: &[&str] = &["please", "now", "thanks", "thank you", "okay", "then"];
+pub const BEFORE: &[&str] = &["okay", "ok", "alright", "please", "um", "uh", "hey", "and", "now", "so", "yeah", "yep", "yes", "well", "computer", "lets", "just", "you can", "can you"];
+pub const AFTER: &[&str] = &["please", "now", "thanks", "thank you", "okay", "then"];
 
 pub fn plain(s: &str) -> String {
     let mut out = String::new();
@@ -96,7 +123,7 @@ pub fn plain(s: &str) -> String {
 }
 
 /// The listener sometimes writes a phrase several times over when it was said once.
-fn once(s: &str) -> &str {
+pub fn once(s: &str) -> &str {
     let w: Vec<(usize, &str)> = s.split(' ').scan(0, |at, w| { let a = *at; *at += w.len() + 1; Some((a, w)) }).collect();
     for n in 1..=w.len() / 2 {
         if w.len() % n == 0 && w.iter().enumerate().all(|(k, x)| x.1 == w[k % n].1) {
@@ -123,7 +150,34 @@ fn with_off<T>(f: impl FnOnce(&RwLock<Vec<String>>) -> T) -> T {
 /// Takes the phrases to leave alone from the settings.
 pub fn silence(all: &str) {
     let list: Vec<String> = serde_json::from_str(all).unwrap_or_default();
-    with_off(|o| *o.write().unwrap_or_else(|e| e.into_inner()) = list.iter().map(|s| plain(s)).collect());
+    // Phrases with a number or a name in them go by the words around it, with a sign in front.
+    let keys = list.iter().filter_map(|s| crate::change::key(s)).map(|k| format!("={k}"));
+    let all: Vec<String> = list.iter().map(|s| plain(s)).chain(keys).collect();
+    with_off(|o| *o.write().unwrap_or_else(|e| e.into_inner()) = all);
+}
+
+/// Whether a phrase of change.rs was switched off.
+pub fn off_key(key: &str) -> bool {
+    with_off(|o| o.read().unwrap_or_else(|e| e.into_inner()).iter().any(|k| k.strip_prefix('=') == Some(key)))
+}
+
+/// The names of the boxes in Settings, so that "use the medium box" is known and "use the tool box" isn't.
+#[cfg(not(test))]
+static BOXES: RwLock<Vec<String>> = RwLock::new(vec![]);
+#[cfg(test)]
+thread_local!(static BOXES: RwLock<Vec<String>> = const { RwLock::new(vec![]) });
+
+fn with_boxes<T>(f: impl FnOnce(&RwLock<Vec<String>>) -> T) -> T {
+    #[cfg(not(test))]
+    return f(&BOXES);
+    #[cfg(test)]
+    BOXES.with(f)
+}
+pub fn know_boxes(all: Vec<String>) {
+    with_boxes(|b| *b.write().unwrap_or_else(|e| e.into_inner()) = all);
+}
+pub fn saved_boxes() -> Vec<String> {
+    with_boxes(|b| b.read().unwrap_or_else(|e| e.into_inner()).clone())
 }
 
 /// How the listener writes some phrases down, and what was said. Switching one off takes these along.
@@ -218,55 +272,13 @@ fn code(words: &[&str]) -> Option<String> {
     (out.len() >= 3 && out.bytes().any(|b| b.is_ascii_digit())).then_some(out)
 }
 
-fn amount(words: &[&str]) -> Option<f64> {
-    match words {
-        ["a" | "an" | "one"] => Some(1.0),
-        ["half", "a"] | ["half"] => Some(0.5),
-        [a @ .., "and", "a", "half"] => Some(amount(a)? + 0.5),
-        [one] if one.contains('.') => one.parse().ok(),
-        w => match w.iter().position(|x| *x == "point") {
-            Some(p) => format!("{}.{}", digits(&w[..p])?, digits(&w[p + 1..])?).parse().ok(),
-            None => digits(w)?.parse().ok(),
-        },
-    }
-}
-
-fn ounces(s: &str) -> Option<f64> {
-    let w: Vec<&str> = s.split(' ').collect();
-    let start = w.iter().position(|w| matches!(*w, "weighs" | "weight" | "weigh"))? + 1;
-    let mut rest = &w[start..];
-    while let ["is" | "to" | "at" | "about" | "of" | "its" | "it", r @ ..] = rest {
-        rest = r;
-    }
-    let (mut total, mut part, mut unit) = (0.0, vec![], 0.0);
-    for w in rest {
-        let by = match *w {
-            "pound" | "pounds" | "lb" | "lbs" => 16.0,
-            "ounce" | "ounces" | "oz" => 1.0,
-            "and" if part.is_empty() => continue,
-            _ => {
-                part.push(*w);
-                continue;
-            }
-        };
-        total += amount(&part)? * by;
-        unit = by;
-        part.clear();
-    }
-    if part == ["a", "half"] {
-        total += unit / 2.0;
-        part.clear();
-    }
-    (total > 0.0 && part.is_empty()).then_some(total)
-}
-
 const CARRIERS: &[(Carrier, &[&str])] = &[
     (Carrier::Usps, &["usps", "u s p s", "the usps", "the post office", "post office", "the postal service"]),
     (Carrier::Ups, &["ups", "u p s"]),
     (Carrier::Fedex, &["fedex", "fed ex", "federal express"]),
     (Carrier::Dhl, &["dhl", "d h l"]),
 ];
-const COSTS: &[(&str, &str)] = &[("what does", "cost"), ("what would", "cost"), ("how much does", "cost"), ("how much would", "cost"), ("how much would", "be"), ("how much is", ""), ("whats the price with", ""), ("how much is it with", ""), ("what does it cost with", ""), ("how much does it cost with", ""), ("what about", "")];
+const COSTS: &[(&str, &str)] = &[("what does", "cost"), ("what would", "cost"), ("how much does", "cost"), ("how much would", "cost"), ("how much would", "be"), ("how much is", ""), ("whats the price with", ""), ("whats the price for", ""), ("whats the rate for", ""), ("whats the rate with", ""), ("what is the rate for", ""), ("what is the rate with", ""), ("the rate for", ""), ("how much is it with", ""), ("what does it cost with", ""), ("how much does it cost with", ""), ("what about", "")];
 const USE: &[(&str, &str)] = &[("use", ""), ("use", "instead"), ("switch to", ""), ("change to", ""), ("go with", ""), ("ship it with", ""), ("ship them with", ""), ("ship with", ""), ("send it with", ""), ("send them with", "")];
 
 /// Only when a carrier's name is all that is left of the sentence.
@@ -283,9 +295,6 @@ fn carrier(s: &str) -> Option<Ask> {
 
 fn ask(s: &str) -> Option<Ask> {
     let has = |all: &[&str]| all.iter().any(|a| s == *a || s.starts_with(&format!("{a} ")));
-    if let Some(oz) = ounces(s) {
-        return Some(Ask::Ounces(oz));
-    }
     if let Some(a) = carrier(s) {
         return Some(a);
     }
@@ -307,18 +316,6 @@ fn ask(s: &str) -> Option<Ask> {
     }
     if has(&["whats in it", "what is in it", "whats in this", "what goes in", "whats in the box", "what do i pack", "what am i packing", "read me the whole order", "read the order"]) {
         return Some(Ask::WhatsIn);
-    }
-    if has(&["how much is postage", "how much is shipping", "how much is the label", "how much are the labels", "whats the price", "what does it cost", "how much does it cost", "how much is it"]) {
-        return Some(Ask::Price);
-    }
-    if has(&["use the cheapest", "cheapest", "the cheapest", "use cheapest", "cheapest one", "cheapest shipping", "ship it cheap"]) {
-        return Some(Ask::Cheapest);
-    }
-    if has(&["use the fastest", "fastest", "the fastest", "use fastest", "fastest one", "fastest shipping", "ship it fast"]) {
-        return Some(Ask::Fastest);
-    }
-    if has(&["hold this order", "hold this one", "put it on hold", "put this on hold", "put this one on hold"]) {
-        return Some(Ask::Hold);
     }
     if has(&["what can i say", "help", "what are the commands", "what are the words"]) {
         return Some(Ask::Help);
@@ -372,8 +369,13 @@ pub fn understand(text: &str, named: &[String]) -> Heard {
     let called = s.strip_prefix("hey computer ").or_else(|| s.strip_prefix("okay computer ")).or_else(|| s.strip_prefix("computer "));
     let t = called.unwrap_or(&s);
     let t = t.strip_prefix("okay ").or_else(|| t.strip_prefix("please ")).unwrap_or(t);
+    match crate::change::read(text) {
+        Some(Found::Is(a)) => return Heard::Ask(a),
+        Some(Found::Off) => return Heard::Nothing,
+        None => {}
+    }
     if let Some(a) = ask(t) {
-        return Heard::Ask(a);
+        return if off(t) { Heard::Nothing } else { Heard::Ask(a) };
     }
     let words: Vec<&str> = t.split(' ').collect();
     let about = called.is_some() || words.iter().any(|w| WORK.contains(w) || named.iter().any(|n| n == w));
@@ -499,6 +501,7 @@ mod tests {
     /// The guide in the app lists everything that can be said, so it has to be right and complete.
     #[test]
     fn the_guide_is_right() {
+        know_boxes(vec!["Medium box".into()]);
         let js = include_str!("../../ui/guide.js");
         let from = js.find("const GUIDE = ").unwrap() + 14;
         let all: Vec<(String, Vec<(String, String, Vec<String>, String)>)> = serde_json::from_str(&js[from..from + js[from..].find("\n];").unwrap() + 2]).unwrap();

@@ -1,0 +1,810 @@
+[
+[
+"That's wrong, change weight to 22 lbs",
+"weight 352"
+],
+[
+"That's wrong, change the weight to 22 pounds.",
+"weight 352"
+],
+[
+"Change the weight to 22 pounds",
+"weight 352"
+],
+[
+"Change weight to 22lbs",
+"weight 352"
+],
+[
+"No, make it 22 pounds.",
+"weight 352"
+],
+[
+"Make it twenty two pounds",
+"weight 352"
+],
+[
+"It's 1 pound 4 ounces, not 2 pounds",
+"weight 20"
+],
+[
+"No, it's one pound four",
+"weight 20"
+],
+[
+"Set weight 12 ounces",
+"weight 12"
+],
+[
+"Wait, set the weight to twelve ounces",
+"weight 12"
+],
+[
+"Actually, 3 pounds",
+"weight 48"
+],
+[
+"I mean 3 pounds.",
+"weight 48"
+],
+[
+"Correction, 2 pounds 8 ounces",
+"weight 40"
+],
+[
+"Change it to 1.5 pounds",
+"weight 24"
+],
+[
+"Change the weight to a pound and a half please",
+"weight 24"
+],
+[
+"Make it 1 1/2 lbs",
+"weight 24"
+],
+[
+"Set it to half a pound",
+"weight 8"
+],
+[
+"set weight to .5 lb",
+"weight 8"
+],
+[
+"Weight 9 ounces",
+"weight 9"
+],
+[
+"It weighs two pounds and four ounces",
+"weight 36"
+],
+[
+"The weight is 1.5 pounds",
+"weight 24"
+],
+[
+"Okay, this one weighs 6 ounces",
+"weight 6"
+],
+[
+"Change the weight to 2 kilograms",
+"grams 2000"
+],
+[
+"Make it 750 grams",
+"grams 750"
+],
+[
+"it weighs 1.2 kg",
+"grams 1200"
+],
+[
+"Change the weight from 2 to 22 pounds",
+"weight 352"
+],
+[
+"It's not 2 pounds, it's 3 pounds",
+"weight 48"
+],
+[
+"Could you change the weight to 5 pounds for this one?",
+"weight 80"
+],
+[
+"Update the weight to 10 lbs 2 oz",
+"weight 162"
+],
+[
+"Change the weight of the box to 4 pounds",
+"weight 64"
+],
+[
+"Change the weight to 0 pounds",
+"weight 0"
+],
+[
+"Change the weight to 300 pounds",
+"weight 4800"
+],
+[
+"Change the wait to 22 pounds",
+"weight 352"
+],
+[
+"Change the waits to 22 pounds",
+"weight 352"
+],
+[
+"Changed weight to 22 pounds",
+"weight 352"
+],
+[
+"Change way two 22 pounds",
+"weight 352"
+],
+[
+"Change weight two two pounds",
+"weight 32"
+],
+[
+"Change weight two pounds",
+"weight 32"
+],
+[
+"Change the weight to to pounds",
+"weight 32"
+],
+[
+"Change the weight to too pounds",
+"weight 32"
+],
+[
+"Make it for pounds",
+"weight 64"
+],
+[
+"Set the weight to for ounces",
+"weight 4"
+],
+[
+"It waits two pounds",
+"weight 32"
+],
+[
+"It ways 2 pounds",
+"weight 32"
+],
+[
+"That strong, change weight to 22 pounds",
+"weight 352"
+],
+[
+"May get 22 pounds",
+"weight 352"
+],
+[
+"Change the weight to ate ounces",
+"weight 8"
+],
+[
+"Change the weight to 22 pounds. Change the weight to 22 pounds.",
+"weight 352"
+],
+[
+"Change the box to 14 by 10 by 6",
+"size 14 10 6"
+],
+[
+"Make the box 14 by 10 by 6 inches",
+"size 14 10 6"
+],
+[
+"Make the box fourteen by ten by six",
+"size 14 10 6"
+],
+[
+"Change the size of the box to 12 by 9 by 4",
+"size 12 9 4"
+],
+[
+"Change box size to 12x9x4",
+"size 12 9 4"
+],
+[
+"No, make it 14 by 10 by 6",
+"size 14 10 6"
+],
+[
+"Use a 14 by 10 by 6 box",
+"size 14 10 6"
+],
+[
+"The box is 10 and a half by 8 by 3",
+"size 10.5 8 3"
+],
+[
+"Change the box to 30 by 20 by 10 centimeters",
+"size 30 20 10 cm"
+],
+[
+"Change the box to 14×10×6",
+"size 14 10 6"
+],
+[
+"It's 14 by 10 by 6, not 12 by 9 by 4",
+"size 14 10 6"
+],
+[
+"I meant 12 by 9 by 4",
+"size 12 9 4"
+],
+[
+"Change the box to 14 by 10",
+"Sides"
+],
+[
+"Change the bucks to 14 by 10 by 6",
+"size 14 10 6"
+],
+[
+"Change the box to 14 buy 10 buy 6",
+"size 14 10 6"
+],
+[
+"Make the box 14 by 10 bye 6",
+"size 14 10 6"
+],
+[
+"Change the box two 14 by 10 by 6",
+"size 14 10 6"
+],
+[
+"Change the box to 14 by 10 by sex",
+"size 14 10 6"
+],
+[
+"Make the box for by for by for",
+"size 4 4 4"
+],
+[
+"Change the box to two by two by two",
+"size 2 2 2"
+],
+[
+"Set the books to 14 by 10 by 6",
+"size 14 10 6"
+],
+[
+"Use the medium box",
+"box Medium box"
+],
+[
+"Use medium",
+"box Medium box"
+],
+[
+"Switch to the small box, please",
+"box Small box"
+],
+[
+"Change the box to the flat one",
+"box Flat"
+],
+[
+"Change the box to medium",
+"box Medium box"
+],
+[
+"Put it in the bubble mailer",
+"box Bubble mailer"
+],
+[
+"Use the medium bucks",
+"box Medium box"
+],
+[
+"Use box four",
+"box Box 4"
+],
+[
+"Use box for",
+"box Box 4"
+],
+[
+"use the ten by eight mailer",
+"box 10x8 mailer"
+],
+[
+"Use the large box",
+"box large"
+],
+[
+"Use a bigger box",
+"Bigger"
+],
+[
+"That's wrong, use a bigger box",
+"Bigger"
+],
+[
+"Use a bigger bucks",
+"Bigger"
+],
+[
+"Use a big or box",
+"Bigger"
+],
+[
+"Next size up",
+"Bigger"
+],
+[
+"It needs a bigger box",
+"Bigger"
+],
+[
+"Use a smaller box",
+"Smaller"
+],
+[
+"Try a smaller box instead",
+"Smaller"
+],
+[
+"Use a small or books",
+"Smaller"
+],
+[
+"Back to the usual box",
+"Usual"
+],
+[
+"Use the usual box",
+"Usual"
+],
+[
+"Go back to the normal box",
+"Usual"
+],
+[
+"Undo that",
+"do Undo"
+],
+[
+"Undo",
+"do Undo"
+],
+[
+"No, put it back",
+"PutBack"
+],
+[
+"Put it back the way it was",
+"PutBack"
+],
+[
+"Undo that change",
+"PutBack"
+],
+[
+"What's the rate for this?",
+"Price"
+],
+[
+"What is the rate?",
+"Price"
+],
+[
+"How much is shipping?",
+"Price"
+],
+[
+"How much is it to ship this?",
+"Price"
+],
+[
+"What are the rates?",
+"Price"
+],
+[
+"What's the raid for this?",
+"Price"
+],
+[
+"What's the postage?",
+"Price"
+],
+[
+"How much is the label?",
+"Price"
+],
+[
+"What does UPS cost?",
+"Costs(Ups)"
+],
+[
+"What's the rate for FedEx?",
+"Costs(Fedex)"
+],
+[
+"How much is it with USPS?",
+"Costs(Usps)"
+],
+[
+"What's the cheapest?",
+"Least"
+],
+[
+"Which one is the cheapest?",
+"Least"
+],
+[
+"What's the fastest?",
+"Soonest"
+],
+[
+"What is the fastest way?",
+"Soonest"
+],
+[
+"Use the cheapest",
+"Cheapest"
+],
+[
+"Cheapest.",
+"Cheapest"
+],
+[
+"Use the fastest",
+"Fastest"
+],
+[
+"What does it weigh?",
+"Weight"
+],
+[
+"How heavy is it?",
+"Weight"
+],
+[
+"What does it way?",
+"Weight"
+],
+[
+"What does it wait?",
+"Weight"
+],
+[
+"How much does it weight",
+"Weight"
+],
+[
+"What's the weight?",
+"Weight"
+],
+[
+"What's the wait?",
+"Weight"
+],
+[
+"What box is it?",
+"Box"
+],
+[
+"What's the box?",
+"Box"
+],
+[
+"Who is it for?",
+"Who"
+],
+[
+"Where does it go?",
+"Who"
+],
+[
+"When is it due?",
+"Due"
+],
+[
+"When is it do?",
+"Due"
+],
+[
+"When does this have to go out?",
+"Due"
+],
+[
+"What did they pay for shipping?",
+"Paid"
+],
+[
+"How much did the buyer pay for shipping?",
+"Paid"
+],
+[
+"How many are left?",
+"HowMany"
+],
+[
+"How many do we have?",
+"Stock"
+],
+[
+"How many are in stock?",
+"Stock"
+],
+[
+"How many do we have left?",
+"Stock"
+],
+[
+"What's the SKU?",
+"Sku"
+],
+[
+"What's the skew?",
+"Sku"
+],
+[
+"What's the S K U?",
+"Sku"
+],
+[
+"What's the part number?",
+"PartNo"
+],
+[
+"What's the partner number?",
+"PartNo"
+],
+[
+"Is there a note?",
+"Note"
+],
+[
+"Print it again",
+"Again"
+],
+[
+"Print another copy",
+"Again"
+],
+[
+"Hold this order please",
+"Hold"
+],
+[
+"Pay for the labels",
+"do Buy"
+],
+[
+"Print labels",
+"do Print"
+],
+[
+"What's the SK?",
+"Sku"
+],
+[
+"What did they pay for for shipping?",
+"Paid"
+],
+[
+"My dog weighs 20 pounds",
+""
+],
+[
+"He said it weighs 20 pounds and I didn't believe him",
+""
+],
+[
+"I need to change my weight loss plan",
+""
+],
+[
+"It took me a pound of sugar and two eggs",
+""
+],
+[
+"I lost 22 pounds last year",
+""
+],
+[
+"That thing weighs a ton",
+""
+],
+[
+"No way it's 22 pounds, is it?",
+""
+],
+[
+"Can you make it to dinner at six?",
+""
+],
+[
+"Change the channel to 22",
+""
+],
+[
+"Make it a double",
+""
+],
+[
+"Wait for me by the box",
+""
+],
+[
+"I'd use a bigger box if I had one",
+""
+],
+[
+"Did you use a bigger box for that?",
+""
+],
+[
+"My brother needs a bigger box for his shoes",
+""
+],
+[
+"Use the tool box",
+""
+],
+[
+"Use the tape",
+""
+],
+[
+"Put it back on the shelf over there",
+""
+],
+[
+"Put the small box on the floor",
+""
+],
+[
+"The room is 14 by 10 by 8 feet",
+""
+],
+[
+"Change the oil at 22 thousand miles",
+""
+],
+[
+"What's the rate on your mortgage?",
+""
+],
+[
+"How much is shipping these days with all the rain",
+""
+],
+[
+"How much is it going to snow",
+""
+],
+[
+"The fastest car in the world",
+""
+],
+[
+"What's the cheapest gas in town?",
+""
+],
+[
+"How many do we have coming to dinner?",
+""
+],
+[
+"When is it due, the baby?",
+""
+],
+[
+"No, 22 pounds",
+""
+],
+[
+"22 pounds",
+""
+],
+[
+"Two pounds of coffee please",
+""
+],
+[
+"It's 5 pounds a week",
+""
+],
+[
+"That's wrong",
+""
+],
+[
+"Actually no",
+""
+],
+[
+"I mean it",
+""
+],
+[
+"Undo that knot for me",
+""
+],
+[
+"Weight",
+""
+],
+[
+"It weighs",
+""
+],
+[
+"Change the weight",
+""
+],
+[
+"Change the box",
+""
+],
+[
+"Hold this one for me would you",
+""
+],
+[
+"Change it to the other channel",
+""
+],
+[
+"Give me 5 by 10 by 6",
+""
+],
+[
+"A 14 by 10 by 6",
+""
+],
+[
+"Change the weight to pounds",
+""
+],
+[
+"change the weight to 2 pounds or 3 pounds",
+""
+],
+[
+"change the weight to -5 pounds",
+""
+],
+[
+"Cheapest gas I ever saw",
+""
+],
+[
+"Who paid for lunch",
+""
+],
+[
+"Print it again and again until it works",
+""
+],
+[
+"Buy the medium box",
+""
+],
+[
+"Make it two",
+""
+],
+[
+"Set it to 12",
+""
+],
+[
+"He weighs 200 pounds",
+""
+],
+[
+"They pay 5 pounds for shipping",
+""
+]
+]

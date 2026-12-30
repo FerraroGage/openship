@@ -84,8 +84,7 @@ const DRAWS = {
       <dl><div><dd>${g.left}</dd><dt>left</dt></div>${g.hour && g.left && !off('far', 'time') ? `<div><dd>${g.hour}</dd><dt>an hour</dt></div><div><dd>${g.mins < 60 ? g.mins : `${Math.floor(g.mins / 60)}:${String(g.mins % 60).padStart(2, '0')}`}</dd><dt>${g.mins < 60 ? 'minutes to go' : 'hours to go'}</dt></div>` : ''}</dl></div>`;
   },
   say(p) {
-    const r = p.run, q = r.quote, paused = r.mode === 'paused';
-    const l = q ? [['Pay for the labels', 'buys them'], ['Cancel', 'doesn’t']] : paused ? [['Keep going', 'when you’re back']] : [['Print labels', 'for the whole group'], ['Next one', 'it’s packed'], ['Skip this one', 'leaves it for the end'], ['Go back', 'to the one before'], ['Say that again', ''], ['How many are left?', ''], ['Pause', 'until you’re back']];
+    const l = sayNow(p);
     return `<header><h3>${head('say', 0)}</h3></header><ul class="words">${l.map(([a, b]) => `<li><b>“${a}”</b><span class="dim">${b}</span></li>`).join('')}</ul>`;
   },
 };
@@ -227,7 +226,7 @@ let counting = 0;
 const recount = () => { clearTimeout(counting); counting = setTimeout(count, 250); };
 if (!POINT) { listen('pack', recount); listen('screens', recount); for (const n of ['orders', 'items', 'mockup']) listen(n, recount); setInterval(count, 60000); }
 if (POINT) show();
-else Promise.all([invoke('screens_now'), invoke('pack_view')]).then(([s, p]) => { now = p; S.settings = { sizeUnit: s.sizeUnit, weightUnit: s.weightUnit }; take(s.conf); if (!all.length) { drawBar(); paintMe(); } show(); count(); if (p?.run) lookUp(p).catch(() => {}); });
+else Promise.all([invoke('screens_now'), invoke('pack_view')]).then(([s, p]) => { now = p; S.settings = { sizeUnit: s.sizeUnit, weightUnit: s.weightUnit, wordsOff: s.wordsOff }; take(s.conf); if (!all.length) { drawBar(); paintMe(); } show(); count(); if (p?.run) lookUp(p).catch(() => {}); });
 // Which monitor this is, for a moment.
 listen('point', e => {
   const n = e.payload.find(([id]) => id === ID)?.[1];

@@ -4,7 +4,7 @@
 use crate::carriers::{Carrier, Want};
 use crate::customs;
 use crate::orders::Label;
-use crate::pack::{Do, Labels, Mode, Quote, Run, Scan};
+use crate::pack::{Before, Do, Labels, Mode, Quote, Run, Scan};
 use crate::ship::{self, Bought, Kind};
 use crate::sound::{Shown, Want as Sounds};
 use crate::voice::{Ev, Voice};
@@ -228,6 +228,10 @@ pub fn show(app: &AppHandle) {
     let _ = app.emit("pack", v);
 }
 
+fn said(d: Do) -> Option<String> {
+    if let Do::Say(t) = d { Some(t) } else { None }
+}
+
 /// Carries out what the list decided, and shows the result.
 pub fn carry_out(app: &AppHandle, todo: Vec<Do>) {
     let s = st(app);
@@ -250,14 +254,35 @@ pub fn carry_out(app: &AppHandle, todo: Vec<Do>) {
                 let _ = s.with(|d| d.hold(&ids, true));
             }
             Do::Weigh(key, oz) => {
+                let kept = s.with(|d| d.box_kept(&key)).unwrap_or_default();
                 let old = kept_box(&s, &key);
                 let p = orders::Parcel { ounces: oz, ..old };
                 if s.with(|d| d.parcel(&key, &p)).is_ok() {
                     if let Some(r) = &mut *s.station.run.lock().unwrap() {
                         r.weighed(&key, &p);
+                        r.remember(Before { key, weight: true, kept });
                     }
                 }
                 touched = true;
+            }
+            Do::Rebox { key, id, how, from } => {
+                let kept = s.with(|d| d.box_kept(&key)).unwrap_or_default();
+                let got = s.with(|d| d.rebox(id, &how, from)).map_err(|e| e.to_string());
+                touched |= got.is_ok();
+                if let Some(r) = &mut *s.station.run.lock().unwrap() {
+                    say.extend(r.reboxed(&key, &how, got, kept).into_iter().filter_map(said));
+                }
+            }
+            Do::PutBack(b, id) => {
+                let now = s.with(|d| d.box_back(&b.key, &b.kept).and_then(|()| d.order(id)));
+                touched = true;
+                if let (Ok(o), Some(r)) = (now, &mut *s.station.run.lock().unwrap()) {
+                    say.extend(r.restored(&b, o.parcel.as_ref(), &o.carton).into_iter().filter_map(said));
+                }
+            }
+            Do::Count(parts) => {
+                let all = s.with(|d| d.items_shown()).unwrap_or_default();
+                say.push(crate::pack::in_stock(&parts.into_iter().map(|(id, name)| (name, all.iter().find(|i| i.id == id).map(|i| i.count))).collect::<Vec<_>>()));
             }
             Do::Reprint(ids) => {
                 let app = app.clone();
@@ -267,19 +292,19 @@ pub fn carry_out(app: &AppHandle, todo: Vec<Do>) {
                     }
                 });
             }
-            Do::Compare { key, ids, carrier } => {
+            Do::Compare { key, ids, look, turn } => {
                 let app = app.clone();
                 std::thread::spawn(move || {
                     let q = price(&app, &ids, false, None);
-                    let next = st(&app).station.run.lock().unwrap().as_mut().map(|r| r.compared(&key, carrier, q.map_err(|e| e.to_string()))).unwrap_or_default();
+                    let next = st(&app).station.run.lock().unwrap().as_mut().filter(|r| r.current(turn)).map(|r| r.compared(&key, look, q.map_err(|e| e.to_string()))).unwrap_or_default();
                     carry_out(&app, next);
                 });
             }
-            Do::Price { key, ids, fast, only } => {
+            Do::Price { key, ids, fast, only, turn } => {
                 let app = app.clone();
                 std::thread::spawn(move || {
                     let q = price(&app, &ids, fast, only);
-                    let next = st(&app).station.run.lock().unwrap().as_mut().map(|r| r.priced(&key, q.map_err(|e| e.to_string()))).unwrap_or_default();
+                    let next = st(&app).station.run.lock().unwrap().as_mut().filter(|r| r.current(turn)).map(|r| r.priced(&key, q.map_err(|e| e.to_string()))).unwrap_or_default();
                     carry_out(&app, next);
                 });
             }
@@ -615,8 +640,9 @@ fn stack<T: Clone>(labels: Vec<T>, slips: Vec<Vec<T>>, copies: usize) -> Vec<T> 
     labels.into_iter().flat_map(|l| std::iter::repeat_n(l, copies.clamp(1, 5)).chain(slips.next().unwrap_or_default()).collect::<Vec<_>>()).collect()
 }
 
-/// Takes in again which words were switched off.
+/// Takes in again which words were switched off, and what the saved boxes are called.
 pub fn learn(s: &App) {
+    words::know_boxes(s.with(|d| Ok(d.boxes_saved())).unwrap_or_default().into_iter().map(|b| b.name).filter(|n| !n.trim().is_empty()).collect());
     words::silence(&setting(s, "wordsOff"));
 }
 

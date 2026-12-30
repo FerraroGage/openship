@@ -2,7 +2,7 @@
 //! It talks to nothing itself: main.rs carries out what comes back, so all of this can be tested.
 
 use crate::carriers::{Carrier, Choice, Swap};
-use crate::cartons::Carton;
+use crate::cartons::{Carton, How, Kept};
 use crate::db::squash;
 use crate::orders::{Order, Parcel};
 use crate::shelf::Inside;
@@ -63,6 +63,11 @@ pub struct Box_ {
     pub note: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub told: Vec<Told>,
+    /// When it has to go out, and what the buyer paid for shipping, in cents. Only for when somebody asks.
+    #[serde(skip)]
+    pub due: String,
+    #[serde(skip)]
+    pub paid: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -151,18 +156,45 @@ pub enum Scan {
     Noted,
 }
 
+/// What somebody wants to know about the prices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Look {
+    Of(Carrier),
+    Least,
+    Soonest,
+}
+impl From<Carrier> for Look {
+    fn from(c: Carrier) -> Look {
+        Look::Of(c)
+    }
+}
+
+/// How it was before the last weight or box that was said.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Before {
+    pub key: String,
+    /// It was the weight, and otherwise the box.
+    pub weight: bool,
+    pub kept: Kept,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
     Say(String),
-    /// Find out what the labels for these orders cost.
-    Price { key: String, ids: Vec<i64>, fast: bool, only: Option<Carrier> },
-    /// Only find out what one company would ask. Nothing is ever bought for it.
-    Compare { key: String, ids: Vec<i64>, carrier: Carrier },
+    /// Find out what the labels for these orders cost. `turn` says what it was asked for, see `Run::current`.
+    Price { key: String, ids: Vec<i64>, fast: bool, only: Option<Carrier>, turn: u64 },
+    /// Only look something up in the prices. Nothing is ever bought for it.
+    Compare { key: String, ids: Vec<i64>, look: Look, turn: u64 },
     Buy(Quote),
     Reprint(Vec<i64>),
     Packed(Vec<i64>, bool),
     Hold(Vec<i64>),
     Weigh(String, f64),
+    /// Another box for a group, as somebody said it. `id` is one of its orders, and `from` the box that it is in now.
+    Rebox { key: String, id: i64, how: How, from: [f64; 3] },
+    PutBack(Before, i64),
+    /// How many there are of these parts.
+    Count(Vec<(i64, String)>),
     Hush,
 }
 
@@ -200,6 +232,17 @@ pub struct Run {
     /// The price that is on its way was asked for by another device, so it waits for a yes here.
     #[serde(skip)]
     hands_off: bool,
+    /// Somebody only asked for the price, so nothing is bought with it, whatever was allowed ahead of time.
+    #[serde(skip)]
+    look: bool,
+    /// Goes up whenever a price stops counting. One that was asked for before that is for another weight or box.
+    #[serde(skip)]
+    turn: u64,
+    /// What "undo that" goes back to, and whether it just did.
+    #[serde(skip)]
+    before: Option<Before>,
+    #[serde(skip)]
+    undone: bool,
     /// Orders that came in since the start and aren't on the list, newest first.
     #[serde(skip)]
     waiting: Vec<Order>,
@@ -345,6 +388,36 @@ fn spell(no: &str) -> String {
         out.last_mut().unwrap().push(digit.map_or_else(|| c.to_string(), |d| if d == 0 { "zero".into() } else { count(d.into()) }));
     }
     out.iter().map(|o| o.join(" ")).collect::<Vec<_>>().join(", ")
+}
+
+/// "2.5 kilograms", for whoever says it that way.
+fn metric(g: f64) -> String {
+    let (n, w) = if g >= 1000.0 { ((g / 10.0).round() / 100.0, "kilogram") } else { ((g * 10.0).round() / 10.0, "gram") };
+    format!("{n} {w}{}", if n == 1.0 { "" } else { "s" })
+}
+
+/// When the first of these has to go out.
+fn due_in(all: &[&str], now: chrono::DateTime<chrono::Local>) -> String {
+    let day = |t: &str| chrono::DateTime::parse_from_rfc3339(t).map(|d| (d.with_timezone(&chrono::Local).date_naive(), d < now)).or_else(|_| chrono::NaiveDate::parse_from_str(t.get(..10).unwrap_or(t), "%Y-%m-%d").map(|d| (d, d < now.date_naive())));
+    let Some((d, late)) = all.iter().filter_map(|t| day(t).ok()).min() else { return "The store gave no day for this one.".into() };
+    let what = if all.len() == 1 { "It" } else { "The first one" };
+    let on = match (d - now.date_naive()).num_days() {
+        0 => "today".into(),
+        1 => "tomorrow".into(),
+        -1 => "yesterday".into(),
+        _ => d.format("on %A, %B %-d").to_string(),
+    };
+    if late { format!("{what} is late. It was due {on}.") } else { format!("{what} is due {on}.") }
+}
+
+/// The answer to "how many do we have?", for each part with its count, when it is one that is counted.
+pub fn in_stock(all: &[(String, Option<i64>)]) -> String {
+    let n = |n: i64| if n <= 0 { "none".into() } else { count(n) };
+    match all {
+        [(_, None)] => "That part isn't under Products, so I don't count it.".into(),
+        [(_, Some(c))] => format!("{} in stock.", upper(&n(*c))),
+        _ => format!("{}.", upper(&list(&all.iter().map(|(name, c)| match c { Some(c) => format!("{} of the {}", n(*c), lower(name)), None => format!("I don't count the {}", lower(name)) }).collect::<Vec<_>>()))),
+    }
 }
 
 /// 18 as "1 pound and 2 ounces".
@@ -526,6 +599,25 @@ impl Stop {
             all => all.iter().map(|t| format!("{}, part number {}.", upper(&short(&t.name)), spell(&t.part_no))).collect::<Vec<_>>().join(" "),
         }
     }
+    /// The part numbers or the SKUs, letter by letter.
+    fn said_as(&self, what: &str, of: impl Fn(&Thing) -> &str) -> String {
+        let one = |t: &Thing| { let n = of(t).trim(); if n.is_empty() { format!("no {what}") } else { spell(n) } };
+        match &self.things[..] {
+            [t] if of(t).trim().is_empty() => format!("There's no {what} for this part."),
+            [t] => format!("{}.", one(t)),
+            all => all.iter().map(|t| format!("{}: {}.", upper(&short(&t.name)), one(t))).collect::<Vec<_>>().join(" "),
+        }
+    }
+    /// What the buyers paid for shipping.
+    fn paid(&self) -> String {
+        let (n, all): (usize, i64) = self.boxes.iter().filter(|b| b.paid > 0).fold((0, 0), |(n, a), b| (n + 1, a + b.paid));
+        match (n, self.boxes.len()) {
+            (0, _) => "Nothing, as far as the store says.".into(),
+            (_, 1) => format!("{}.", upper(&dollars(all))),
+            (n, m) if n == m => format!("{} in all.", upper(&dollars(all))),
+            (n, m) => format!("{} of {} paid for shipping, {} in all.", upper(&count(n as i64)), count(m as i64), dollars(all)),
+        }
+    }
     /// How to pack what is in it, by part when there is more than one kind.
     fn careful(&self, whole: bool) -> String {
         let all: Vec<(String, &str)> = self.things.iter().flat_map(|t| std::iter::once((t.called(), t.care.as_str())).chain(t.inside.iter().map(|i| (short(&i.name), i.care.as_str())))).filter(|c| !c.1.trim().is_empty()).collect();
@@ -627,7 +719,7 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     let mut out: Vec<Stop> = vec![];
     // Oldest first inside a group.
     for o in orders.iter().rev().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty()) {
-        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o), wrote: false, note: String::new(), told: vec![] };
+        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o), wrote: false, note: String::new(), told: vec![], due: o.due.clone(), paid: o.ship_paid };
         let labels = if o.label.state == "practice" { Labels::Practice } else { Labels::No };
         let with = |things: &[Thing]| { let (wrote, note, told) = written(o, things); Box_ { wrote, note, told, ..b.clone() } };
         if let Some(s) = out.iter_mut().find(|s| s.key == o.key && s.labels == labels) {
@@ -745,6 +837,7 @@ impl Run {
         self.at = to;
         self.mode = Mode::Going;
         self.only = None;
+        (self.before, self.undone) = (None, false);
         self.drop_quote();
         self.read()
     }
@@ -752,6 +845,7 @@ impl Run {
     fn drop_quote(&mut self) {
         self.sure = None;
         self.quote = None;
+        self.turn += 1;
         for s in &mut self.stops {
             if matches!(s.labels, Labels::Asking | Labels::Pricing) {
                 s.labels = Labels::No;
@@ -863,6 +957,8 @@ impl Run {
             for b in &mut s.boxes {
                 let Some(o) = is.get(&b.id) else { continue };
                 (b.wrote, b.note, b.told) = written(o, &s.things);
+                b.due.clone_from(&o.due);
+                b.paid = o.ship_paid;
                 for l in o.lines.iter().filter(|l| l.item != 0) {
                     for t in s.things.iter_mut().filter(|t| t.item == l.item) {
                         t.care.clone_from(&l.care);
@@ -1004,6 +1100,9 @@ impl Run {
                 vec![]
             };
         }
+        if c == Cmd::Undo {
+            return if self.now().is_some() && (self.before.is_some() || self.undone) { self.put_back() } else { self.command(Cmd::Back) };
+        }
         let sure = self.sure.take();
         let asking = self.quote.is_some();
         let s = self.stops[self.at].clone();
@@ -1058,7 +1157,14 @@ impl Run {
                 out
             }
             Cmd::Print => match s.labels {
-                Labels::Pricing | Labels::Buying => vec![],
+                Labels::Pricing => {
+                    // It was only looked up so far, and now it is wanted.
+                    if std::mem::take(&mut self.look) {
+                        self.hands_off = self.far;
+                    }
+                    vec![]
+                }
+                Labels::Buying => vec![],
                 Labels::Asking => {
                     let q = self.quote.clone().unwrap_or_default();
                     vec![self.ask_price(&q)]
@@ -1071,8 +1177,8 @@ impl Run {
                 Labels::No if s.parcel.is_none() => vec![self.say(self.either("What does it weigh?", "I don't know what this box weighs. Say, for example, it weighs twelve ounces."))],
                 Labels::No => {
                     self.stops[self.at].labels = Labels::Pricing;
-                    self.hands_off = self.far;
-                    vec![Do::Price { key: s.key.clone(), ids: s.ids(), fast: self.fast, only: self.only }]
+                    (self.hands_off, self.look) = (self.far, false);
+                    vec![Do::Price { key: s.key.clone(), ids: s.ids(), fast: self.fast, only: self.only, turn: self.turn }]
                 }
             },
             Cmd::Buy if asking && !self.far => {
@@ -1137,6 +1243,11 @@ impl Run {
         self.say(format!("{}, {} in all, with {}. {other}To buy, say pay for the {}.", upper(&many(n, "label")), dollars(q.total), q.service, if n == 1 { "label" } else { "labels" }))
     }
 
+    /// Whether a price that was asked for then still is one for the same boxes with the same weight.
+    pub fn current(&self, turn: u64) -> bool {
+        self.turn == turn
+    }
+
     fn stop_of(&mut self, key: &str, was: Labels) -> Option<usize> {
         self.stops.iter().position(|s| s.key == key && s.labels == was)
     }
@@ -1152,6 +1263,10 @@ impl Run {
             Err(e) => {
                 self.stops[n].labels = Labels::No;
                 vec![self.say(e)]
+            }
+            Ok(q) if q.practice && self.look => {
+                self.stops[n].labels = Labels::No;
+                vec![Do::Say("These are practice labels, so they cost nothing.".into())]
             }
             Ok(q) if q.practice || q.allowed && !self.hands_off => {
                 self.stops[n].labels = Labels::Buying;
@@ -1219,14 +1334,30 @@ impl Run {
         }
     }
 
+    /// The lowest price or the quickest way among all of them.
+    fn first_of(q: &Quote, quick: bool, cm: bool) -> String {
+        let days = |x: &Choice| x.days.unwrap_or(i64::MAX);
+        let Some(x) = q.choices.iter().min_by_key(|x| if quick { (days(x), x.total) } else { (x.total, days(x)) }) else { return "Nobody gave a price.".into() };
+        let when = x.days.map_or(String::new(), |d| format!(" {}.", upper(&many(d.max(0) as usize, "day"))));
+        let place = x.swaps.first().map_or(String::new(), |s| format!(", in the {}", s.to.brief(cm)));
+        let next = if x.key == q.picked { "That's the one I picked.".into() } else { format!("To look for it, say use the {}.", if quick { "fastest" } else { "cheapest" }) };
+        format!("{}{}, with {}{place}.{when} {next}", dollars(x.total), if q.rates.len() == 1 { "" } else { " in all" }, x.service)
+    }
+    fn answer(&self, q: &Quote, look: Look) -> String {
+        match look {
+            Look::Of(c) => Self::would_cost(q, c, self.fast, self.cm),
+            _ => Self::first_of(q, look == Look::Soonest, self.cm),
+        }
+    }
+
     /// The answer to Do::Compare.
-    pub fn compared(&mut self, key: &str, c: Carrier, answer: Result<Quote, String>) -> Vec<Do> {
+    pub fn compared(&mut self, key: &str, look: impl Into<Look>, answer: Result<Quote, String>) -> Vec<Do> {
         if self.mode != Mode::Going || self.now().is_none_or(|s| s.key != key) {
             return vec![];
         }
         vec![Do::Say(match answer {
             Ok(q) if q.practice => "These are practice labels, so they cost nothing.".into(),
-            Ok(q) => Self::would_cost(&q, c, self.fast, self.cm),
+            Ok(q) => self.answer(&q, look.into()),
             Err(e) => e,
         })]
     }
@@ -1255,7 +1386,13 @@ impl Run {
             }
             s.carton.why = "kept".into();
         }
+        self.touched(key);
+    }
+
+    /// Whatever was changed on the screen counts, and there is nothing to take back by voice any more.
+    fn touched(&mut self, key: &str) {
         if self.now().is_some_and(|s| s.key == key) {
+            (self.before, self.undone) = (None, false);
             self.drop_quote();
         }
     }
@@ -1269,9 +1406,104 @@ impl Run {
                 (p.long, p.wide, p.high) = (c.long, c.wide, c.high);
             }
         }
-        if self.now().is_some_and(|s| s.key == key) {
-            self.drop_quote();
+        self.touched(key);
+    }
+
+    /// What has to be said besides a new weight or box.
+    fn aside(&self) -> &'static str {
+        match self.now() {
+            Some(s) if s.has_labels() => " The label that's printed stays as it is.",
+            Some(_) if self.quote.is_some() && self.much() > 2 => " The price from before is gone.",
+            _ => "",
         }
+    }
+
+    /// Somebody said another weight or another box for the group on the table.
+    fn change(&mut self, a: &Ask, s: &Stop) -> Vec<Do> {
+        if s.labels == Labels::Buying {
+            return vec![Do::Say(self.either("One moment.", "The labels are still on their way. One moment."))];
+        }
+        let how = match a {
+            Ask::Ounces(_) | Ask::Grams(_) => {
+                let (oz, said) = match a {
+                    Ask::Grams(g) => (g / 28.349523125, metric(*g)),
+                    Ask::Ounces(oz) => (*oz, weight(*oz)),
+                    _ => return vec![],
+                };
+                if oz <= 0.0 || said.is_empty() {
+                    return vec![Do::Say("That can't be the weight, so I left it.".into())];
+                }
+                if oz > 1120.0 {
+                    return vec![Do::Say("A box can weigh 70 pounds at most, so I left it.".into())];
+                }
+                let more = self.aside();
+                return vec![Do::Weigh(s.key.clone(), oz), self.say(format!("{said}.{more}"))];
+            }
+            Ask::Sides => return vec![Do::Say("Say all three sides, like 14 by 10 by 6.".into())],
+            Ask::Size(all, cm) => {
+                let all = all.map(|n| if cm.unwrap_or(self.cm) { (n / 2.54 * 1000.0).round() / 1000.0 } else { n });
+                if !all.iter().all(|n| *n > 0.0 && *n <= 108.0) {
+                    return vec![Do::Say("A side can't be zero or longer than 108 inches, so I left it.".into())];
+                }
+                How::Size(all)
+            }
+            Ask::Carton(n) => How::Named(n.clone()),
+            Ask::Bigger => How::Bigger,
+            Ask::Smaller => How::Smaller,
+            _ => How::Usual,
+        };
+        let c = &s.carton;
+        vec![Do::Rebox { key: s.key.clone(), id: s.boxes[0].id, how, from: [c.long, c.wide, c.high] }]
+    }
+
+    /// Goes with a weight or a box that was said and is written down now.
+    pub fn remember(&mut self, b: Before) {
+        (self.before, self.undone) = (Some(b), false);
+    }
+
+    /// The answer to Do::Rebox. Whether the parts are known to be too big for it comes with it.
+    pub fn reboxed(&mut self, key: &str, how: &How, answer: Result<(Carton, bool), String>, kept: Kept) -> Vec<Do> {
+        let (c, small) = match answer {
+            Ok(c) => c,
+            Err(e) => return vec![Do::Say(e)],
+        };
+        let more = self.aside();
+        self.boxed(key, &c);
+        self.remember(Before { key: key.into(), weight: false, kept });
+        let what = match how {
+            How::Size(_) => format!("{} box", c.sides(self.cm)),
+            How::Named(_) => c.brief(self.cm),
+            _ if c.name.trim().is_empty() => c.brief(self.cm),
+            _ => format!("{}, {}", c.brief(self.cm), c.sides(self.cm)),
+        };
+        vec![self.say(format!("The {what}.{}{more}", if small { " The parts may be too big for it." } else { "" }))]
+    }
+
+    fn put_back(&mut self) -> Vec<Do> {
+        match self.now() {
+            Some(s) if s.labels == Labels::Buying => vec![Do::Say("The labels are still on their way. One moment.".into())],
+            Some(s) if self.before.as_ref().is_some_and(|b| b.key == s.key) => {
+                let id = s.boxes[0].id;
+                self.undone = true;
+                self.before.take().map(|b| Do::PutBack(b, id)).into_iter().collect()
+            }
+            _ => vec![Do::Say("There's no change to take back.".into())],
+        }
+    }
+
+    /// The answer to Do::PutBack: the weight and the box as they are again.
+    pub fn restored(&mut self, b: &Before, parcel: Option<&Parcel>, c: &Carton) -> Vec<Do> {
+        let more = self.aside();
+        for s in self.stops.iter_mut().filter(|s| s.key == b.key && Self::may_change(s)) {
+            (s.was, s.parcel, s.carton) = (None, parcel.cloned(), c.clone());
+        }
+        self.drop_quote();
+        let what = match parcel {
+            Some(p) if b.weight => format!("Back to {}", weight(p.ounces)),
+            None if b.weight => "Okay, no weight again".into(),
+            _ => format!("Back to the {}", c.brief(self.cm)),
+        };
+        vec![self.say(format!("{what}.{more}"))]
     }
 
     fn found(&mut self, hit: Option<usize>, what: &str) -> Vec<Do> {
@@ -1291,7 +1523,7 @@ impl Run {
             return vec![Do::Say(if left == 0 { "None. Everything is packed.".into() } else { format!("{} left, counting this one.", upper(&many(left, "order"))) })];
         }
         if *a == Ask::Help {
-            return vec![Do::Say("You can say: print labels, next, skip, go back, say that again, pause, and continue. You can also ask where something is, how many are left, or tell me what a box weighs.".into())];
+            return vec![Do::Say("You can say: print labels, next, skip, go back, say that again, pause, and continue. You can also ask where something is, how many are left or what the rate is, and say change the weight to two pounds, or use a bigger box.".into())];
         }
         let find = |r: &Run, ok: &dyn Fn(&Stop) -> bool| (r.at + 1..r.stops.len()).chain(0..(r.at + 1).min(r.stops.len())).find(|n| ok(&r.stops[*n]));
         match a {
@@ -1327,17 +1559,40 @@ impl Run {
             }
             Ask::Price => match self.quote.clone() {
                 Some(q) => vec![self.ask_price(&q)],
-                None => self.command(Cmd::Print),
+                None if s.labels == Labels::Pricing => vec![],
+                None if s.labels != Labels::No => vec![Do::Say("This one already has its label.".into())],
+                None if s.parcel.is_none() => self.command(Cmd::Print),
+                // Only the price. It waits for its yes like any other, also when Settings would allow it.
+                None => {
+                    self.stops[self.at].labels = Labels::Pricing;
+                    (self.hands_off, self.look) = (true, true);
+                    vec![Do::Price { key: s.key.clone(), ids: s.ids(), fast: self.fast, only: self.only, turn: self.turn }]
+                }
             },
-            Ask::Ounces(oz) => {
-                vec![Do::Weigh(s.key, *oz), self.say(format!("{}{}.", self.either("", "Got it, "), weight(*oz)))]
+            Ask::Ounces(_) | Ask::Grams(_) | Ask::Size(..) | Ask::Sides | Ask::Carton(_) | Ask::Bigger | Ask::Smaller | Ask::Usual => self.change(a, &s),
+            Ask::PutBack => self.put_back(),
+            Ask::Again => {
+                if s.has_labels() {
+                    self.sure = Some(Cmd::Print);
+                }
+                self.command(Cmd::Print)
             }
-            Ask::Costs(c) => match self.quote.clone() {
-                Some(q) => vec![Do::Say(Self::would_cost(&q, *c, self.fast, self.cm))],
+            Ask::Weight => vec![Do::Say(match &s.parcel {
+                Some(p) if s.boxes.len() == 1 => format!("{}.", weight(p.ounces)),
+                Some(p) => format!("{} each.", weight(p.ounces)),
+                None => "I don't know the weight yet. Say, for example, it weighs twelve ounces.".into(),
+            })],
+            Ask::Due => vec![Do::Say(due_in(&s.boxes.iter().map(|b| b.due.as_str()).filter(|d| !d.is_empty()).collect::<Vec<_>>(), chrono::Local::now()))],
+            Ask::Paid => vec![Do::Say(s.paid())],
+            Ask::Stock => vec![Do::Count(s.things.iter().map(|t| (t.item, plural(&short(&t.name)))).collect())],
+            Ask::Sku => vec![Do::Say(s.said_as("SKU", |t| &t.sku))],
+            Ask::PartNo => vec![Do::Say(s.said_as("part number", |t| &t.part_no))],
+            Ask::Costs(_) | Ask::Least | Ask::Soonest => { let look = match a { Ask::Costs(c) => Look::Of(*c), Ask::Least => Look::Least, _ => Look::Soonest }; match self.quote.clone() {
+                Some(q) => vec![Do::Say(self.answer(&q, look))],
                 None if s.has_labels() => vec![Do::Say("This one already has its label.".into())],
                 None if s.parcel.is_none() => vec![self.say("I don't know what this box weighs. Say, for example, it weighs twelve ounces.")],
-                None => vec![Do::Compare { key: s.key.clone(), ids: s.ids(), carrier: *c }],
-            },
+                None => vec![Do::Compare { key: s.key.clone(), ids: s.ids(), look, turn: self.turn }],
+            } },
             Ask::Use(c) => {
                 if matches!(s.labels, Labels::Buying | Labels::Printed | Labels::Practice) {
                     return vec![self.say("This one already has its label.")];
@@ -1521,6 +1776,157 @@ mod tests {
     }
 
     #[test]
+    fn a_rate_is_looked_up_and_never_bought() {
+        let mut r = run();
+        let (key, q) = (r.stops[0].key.clone(), quote(&r));
+        // Settings would buy this one without asking, and still it waits.
+        let v = r.ask(&Ask::Price);
+        assert!(matches!(&v[..], [Do::Price { ids, .. }] if ids.len() == 4));
+        assert!(r.ask(&Ask::Price).is_empty());
+        let v = r.priced(&key, Ok(Quote { allowed: true, ..q.clone() }));
+        assert!(said(&v).starts_with("Four labels, 20 dollars and 80 cents in all") && v.len() == 1);
+        assert_eq!(r.stops[0].labels, Labels::Asking);
+        // Its own words right after it count as always, and only here.
+        r.far = true;
+        assert!(r.command(Cmd::Buy).is_empty());
+        r.far = false;
+        assert!(matches!(r.command(Cmd::Buy)[..], [Do::Buy(_)]));
+        assert_eq!(said(&r.ask(&Ask::Price)), "This one already has its label.");
+        // A practice label prints without a yes, but not because somebody asked what it costs.
+        let mut r = run();
+        r.ask(&Ask::Price);
+        assert_eq!(said(&r.priced(&key, Ok(Quote { practice: true, ..q.clone() }))), "These are practice labels, so they cost nothing.");
+        assert_eq!(r.stops[0].labels, Labels::No);
+        // Asked for while the price was on its way, it is wanted after all.
+        r.ask(&Ask::Price);
+        assert!(r.command(Cmd::Print).is_empty());
+        assert!(matches!(r.priced(&key, Ok(Quote { practice: true, ..q.clone() }))[..], [Do::Buy(_)]));
+        // Without a weight there is nothing to ask for.
+        let mut r = run();
+        r.stops[0].parcel = None;
+        assert!(said(&r.ask(&Ask::Price)).starts_with("I don't know what this box weighs."));
+    }
+
+    #[test]
+    fn a_new_weight_or_box_drops_the_price() {
+        let mut r = run();
+        let (key, q) = (r.stops[0].key.clone(), quote(&r));
+        let turn = |v: &[Do]| if let [Do::Price { turn, .. }] = v { *turn } else { panic!() };
+        let first = turn(&r.command(Cmd::Print));
+        assert!(r.current(first));
+        r.priced(&key, Ok(q.clone()));
+        let v = r.ask(&Ask::Ounces(352.0));
+        assert_eq!(v, [Do::Weigh(key.clone(), 352.0), Do::Say("22 pounds. The price from before is gone.".into())]);
+        r.weighed(&key, &Parcel { ounces: 352.0, long: 6.0, wide: 6.0, high: 5.0 });
+        r.remember(Before { key: key.clone(), weight: true, kept: Kept::default() });
+        assert!(r.quote.is_none() && r.command(Cmd::Buy).is_empty() && r.stops[0].labels == Labels::No);
+        assert_eq!(said(&r.ask(&Ask::Weight)), "22 pounds each.");
+        // A price that was on its way for the old weight counts for nothing, also when a new one was asked for.
+        assert!(!r.current(first) && turn(&r.command(Cmd::Print)) != first);
+        r.command(Cmd::Cancel);
+
+        // The box: it names what it did, and the price goes too.
+        r.command(Cmd::Print);
+        r.priced(&key, Ok(q.clone()));
+        let size = Ask::Size([14.0, 10.0, 6.0], None);
+        let v = r.ask(&size);
+        assert_eq!(v, [Do::Rebox { key: key.clone(), id: r.stops[0].boxes[0].id, how: How::Size([14.0, 10.0, 6.0]), from: [6.0, 6.0, 5.0] }]);
+        let c = |name: &str| Carton { long: 14.0, wide: 10.0, high: 6.0, name: name.into(), why: "kept".into() };
+        assert_eq!(said(&r.reboxed(&key, &How::Size([14.0, 10.0, 6.0]), Ok((c("Medium"), false)), Kept::default())), "The 14 by 10 by 6 box. The price from before is gone.");
+        assert!(r.command(Cmd::Buy).is_empty() && r.stops[0].parcel.as_ref().unwrap().long == 14.0);
+        assert_eq!(said(&r.reboxed(&key, &How::Named("Medium".into()), Ok((c("Medium"), false)), Kept::default())), "The medium box.");
+        assert_eq!(said(&r.reboxed(&key, &How::Bigger, Ok((c("Medium"), false)), Kept::default())), "The medium box, 14 by 10 by 6.");
+        assert_eq!(said(&r.reboxed(&key, &How::Smaller, Ok((c(""), true)), Kept::default())), "The 14 by 10 by 6 box. The parts may be too big for it.");
+        assert_eq!(said(&r.reboxed(&key, &How::Smaller, Err("You have no smaller box.".into()), Kept::default())), "You have no smaller box.");
+        // Centimeters are turned into inches.
+        assert!(matches!(&r.ask(&Ask::Size([25.4, 25.4, 5.08], Some(true)))[..], [Do::Rebox { how: How::Size(s), .. }] if *s == [10.0, 10.0, 2.0]));
+        r.words = 1;
+        assert_eq!(said(&r.ask(&Ask::Grams(1500.0))), "1.5 kilograms.");
+    }
+
+    #[test]
+    fn what_cannot_be_changes_nothing() {
+        let mut r = run();
+        let (key, q) = (r.stops[0].key.clone(), quote(&r));
+        r.command(Cmd::Print);
+        r.priced(&key, Ok(q));
+        for a in [Ask::Ounces(0.0), Ask::Ounces(4800.0), Ask::Grams(0.0), Ask::Grams(40000.0), Ask::Size([0.0, 4.0, 4.0], None), Ask::Size([200.0, 4.0, 4.0], None), Ask::Sides, Ask::PutBack] {
+            let v = r.ask(&a);
+            assert!(matches!(v[..], [Do::Say(_)]), "{a:?} is {v:?}");
+        }
+        assert_eq!(said(&r.ask(&Ask::Ounces(4800.0))), "A box can weigh 70 pounds at most, so I left it.");
+        assert!(r.quote.is_some());
+        // Not while the labels are being bought, nor in a pause.
+        r.command(Cmd::Buy);
+        assert!(matches!(r.ask(&Ask::Ounces(9.0))[..], [Do::Say(_)]) && matches!(r.ask(&Ask::Bigger)[..], [Do::Say(_)]));
+        let mut r = run();
+        r.command(Cmd::Pause);
+        assert!(r.ask(&Ask::Ounces(9.0)).is_empty() && r.ask(&Ask::Price).is_empty() && r.command(Cmd::Undo).is_empty());
+    }
+
+    #[test]
+    fn the_last_change_goes_back() {
+        let mut r = run();
+        let key = r.stops[0].key.clone();
+        let old = r.stops[0].parcel.clone().unwrap();
+        r.weighed(&key, &Parcel { ounces: 352.0, ..old.clone() });
+        let b = Before { key: key.clone(), weight: true, kept: Kept::default() };
+        r.remember(b.clone());
+        assert_eq!(r.command(Cmd::Undo), [Do::PutBack(b.clone(), r.stops[0].boxes[0].id)]);
+        let c = r.stops[0].carton.clone();
+        assert_eq!(said(&r.restored(&b, Some(&old), &c)), "Back to 14 ounces.");
+        assert_eq!(r.stops[0].parcel, Some(old.clone()));
+        // Once more doesn't jump to another group.
+        assert_eq!((said(&r.command(Cmd::Undo)), r.at), ("There's no change to take back.".into(), 0));
+        assert_eq!(said(&r.restored(&b, None, &c)), "Okay, no weight again.");
+        assert_eq!(said(&r.restored(&Before { weight: false, ..b.clone() }, None, &c)), "Back to the 6 by 6 by 5 box.");
+        // What was changed on the screen since then stays.
+        r.remember(b);
+        r.weighed(&key, &old);
+        assert!(matches!(r.ask(&Ask::PutBack)[..], [Do::Say(_)]));
+        // With nothing to take back it goes to the one before, as it always did.
+        r.command(Cmd::Skip);
+        assert_eq!(r.at, 1);
+        r.command(Cmd::Undo);
+        assert_eq!(r.at, 0);
+    }
+
+    #[test]
+    fn answers_what_was_asked_and_changes_nothing() {
+        let mut r = run();
+        r.at = r.stops.iter().position(|s| s.boxes.len() == 1).unwrap();
+        let at = r.at;
+        let b = &mut r.stops[at].boxes[0];
+        (b.paid, b.due) = (988, (chrono::Local::now() + chrono::Duration::days(1)).to_rfc3339());
+        assert_eq!((said(&r.ask(&Ask::Paid)), said(&r.ask(&Ask::Due))), ("9 dollars and 88 cents.".into(), "It is due tomorrow.".into()));
+        r.stops[at].boxes[0].paid = 0;
+        assert_eq!((said(&r.ask(&Ask::Paid)), said(&r.ask(&Ask::Weight))), ("Nothing, as far as the store says.".into(), "I don't know the weight yet. Say, for example, it weighs twelve ounces.".into()));
+        let t = &mut r.stops[at].things;
+        t.truncate(1);
+        (t[0].sku, t[0].part_no) = ("AB-104".into(), String::new());
+        assert_eq!((said(&r.ask(&Ask::Sku)), said(&r.ask(&Ask::PartNo))), ("A B, one zero four.".into(), "There's no part number for this part.".into()));
+        assert!(matches!(&r.ask(&Ask::Stock)[..], [Do::Count(l)] if l.len() == 1));
+        let n = |c: Option<i64>| ("Knobs".to_string(), c);
+        assert_eq!((in_stock(&[n(Some(4))]), in_stock(&[n(Some(0))]), in_stock(&[n(Some(2)), n(None)])), ("Four in stock.".into(), "None in stock.".into(), "Two of the knobs, and I don't count the knobs.".into()));
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(12, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap();
+        assert_eq!((due_in(&["2026-01-09", "2026-01-05"], now), due_in(&["2026-01-04"], now), due_in(&["2026-01-09"], now), due_in(&[], now)), ("The first one is due today.".into(), "It is late. It was due yesterday.".into(), "It is due on Friday, January 9.".into(), "The store gave no day for this one.".into()));
+
+        // The lowest and the quickest, and nothing is picked.
+        let x = |key: &str, total, days, service: &str| Choice { key: key.into(), total, days: Some(days), service: service.into(), ..Default::default() };
+        let q = Quote { id: 1, total: 520, service: "USPS Ground Advantage".into(), rates: vec![(1, "r".into(), 520)], picked: "a".into(), choices: vec![x("a", 520, 4, "USPS Ground Advantage"), x("b", 1760, 2, "UPS 2nd Day Air")], ..Default::default() };
+        r.stops[at].parcel = Some(Parcel { ounces: 14.0, long: 6.0, wide: 6.0, high: 5.0 });
+        let key = r.stops[at].key.clone();
+        assert!(matches!(&r.ask(&Ask::Soonest)[..], [Do::Compare { look: Look::Soonest, .. }]));
+        assert_eq!(said(&r.compared(&key, Look::Soonest, Ok(q.clone()))), "17 dollars and 60 cents, with UPS 2nd Day Air. Two days. To look for it, say use the fastest.");
+        assert_eq!(said(&r.compared(&key, Look::Least, Ok(q))), "5 dollars and 20 cents, with USPS Ground Advantage. Four days. That's the one I picked.");
+        assert!(r.quote.is_none() && !r.fast);
+        // A second copy without being asked twice, and only when there is a first one.
+        assert!(matches!(r.ask(&Ask::Again)[..], [Do::Price { .. }]));
+        r.stops[at].labels = Labels::Printed;
+        assert!(matches!(r.ask(&Ask::Again)[0], Do::Reprint(_)));
+    }
+
+    #[test]
     fn nothing_is_bought_without_its_own_word() {
         let mut r = run();
         assert_eq!(r.command(Cmd::Buy), []);
@@ -1598,7 +2004,7 @@ mod tests {
         let key = r.now().unwrap().key.clone();
         // Before there is a price, it only goes and looks.
         let v = r.ask(&Ask::Costs(Carrier::Ups));
-        assert!(matches!(&v[..], [Do::Compare { carrier: Carrier::Ups, .. }]));
+        assert!(matches!(&v[..], [Do::Compare { look: Look::Of(Carrier::Ups), .. }]));
         let q = choices(&r);
         assert_eq!(said(&r.compared(&key, Carrier::Ups, Ok(Quote { allowed: true, ..q.clone() }))), "36 dollars and 40 cents in all, with UPS Ground. To change to it, say use UPS.");
         assert!(r.quote.is_none() && r.command(Cmd::Buy).is_empty());
@@ -1675,7 +2081,7 @@ mod tests {
         assert!(said(&r.ask(&Ask::Order("1046".into()))).contains("Watch Strap"));
         assert!(said(&r.ask(&Ask::Order("7777".into()))).starts_with("I don't see an order ending in 77 77"));
         assert!(said(&r.command(Cmd::Print)).contains("weighs"));
-        assert!(matches!(&r.ask(&Ask::Ounces(36.0))[..], [Do::Weigh(_, oz), Do::Say(s)] if *oz == 36.0 && s == "Got it, 2 pounds and 4 ounces."));
+        assert!(matches!(&r.ask(&Ask::Ounces(36.0))[..], [Do::Weigh(_, oz), Do::Say(s)] if *oz == 36.0 && s == "2 pounds and 4 ounces."));
         let before = r.now().unwrap().ids();
         assert_eq!(r.ask(&Ask::Hold)[0], Do::Hold(before));
     }

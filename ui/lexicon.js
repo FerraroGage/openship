@@ -1,10 +1,11 @@
 'use strict';
 // Which phrases count as a command. All of them stand in guide.js, and this switches some off. The setting wordsOff
-// holds those, and words.rs leaves them alone. Nobody can add any here.
+// holds those, and words.rs leaves them alone. Nobody can add any here. A phrase with a number or a box in it counts for
+// every number and every box. Looking for a part by its name can't be switched off.
 DRAW.fold = '<path d="M6 9l6 6 6-6"/>';
 const plainWords = s => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const wordsOff = () => { try { return new Set(JSON.parse(S.settings.wordsOff || '[]')); } catch { return new Set(); } };
-const PHRASES = GUIDE.flatMap(([, rows]) => rows).filter(r => r[3].startsWith('Do(')).map(([a, what, more]) => ({ name: a, what, all: [a, ...more] }));
+const PHRASES = GUIDE.filter(([t]) => t !== 'Find something').flatMap(([, rows]) => rows).map(([a, what, more]) => ({ name: a, what, all: [a, ...more] }));
 const offIn = (p, off) => p.all.filter(w => off.has(plainWords(w))).length;
 const offSays = () => { const n = wordsOff().size; return n ? `${n} ${n === 1 ? 'phrase is' : 'phrases are'} off.` : 'All of them are on.'; };
 D.wordsoff = d => { const off = wordsOff(); return `<div class="split"><h2>Words it listens for</h2><button class="btn sq" data-shut aria-label="Close">${icon('close')}</button></div><p class="dim" style="margin-top:4px">Turn off what you don’t want it to act on. The buttons on the page always work.</p>

@@ -202,17 +202,77 @@
   const words_ = t => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   const plain = t => words_(t).replace(/^((ok|okay|please|computer|and) )+/, '').replace(/( (please|now))+$/, '');
   const quiet = () => { try { return JSON.parse(settings.wordsOff || '[]').map(words_); } catch { return []; } };
-  const meant = t => { const w = words_(t); if (quiet().includes(w)) return ''; for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.endsWith(')') && [a, ...more].some(x => words_(x) === w)) return does; return ''; };
+  const meant = t => of_(words_(t)) || of_(plain(t)), of_ = w => { if (!w || quiet().includes(w)) return ''; for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.endsWith(')') && [a, ...more].some(x => words_(x) === w)) return does; return ''; };
   const cmdOf = t => { const m = meant(t); if (m.startsWith('Do(')) return m.slice(3, -1).toLowerCase(); };
   // The questions, for as far as the made-up shop can answer them. Nothing when it wasn't one.
-  const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+  const rawOff = () => { try { return JSON.parse(settings.wordsOff || '[]'); } catch { return []; } };
+  const change = t => window.CHANGE?.(t, myBoxes().map(b => b.name), rawOff()) || '';
+  // How the weight and the box were before the last one that was said, for taking it back.
+  let last_ = null, undone = false;
+  const noteBox = (s, what) => { last_ = { key: s.key, what, parcel: s.parcel && { ...s.parcel }, box: boxesFor.get(s.key), picked: pickedFor.has(s.key) }; undone = false; };
+  const restore = () => {
+    const s = run.stops[run.at], b = last_?.key === s.key && last_; undone = true; last_ = null;
+    if (!b) return 'There’s no change to take back.';
+    b.box ? boxesFor.set(b.key, b.box) : boxesFor.delete(b.key); b.picked ? pickedFor.add(b.key) : pickedFor.delete(b.key);
+    weigh(b.key, b.parcel || null); boxed(b.key); news('orders');
+    return b.what === 'weight' ? b.parcel ? `Back to ${heavyWords(b.parcel.ounces)}.` : 'Okay, no weight again.' : `Back to the ${boxWords(s.carton)}.`;
+  };
+  const amount = (n, w) => `${Math.round(n * 100) / 100} ${w}${n === 1 ? '' : 's'}`, heavyWords = oz => [oz >= 16 && amount(Math.floor(oz / 16), 'pound'), oz % 16 && amount(Math.round(oz % 16 * 10) / 10, 'ounce')].filter(Boolean).join(' and ');
+  const sideWords = c => [c.long, c.wide, c.high].map(n => Math.round((settings.sizeUnit === 'cm' ? n * 2.54 : n) * 10) / 10).join(' by '), boxWords = c => c.name ? /box|mailer|envelope|bag|tube|carton/i.test(c.name) ? c.name.toLowerCase() : `${c.name.toLowerCase()} box` : `${sideWords(c)} box`;
+  const intoBox = (s, b, say_) => {
+    noteBox(s, 'box'); if (b) { boxesFor.set(s.key, { long: b.long, wide: b.wide, high: b.high }); pickedFor.add(s.key); } else { boxesFor.delete(s.key); pickedFor.delete(s.key); }
+    boxed(s.key); news('orders'); const all = partSizes(order(s.boxes[0].id)), c = s.carton;
+    return `The ${say_ ? `${sideWords(c)} box` : boxWords(c)}${say_ === undefined && c.name ? `, ${sideWords(c)}` : ''}.${all && !theyFit(all, c) ? ' The parts may be too big for it.' : ''}`;
+  };
+  // The next box up or down, by the same rule as in cartons.rs.
+  const stepBox = (s, up) => {
+    const all = partSizes(order(s.boxes[0].id)), now = sidesOf(s.carton), room = b => vol(sidesOf(b)), can = [...myBoxes(), usualBox()].filter(b => sidesOf(b).join() !== now.join() && (up ? room(b) > vol(now) : room(b) < vol(now))).sort((a, b) => Math.abs(room(a) - vol(now)) - Math.abs(room(b) - vol(now)));
+    const b = can.find(b => all ? theyFit(all, b) : up && into(now, sidesOf(b)));
+    if (b) return intoBox(s, b);
+    if (up) return 'You have no bigger box. You can add one under Your boxes.';
+    if (!can.length) return 'You have no smaller box.';
+    const n = can.find(c => c.name); return all ? 'It doesn’t fit in a smaller box.' : `I don’t know how big the parts are. ${n ? `If it fits, say use the ${boxWords(n)}.` : 'Say the size of the box.'}`;
+  };
+  // Prices in here are made up, so they are only ever said.
+  const rate = (s, which) => {
+    if (!s.parcel) return 'I don’t know what this box weighs. Say, for example, it weighs twelve ounces.';
+    const ids = s.boxes.map(b => b.id), v = priced(ids); quoted = ids;
+    const c = which === 'Price' ? v.find(c => c.key === best(v, false)) : which === 'Least' ? v[0] : which === 'Soonest' ? v.find(c => c.quickest) : v.find(c => c.carrier === which);
+    return c ? `$${(c.total / 100).toFixed(2)}${ids.length > 1 ? ' in all' : ''}, with ${c.service}. ${amount(c.days, 'day')}. Made up, like all prices here.` : 'Nobody has a price for that.';
+  };
+  const asked = (c, s) => {
+    const [k, ...v] = c.split(' '), n = v.map(Number), lines = s.boxes.map(b => order(b.id));
+    if (k === 'weight' || k === 'grams') {
+      const oz = k === 'grams' ? n[0] / 28.349523125 : n[0];
+      if (!(oz > 0)) return 'That can’t be the weight, so I left it.';
+      if (oz > 1120) return 'A box can weigh 70 pounds at most, so I left it.';
+      noteBox(s, 'weight'); weigh(s.key, { ...(s.parcel || s.carton), ounces: oz }); news('orders');
+      return `${k === 'grams' ? n[0] >= 1000 ? amount(n[0] / 1000, 'kilogram') : amount(n[0], 'gram') : heavyWords(oz)}.`;
+    }
+    if (k === 'size') {
+      const b = n.slice(0, 3).map(x => v[3] || settings.sizeUnit === 'cm' ? Math.round(x / 2.54 * 1000) / 1000 : x);
+      return b.every(x => x > 0 && x <= 108) ? intoBox(s, { long: b[0], wide: b[1], high: b[2] }, true) : 'A side can’t be zero or longer than 108 inches, so I left it.';
+    }
+    if (k === 'box') { const name = v.join(' '), b = myBoxes().find(b => b.name === name); return b ? intoBox(s, b, false) : `You have no box called ${name}.`; }
+    const each = (what, f) => s.things.length === 1 ? f(s.things[0]) ? `${f(s.things[0])}.` : `There’s no ${what} for this part.` : s.things.map(t => `${t.name}: ${f(t) || `no ${what}`}.`).join(' ');
+    const paid = lines.reduce((a, o) => a + (o.shipPaid || 0), 0), due = lines.map(o => o.due).filter(Boolean).sort()[0], days = due && Math.round((new Date(due).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+    return { Sides: () => 'Say all three sides, like 14 by 10 by 6.', Bigger: () => stepBox(s, true), Smaller: () => stepBox(s, false), Usual: () => intoBox(s, null), PutBack: restore,
+      Price: () => rate(s, k), Least: () => rate(s, k), Soonest: () => rate(s, k), Again: () => { act('print'); return saying; },
+      Weight: () => s.parcel ? `${heavyWords(s.parcel.ounces)}${s.boxes.length > 1 ? ' each' : ''}.` : 'I don’t know the weight yet. Say, for example, it weighs twelve ounces.',
+      Paid: () => paid ? `$${(paid / 100).toFixed(2)}${lines.length > 1 ? ' in all' : ''}.` : 'Nothing, as far as the store says.',
+      Due: () => due ? `${lines.length > 1 ? 'The first one' : 'It'} is ${new Date(due) < Date.now() ? 'late. It was ' : ''}due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : `on ${new Date(due).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}`}.` : 'The store gave no day for this one.',
+      Stock: () => s.things.length === 1 ? `${get(s.things[0].item)?.count ?? 'None'} in stock.` : `${s.things.map(t => `${get(t.item)?.count ?? 0} of the ${t.name}`).join(', and ')}.`,
+      Sku: () => each('SKU', t => t.sku), PartNo: () => each('part number', t => t.partNo) }[k]?.() || '';
+  };
   const ask = t => {
     if (!run) return '';
-    const s = run.mode === 'finished' ? null : run.stops[run.at], m = meant(t).slice(4, -1), w = plain(t).replace(/\b[a-z]+\b/g, x => ONES.indexOf(x) < 0 ? x : ONES.indexOf(x)), left = run.stops.filter(x => !x.done), n = left.reduce((a, x) => a + x.boxes.length, 0);
-    const heavy = /^(?:it weighs|the weight is|set the weight to) (?:(\d+) (?:pounds?|lbs?))?(?: ?(?:and )?(\d+) (?:ounces?|oz))?$/.exec(w);
+    const s = run.mode === 'finished' ? null : run.stops[run.at], c = change(t), m = c || meant(t).slice(4, -1), left = run.stops.filter(x => !x.done), n = left.reduce((a, x) => a + x.boxes.length, 0);
+    if (c === 'off' || run.mode === 'paused') return '';
+    if (s && c) { const a = asked(c, s); if (a) return a; }
     if (m === 'HowMany') return `${n} ${n === 1 ? 'order' : 'orders'} left, in ${left.length} ${left.length === 1 ? 'group' : 'groups'}.`;
     if (m === 'Help') return 'You can say print labels, next, skip this one, go back, say that again, pause, or how many are left.';
-    if (['Price', 'Cheapest', 'Fastest'].includes(m)) return 'Labels cost nothing in the made-up shop. Just say print labels.';
+    if (s && /^(whats?|how much|the rate)\b/.test(plain(t))) { const who = /\b(usps|ups|fedex|dhl|post office)\b/.exec(plain(t)); if (who && GUIDE.some(g => g[1].some(r => r[3] === 'Ask(Costs' && [r[0], ...r[2]].some(p => words_(p).replace(/\b(usps|ups|fedex|dhl)\b/, '@') === words_(plain(t)).replace(who[1], '@'))))) return rate(s, who[1] === 'post office' ? 'usps' : who[1]); }
+    if (['Cheapest', 'Fastest'].includes(m)) return 'Labels cost nothing in the made-up shop. Just say print labels.';
     const to = /^(?:where (?:is|are)|find|go to|open|show|jump to)(?: the| my)?(?: (?:order|part)(?: number)?)? (.+)$/.exec(plain(t));
     const spot = !m && to && run.stops.findIndex(x => { const k = to[1].replace(/ /g, ''), like = to[1].replace(/s$/, ''); return k.length > 2 && /\d/.test(k) ? x.boxes.some(b => words_(b.no).replace(/ /g, '').endsWith(k)) || x.things.some(i => words_(i.partNo).replace(/ /g, '').endsWith(k)) : x.things.some(i => like.length > 3 && words_(i.name).includes(like)); });
     if (to && !m) { if (spot < 0) return ''; go(spot); return saying; }
@@ -226,7 +286,6 @@
     if (m === 'WhatsIn') return `${s.things.map(i => `${i.count} ${i.count > 1 ? plural(i.name) : i.name}`).join(', and ')}.`;
     if (m === 'Who') return s.boxes.length === 1 ? `${s.boxes[0].name}, in ${s.boxes[0].town}.` : `${s.boxes.length} people. The first is ${s.boxes[0].name}, in ${s.boxes[0].town}.`;
     if (m === 'Hold') { for (const b of [...s.boxes]) { order(b.id).status = 'hold'; leave(order(b.id), 'It’s on hold.'); } news('orders'); return saying; }
-    if (heavy && (heavy[1] || heavy[2])) { weigh(s.key, { ...(s.parcel || { long: 9, wide: 6, high: 4 }), ounces: +(heavy[1] || 0) * 16 + +(heavy[2] || 0) }); return `Okay, ${s.parcel.ounces} ounces.`; }
     return '';
   };
   // The voice. OWN (voice.js) is the device's own. In the setup's demo there is none.
@@ -238,7 +297,7 @@
     level: l => news('level', l), said: () => { listen_(); send(); }, stuck: why => { shut(why); send(); },
     heard: all => {
       if (!voice.on) return;
-      const text = all.find(t => meant(t)) || all.find(t => /^(it weighs|where|find|go to)\b/.test(plain(t))) || all[0];
+      const text = all.find(t => meant(t) || change(t)) || all.find(t => /^(it weighs|where|find|go to)\b/.test(plain(t))) || all[0];
       if (text) hearIt(text);
       if (!voice.talking) listen_();
     },
@@ -271,7 +330,7 @@
     if (much > 4) saying += ` ${run.stops.filter(x => !x.done).reduce((a, x) => a + x.boxes.length, 0)} orders left, counting this one.`;
     if (more) saying += ` ${more}`;
   };
-  const go = n => { run.at = n; run.mode = 'going'; run.stops[n].done = run.stops[n].skipped = false; run.stops[n].boxes.forEach(b => { Object.assign(order(b.id), { packed: false, packedAt: '' }); }); read(); };
+  const go = n => { last_ = null; undone = false; run.at = n; run.mode = 'going'; run.stops[n].done = run.stops[n].skipped = false; run.stops[n].boxes.forEach(b => { Object.assign(order(b.id), { packed: false, packedAt: '' }); }); read(); };
   const start = ids => {
     waiting = [];
     const g = new Map();
@@ -290,7 +349,8 @@
     if (c === 'pause') { run.mode = 'paused'; saying = 'Paused.'; }
     else if (c === 'repeat') { if (run.mode !== 'finished') read(); voice.told = ''; }
     else if (c === 'buy') saying = 'Labels cost nothing in the made-up shop. Just say print labels.';
-    else if (c === 'back') { const n = run.mode === 'finished' ? Math.max(0, run.stops.findIndex(s => !s.done)) : run.at - 1; if (n < 0) saying = 'This is the first one.'; else { if (run.mode === 'finished') run.stops.forEach(s => { s.skipped = false; }); go(n); } }
+    else if (c === 'undo' && run.mode === 'going' && (last_ || undone)) saying = restore();
+    else if (c === 'back' || c === 'undo') { const n = run.mode === 'finished' ? Math.max(0, run.stops.findIndex(s => !s.done)) : run.at - 1; if (n < 0) saying = 'This is the first one.'; else { if (run.mode === 'finished') run.stops.forEach(s => { s.skipped = false; }); go(n); } }
     else if (c === 'skip') { s.skipped = true; onward(); }
     else if (c === 'next' && was !== 'next' && ((n = left_(serialRows(s.boxes.map(b => order(b.id))))) || s.labels === 'no')) { sure = 'next'; const what = n === 1 ? 'a serial number is' : `${n} serial numbers are`; saying = s.labels !== 'no' ? `${what[0].toUpperCase()}${what.slice(1)} still missing. To go on without ${n === 1 ? 'it' : 'them'}, say next again.` : n ? `This one has no labels yet, and ${what} missing. To go on anyway, say next again.` : 'This one has no labels yet. To go on without them, say next again.'; }
     else if (c === 'next') { s.done = true; const at = second(); s.boxes.forEach(b => { Object.assign(order(b.id), { packed: true, packedAt: at }); }); onward(); }
@@ -417,8 +477,8 @@
     pick_print: ({ ids }) => news('pretend-print', ids),
     serial_set: ({ id, item, nos }) => { const o = order(id), l = nos.map(n => n.trim().toUpperCase()).filter(Boolean); if (new Set(l).size < l.length) throw `${l.at(-1)} is there already.`; const x = orders.find(x => x !== o && x.status !== 'cancelled' && !x.refunded && !x.why && x.serials?.some(s => s.item === item && l.includes(s.no))); if (x) throw `That number is already on order ${x.no}.`; o.serials = [...(o.serials || []).filter(s => s.item !== item), ...l.map(no => ({ item, no }))]; },
     order_note: ({ id, note }) => { order(id).note = note; send(); }, line_note: ({ id, n, name, note }) => { const l = order(id).lines[n]; if (l?.name !== name) throw 'The order changed meanwhile. Try again.'; if (note.trim()) l.note = note.trim(); else delete l.note; send(); },
-    parcel: ({ key, parcel }) => { const o = orders.find(o => o.key === key); if (o && sidesOf(cartonOf(o)).join() !== sidesOf(parcel).join()) pickedFor.add(key); boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
-    carton: ({ key, ...b }) => { if (b.long) { boxesFor.set(key, b); pickedFor.add(key); } else { boxesFor.delete(key); pickedFor.delete(key); } boxed(key); send(); return orders.find(o => o.key === key)?.carton || namedBox(b, 'kept'); },
+    parcel: ({ key, parcel }) => { last_ = null; const o = orders.find(o => o.key === key); if (o && sidesOf(cartonOf(o)).join() !== sidesOf(parcel).join()) pickedFor.add(key); boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
+    carton: ({ key, ...b }) => { last_ = null; if (b.long) { boxesFor.set(key, b); pickedFor.add(key); } else { boxesFor.delete(key); pickedFor.delete(key); } boxed(key); send(); return orders.find(o => o.key === key)?.carton || namedBox(b, 'kept'); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },
     price: ({ ids, fast }) => { quoted = ids; const v = priced(ids), key = best(v, fast), c = v.find(c => c.key === key), kept = kinds.map(k => ({ ...k, boxes: k.boxes.slice(0, 1) }));
       // What it is cheaper than is the price that would have been picked in the first box.

@@ -68,3 +68,20 @@ const areas = (shows, wide, lay, cut) => {
   if (n < 4 || lay || !wide) return row ? out(shows.map(big), [1], none) : out([1], shows.map(big), none);
   return out([1.4, 1], [1.4, 1], none);
 };
+// What makes sense to say at this moment: the words, what they do, and what a press on them does (`data-…`). The strip
+// on the Pack page and "What to say" on the other monitors show the same. A phrase that was switched off isn't there.
+const sayNow = p => {
+  const r = p.run, s = r.stops[r.at], flat = t => t.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(), one = s?.boxes.length === 1, { same = 0, others = 0 } = p.fresh || {};
+  let none = []; try { none = JSON.parse(S.settings?.wordsOff || '[]').map(flat); } catch { /* Nothing is off. */ }
+  const say = (t, what = '', does) => [t, what, does || `packsay="${t.replace('’', "'")}"`], weight = say(S.settings?.weightUnit === 'g' ? 'Change weight to 900 grams' : 'Change weight to 2 pounds', 'or whatever it is', 'sayweight'), noted = s && (s.boxes.some(b => b.note || b.told?.some(t => t.note)) || s.things.some(t => t.care));
+  const more = same + others ? [say(same + others === 1 ? 'Add it' : 'Add them', 'the new orders'), say('Not now', 'leaves them')] : [];
+  const l = r.mode === 'paused' ? [say('Keep going', 'when you’re back', 'do="continue"')]
+    : r.mode === 'finished' || !s ? [...more, ...r.stops.some(x => !x.done) ? [say('Go back', 'to the ones you left', 'do="back"')] : []]
+    : r.quote ? [say(`Pay for the label${one ? '' : 's'}`, 'buys them', 'do="buy"'), say('Cancel', 'buys nothing', 'do="cancel"'), say('Use a bigger box', 'and ask again'), weight, say('What’s the fastest?'), say('What does UPS cost?')]
+    : ['printed', 'practice'].includes(s.labels) ? [say('Next one', 'it’s packed', 'do="next"'), ...more, say('Print it again', 'another copy'), say('What box is it?'), say('Who is it for?'), say('How many are left?'), say('Go back', 'to the one before', 'do="back"')]
+    : s.labels === 'buying' ? [say('What box is it?'), say('Where is it?'), say('How many are left?')]
+    : s.labels === 'pricing' ? [say('Cancel', 'buys nothing', 'do="cancel"'), say('Where is it?'), say('How many are left?')]
+    : [say(`Print label${one ? '' : 's'}`, 'for the whole group', 'do="print"'), ...more, weight, say('Use a bigger box', 'the next one of yours'), say('What’s the rate?', 'buys nothing'), ...noted ? [say('What’s the note?')] : [], say('Where is it?'), say('Skip this one', 'leaves it for the end', 'do="skip"'), say('How many do we have?')];
+  if (r.quote === null && !s?.parcel && l.includes(weight)) l.unshift(...l.splice(l.indexOf(weight), 1));
+  return l.filter(x => !none.includes(flat(x[0]))).slice(0, 8);
+};
