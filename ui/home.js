@@ -53,7 +53,7 @@ V.home = () => {
     <div class="flow panel span12">${Object.entries(STATE).map(([k, x]) => `<button data-go="${k}">${tile(k)}<span><strong>${S.orders.filter(o => o.status === k).length}</strong><em>${x[0]}</em></span></button>`).join('')}</div>
     ${parcelCounts()}
     <section class="panel span7"><div class="top"><h2>Sales, last 30 days</h2><b>${whole(sum(v.map(x => x.t)))}</b></div>${chart(v)}</section><section class="panel span5"><div class="top"><h2>By store</h2></div>${ring(list)}</section>
-    <section class="panel span7"><div class="top"><h2>Sold the most</h2><button class="link" data-view="reports">Reports</button></div>${bestTable(byPart(list).slice(0, 5))}</section>
+    <section class="panel span7"><div class="top"><h2>Frequently sold</h2><button class="link" data-view="reports">Reports</button></div>${bestTable(byPart(list).slice(0, 5))}</section>
     <section class="panel span5"><div class="top"><h2>Newest orders</h2><button class="link" data-view="orders">All orders</button></div><div class="rows" style="margin:0">${S.orders.slice(0, 5).map(o => `<button data-open="${o.id}"><span class="at">${logo(shopOf(o))}<span>${esc(o.to.name) || esc(o.no)}<br><span class="dim sm">${esc(o.lines[0] ? thing(o.lines[0]) : '')}</span></span></span><span class="num">${money(o.total)}</span></button>`).join('')}</div></section></div></div>`;
 };
 Object.assign(A, {

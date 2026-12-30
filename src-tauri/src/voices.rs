@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use sherpa_onnx::*;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -35,8 +35,12 @@ pub const KOKORO: &str = "kokoro-multi-lang-v1_0";
 pub const SAMPLE: &str = "Group 2 of 5. Three orders, all the same. In each box, one dryer drum belt.";
 
 const USUAL: &str = "supertonic:1";
-/// How long an online voice has to begin.
-const PATIENCE: Duration = Duration::from_millis(1200);
+/// How long an online voice has to begin, in thousandths of a second: at first, and the least and most that it
+/// becomes once it is known how fast this one is. The free model of Fish Audio takes its time.
+const PATIENCE: u64 = 2500;
+const PATIENT: (u64, u64) = (1200, 4500);
+/// How long someone who tries a voice waits for it, or for the reason why it stays quiet.
+const TRYING: Duration = Duration::from_secs(20);
 const REST: Duration = Duration::from_secs(300);
 const ROOM: u64 = 200_000_000;
 /// Goes up when sentences are made differently, so that old ones aren't played any more.
@@ -461,6 +465,7 @@ pub struct Booth {
     pub rate: AtomicI32,
     tell: Sender<Ev>,
     ask: Ask,
+    patience: Arc<AtomicU64>,
 }
 
 /// Takes a sentence off the list of those that are being made, however that ends.
@@ -484,7 +489,7 @@ impl Booth {
     /// Fails only when no voice at all can start.
     pub fn new(places: Places, tone: &Tone, tell: Sender<Ev>) -> Result<Booth> {
         let shelf = Shelf { dir: places.said.clone(), room: ROOM, used: Mutex::default() };
-        let b = Booth { places, local: Mutex::default(), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: online::speak };
+        let b = Booth { places, local: Mutex::default(), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: online::speak, patience: Arc::new(PATIENCE.into()) };
         let first = if local(&tone.voice) { &tone.voice } else { &tone.spare };
         if let Err(e) = b.engine(&engine_of(first)) {
             if engine_of(first) == "supertonic" {
@@ -596,6 +601,54 @@ impl Booth {
         Err(mine)
     }
 
+    /// For someone who tries an online voice: gets every sentence before the first one is said, so that no other
+    /// voice steps in, and says what is wrong when nothing comes. Gives back how long the first one took to begin.
+    pub fn fetch(self: &Arc<Self>, all: Vec<String>, t: &Tone) -> Result<Option<Duration>> {
+        if local(&t.voice) {
+            return Ok(None);
+        }
+        let (service, voice) = halves(&t.voice);
+        let (to, done) = channel();
+        for (n, s) in all.iter().cloned().enumerate() {
+            let (b, t, to, service, voice) = (self.clone(), t.clone(), to.clone(), service.to_string(), voice.to_string());
+            std::thread::spawn(move || {
+                let model = if service == "fish" { t.model.as_str() } else { "" };
+                let key = (format!("{} {:.2} {model}", t.voice, t.speed), s.clone());
+                let name = name_for(&t.voice, t.speed, model, &s);
+                let mine = match b.before(&key, Some(&name), TRYING, &mut |_| true) {
+                    Ok(_) => return to.send((n, Ok(None))),
+                    Err(m) => m,
+                };
+                let pace = online::service(&service).map_or(1.0, |x| x.pace(t.speed, &t.model));
+                let (mut change, mut sound, mut first, asked) = (Stretch::new(t.speed / pace, online::RATE), vec![], None, Instant::now());
+                let r = (b.ask)(&service, &voice, &t.model, &spoken(&s), pace, &mut |p| {
+                    first.get_or_insert_with(|| asked.elapsed());
+                    sound.extend(change.add(&p));
+                });
+                sound.extend(change.end());
+                let a = finish(&sound, online::RATE);
+                let r = r.and_then(|()| if a.is_empty() { Err(anyhow::anyhow!("Only silence came back.")) } else { Ok(first) });
+                if r.is_ok() {
+                    keep(&b.fresh, key, Arc::new(resample(&a, online::RATE, b.rate.load(SeqCst))));
+                    b.shelf.put(&name, &a, online::RATE);
+                }
+                drop(mine);
+                to.send((n, r))
+            });
+        }
+        let end = Instant::now() + TRYING;
+        let mut took = None;
+        for _ in 0..all.len() {
+            let (_, r) = done.recv_timeout(end.saturating_duration_since(Instant::now())).map_err(|_| anyhow::anyhow!("{} took more than {} seconds to answer.", online::service(service).map_or("It", |s| s.name), TRYING.as_secs()))?;
+            took = took.max(r?);
+        }
+        if let Some(d) = took {
+            self.patience.store((d.as_millis() as u64 * 3 / 2 + 300).clamp(PATIENT.0, PATIENT.1), SeqCst);
+        }
+        self.answered();
+        Ok(took)
+    }
+
     /// With a voice on this computer. False when it couldn't.
     fn here(&self, s: &str, voice: &str, t: &Tone, secret: bool, on: &mut dyn FnMut(&[f32]) -> bool) -> bool {
         let key = (format!("{voice} {:.2}", t.speed), s.to_string());
@@ -628,7 +681,8 @@ impl Booth {
         let model = if service == "fish" { t.model.as_str() } else { "" };
         let key = (format!("{} {:.2} {model}", t.voice, t.speed), s.to_string());
         let name = name_for(&t.voice, t.speed, model, s);
-        let mine = match self.before(&key, Some(&name), if ahead { Duration::from_secs(20) } else { PATIENCE }, on) {
+        let patience = Duration::from_millis(self.patience.load(SeqCst));
+        let mine = match self.before(&key, Some(&name), if ahead { Duration::from_secs(20) } else { patience }, on) {
             Ok(done) => return done,
             Err(m) => m,
         };
@@ -641,11 +695,15 @@ impl Booth {
         let (shelf, fresh, gains) = (self.shelf.clone(), self.fresh.clone(), self.gains.clone());
         let (service, voice, model, text, key2, tone) = (service.to_string(), voice.to_string(), t.model.clone(), spoken(s), key, t.voice.clone());
         let left = t.speed / pace;
-        let (name_of, ask) = (service.clone(), self.ask);
+        let (name_of, ask, learnt) = (service.clone(), self.ask, self.patience.clone());
         std::thread::spawn(move || {
             let mut change = Stretch::new(left, online::RATE);
             let mut all: Vec<f32> = vec![];
+            let asked = Instant::now();
             let mut one = |p: Vec<f32>| {
+                if all.is_empty() {
+                    learnt.store((asked.elapsed().as_millis() as u64 * 3 / 2 + 300).clamp(PATIENT.0, PATIENT.1), SeqCst);
+                }
                 all.extend_from_slice(&p);
                 let _ = to.send(Ok(p));
             };
@@ -680,7 +738,7 @@ impl Booth {
         let mut heard = false;
         loop {
             // Once it has started, a gap may be longer: what already came is still playing.
-            let wait = if ahead { Duration::from_secs(20) } else if heard { Duration::from_secs(3) } else { PATIENCE.saturating_sub(begun.elapsed()) };
+            let wait = if ahead { Duration::from_secs(20) } else if heard { Duration::from_secs(3) } else { patience.saturating_sub(begun.elapsed()) };
             match parts.recv_timeout(wait) {
                 Ok(Ok(p)) => {
                     if ahead {
@@ -998,7 +1056,7 @@ mod tests {
         let (tell, news) = channel();
         let shelf = Shelf { dir: dir.join("said"), room: ROOM, used: Mutex::default() };
         let fake: (String, Arc<dyn Engine>) = ("supertonic".into(), Arc::new(Fake));
-        (Booth { places: Places::of(dir), local: Mutex::new([fake].into()), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: pretend }, news)
+        (Booth { places: Places::of(dir), local: Mutex::new([fake].into()), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: pretend, patience: Arc::new(1200.into()) }, news)
     }
     fn heard(b: &Booth, s: &str, t: &Tone) -> (Vec<f32>, Duration) {
         let (mut all, mut first, at) = (vec![], None, Instant::now());
@@ -1046,6 +1104,24 @@ mod tests {
         // Breaking off in the middle means that it's said again.
         let (a, _) = heard(&b, "Two belts.", &online_tone("cut-off"));
         assert!(a.len() > 24000 && pitch(&a[a.len() - 6000..]) < 250.0);
+        assert!(news.try_recv().is_err());
+    }
+
+    #[test]
+    fn trying_a_voice_waits_for_it_or_says_why_not() {
+        let d = tempfile::tempdir().unwrap();
+        let (b, news) = booth(d.path());
+        let b = Arc::new(b);
+        let two = || vec!["Try one.".to_string(), "Try two.".to_string()];
+        // Slower than it may be while packing, and still it is this voice that is heard.
+        let took = b.fetch(two(), &online_tone("late")).unwrap().unwrap();
+        assert!(took >= Duration::from_millis(1500));
+        let (a, first) = heard(&b, "Try two.", &online_tone("late"));
+        assert!(pitch(&a) > 350.0 && first < Duration::from_millis(200));
+        // From now on it gets the time that it needs.
+        assert!(pitch(&heard(&b, "Another one.", &online_tone("late")).0) > 350.0);
+        assert_eq!(b.fetch(two(), &online_tone("wrong-key")).unwrap_err().to_string(), "The key is wrong.");
+        assert_eq!(b.fetch(two(), &Tone::new("3", 1.0, "3", "")).unwrap(), None);
         assert!(news.try_recv().is_err());
     }
 

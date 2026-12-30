@@ -1,0 +1,238 @@
+//! More monitors. Every screen is a window of its own with table.html in it. What each one shows, and on which monitor,
+//! is one setting, "screens", a list that ui/screens.js writes. Here only the windows are opened and put in their place.
+use crate::{App, Out, St};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+pub const MOST: usize = 12;
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+struct One {
+    id: u32,
+    /// The monitor it belongs on, by the name that Windows gives it. Empty for the next free one.
+    at: String,
+    /// False for a window that can be moved about.
+    full: bool,
+}
+
+#[derive(Serialize)]
+pub struct Place {
+    at: String,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    /// The app's own window is on this one.
+    here: bool,
+}
+
+#[derive(Serialize)]
+pub struct Screens {
+    monitors: Vec<Place>,
+    /// Which screens are open.
+    open: Vec<u32>,
+    conf: String,
+}
+
+/// The setting as it stands. Before there were more than two monitors, it was one choice.
+fn conf(s: &App) -> String {
+    let all = s.with(|d| d.settings()).unwrap_or_default();
+    match all.get("screens") {
+        Some(v) if serde_json::from_str::<Vec<One>>(v).is_ok() => v.clone(),
+        _ => {
+            let shows = if all.get("secondShows").is_some_and(|v| v == "list") { "group" } else { "board" };
+            format!(r#"[{{"id":1,"at":"","full":true,"shows":["{shows}"]}}]"#)
+        }
+    }
+}
+fn wanted(s: &App) -> Vec<One> {
+    let mut all: Vec<One> = serde_json::from_str(&conf(s)).unwrap_or_default();
+    all.retain(|o| o.id > 0);
+    all.truncate(MOST);
+    all
+}
+
+fn label(id: u32) -> String {
+    format!("screen-{id}")
+}
+fn opened(app: &AppHandle) -> Vec<(u32, WebviewWindow)> {
+    let mut all: Vec<_> = app.webview_windows().into_iter().filter_map(|(l, w)| Some((l.strip_prefix("screen-")?.parse().ok()?, w))).collect();
+    all.sort_by_key(|(id, _)| *id);
+    all
+}
+
+fn name(m: &Monitor) -> String {
+    let p = m.position();
+    m.name().filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| format!("{},{}", p.x, p.y))
+}
+fn monitors(app: &AppHandle) -> (Vec<Monitor>, String) {
+    let Some(main) = app.get_webview_window("main") else { return (vec![], String::new()) };
+    let mut all = main.available_monitors().unwrap_or_default();
+    all.sort_by_key(|m| (m.position().x, m.position().y));
+    (all, main.current_monitor().ok().flatten().map(|m| name(&m)).unwrap_or_default())
+}
+
+/// The monitor for a screen: the one it was given, or else the first that has neither the app nor another screen on it.
+fn pick(want: &str, all: &[String], here: &str, taken: &[String]) -> Option<usize> {
+    let free = |n: &String| n != here && !taken.contains(n);
+    all.iter().position(|n| !want.is_empty() && n == want).or_else(|| all.iter().position(free))
+}
+
+/// Puts a window where it belongs. One that is there already stays as it is.
+fn put(app: &AppHandle, w: &WebviewWindow, one: &One) {
+    let (all, here) = monitors(app);
+    let names: Vec<String> = all.iter().map(name).collect();
+    let on = |w: &WebviewWindow| w.current_monitor().ok().flatten().map(|m| name(&m)).unwrap_or_default();
+    let mut taken: Vec<String> = opened(app).iter().filter(|(id, _)| *id != one.id).map(|(_, w)| on(w)).collect();
+    // One that isn't open yet still has its monitor.
+    taken.extend(wanted(&app.state::<App>()).into_iter().filter(|o| o.id != one.id).map(|o| o.at));
+    let m = pick(&one.at, &names, &here, &taken).map(|n| (&all[n], &names[n]));
+    let full = w.is_fullscreen().unwrap_or(false);
+    // On the monitor with the app it would cover the app, so there it only fills it when it was put there.
+    match m {
+        Some((m, n)) if one.full => {
+            if full && on(w) == *n {
+                return;
+            }
+            let _ = w.set_fullscreen(false);
+            let _ = w.set_position(*m.position());
+            let _ = w.set_fullscreen(true);
+        }
+        _ => {
+            if full {
+                let _ = w.set_fullscreen(false);
+            }
+            if let Some((m, _)) = m.filter(|(_, n)| full || on(w) != **n) {
+                let (p, s) = (m.position(), m.size());
+                let _ = w.set_size(tauri::PhysicalSize::new(s.width * 8 / 10, s.height * 8 / 10));
+                let _ = w.set_position(tauri::PhysicalPosition::new(p.x + s.width as i32 / 10, p.y + s.height as i32 / 10));
+            }
+        }
+    }
+}
+
+fn open(app: &AppHandle, one: &One) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(&label(one.id)) {
+        let _ = w.unminimize();
+        put(app, &w, one);
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let w = WebviewWindowBuilder::new(app, label(one.id), WebviewUrl::App(format!("table.html?screen={}", one.id).into()))
+        .title("OpenShip screen")
+        .inner_size(1000.0, 680.0)
+        .min_inner_size(260.0, 240.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    put(app, &w, one);
+    Ok(())
+}
+
+/// The setting changed: every screen draws itself again, and moves when it has to.
+pub fn changed(app: &AppHandle) {
+    let s = app.state::<App>();
+    let _ = app.emit("screens", conf(&s));
+    let all = wanted(&s);
+    for (id, w) in opened(app) {
+        match all.iter().find(|o| o.id == id) {
+            Some(o) => put(app, &w, o),
+            None => {
+                let _ = w.close();
+            }
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn screens_now(app: AppHandle, s: St) -> Screens {
+    let (all, here) = monitors(&app);
+    let monitors = all.iter().map(|m| Place { at: name(m), x: m.position().x, y: m.position().y, w: m.size().width, h: m.size().height, here: name(m) == here }).collect();
+    Screens { monitors, open: opened(&app).into_iter().map(|o| o.0).collect(), conf: conf(&s) }
+}
+
+/// Opens or closes one screen, or without a number all of them.
+#[tauri::command(async)]
+pub fn screen_open(app: AppHandle, s: St, id: Option<u32>, on: bool) -> Out<Vec<u32>> {
+    if on {
+        let main = app.get_webview_window("main");
+        for one in wanted(&s).iter().filter(|o| id.is_none_or(|id| id == o.id)) {
+            open(&app, one)?;
+        }
+        // The app keeps the keyboard, for typing and for scanners.
+        if let Some(m) = main {
+            let _ = m.set_focus();
+        }
+        Ok(opened(&app).into_iter().map(|o| o.0).collect())
+    } else {
+        let all = opened(&app);
+        for (_, w) in all.iter().filter(|o| id.is_none_or(|id| id == o.0)) {
+            let _ = w.close();
+        }
+        Ok(all.into_iter().map(|o| o.0).filter(|o| id.is_some_and(|id| id != *o)).collect())
+    }
+}
+
+/// Shows on every monitor which one it is, for a moment.
+#[tauri::command(async)]
+pub fn screens_point(app: AppHandle) -> Out<()> {
+    let (all, _) = monitors(&app);
+    // A screen that fills its monitor may cover the little window, so it shows the number itself.
+    let on = |w: &WebviewWindow| w.is_fullscreen().unwrap_or(false).then(|| w.current_monitor().ok().flatten()).flatten().map(|m| name(&m));
+    let filled: Vec<(u32, String)> = opened(&app).iter().filter_map(|(id, w)| Some((*id, on(w)?))).collect();
+    let _ = app.emit("point", filled.iter().filter_map(|(id, at)| Some((*id, all.iter().position(|m| name(m) == *at)? + 1))).collect::<Vec<_>>());
+    for (n, m) in all.iter().enumerate() {
+        if filled.iter().any(|(_, at)| *at == name(m)) {
+            continue;
+        }
+        let side = (m.size().width.min(m.size().height) / 3) as i32;
+        let at = tauri::PhysicalPosition::new(m.position().x + (m.size().width as i32 - side) / 2, m.position().y + (m.size().height as i32 - side) / 2);
+        let l = format!("point-{}", n + 1);
+        if app.get_webview_window(&l).is_some() {
+            continue;
+        }
+        let w = WebviewWindowBuilder::new(&app, &l, WebviewUrl::App(format!("table.html?point={}", n + 1).into()))
+            .title("OpenShip")
+            .inner_size(300.0, 300.0)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let _ = w.set_position(at);
+        let _ = w.set_size(tauri::PhysicalSize::new(side as u32, side as u32));
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(3000));
+            let _ = w.close();
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_screen_finds_its_monitor() {
+        let all: Vec<String> = ["A", "B", "C"].map(String::from).into();
+        let some = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(pick("C", &all, "A", &[]), Some(2));
+        // Without a wish, or when the wish isn't plugged in, the next free one.
+        assert_eq!(pick("", &all, "A", &[]), Some(1));
+        assert_eq!(pick("", &all, "A", &some(&["B"])), Some(2));
+        assert_eq!(pick("gone", &all, "B", &[]), Some(0));
+        assert_eq!(pick("", &all, "A", &some(&["B", "C"])), None);
+        // The app's own monitor only when it was asked for.
+        assert_eq!(pick("A", &all, "A", &[]), Some(0));
+        assert_eq!(pick("", &all[..1], "A", &[]), None);
+    }
+
+    #[test]
+    fn reads_what_the_page_writes() {
+        let v: Vec<One> = serde_json::from_str(r#"[{"id":2,"at":"\\\\.\\DISPLAY2","full":true,"shows":["board","next"],"big":120,"look":"dark"},{"id":3}]"#).unwrap();
+        assert_eq!(v[0], One { id: 2, at: r"\\.\DISPLAY2".into(), full: true });
+        assert_eq!((v[1].id, v[1].full), (3, false));
+    }
+}

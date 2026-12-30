@@ -222,6 +222,7 @@
     const g = new Map();
     for (const o of orders.filter(o => o.status === 'ready' && !o.packed && (!ids || ids.includes(o.id))).reverse()) g.set(o.key, [...(g.get(o.key) || []), o]);
     run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
+    { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')) }[settings.packOrder]; if (how) run.stops.sort(how); }
     run.stops.length ? read() : (run.mode = 'finished'); send();
   };
   const onward = () => { const o = s => !s.done && !s.skipped, k = [...run.stops.keys()], n = k.slice(run.at + 1).concat(k).find(n => o(run.stops[n])); if (n === undefined) { run.mode = 'finished'; saying = run.stops.some(s => !s.done) ? 'That’s the end of the list.' : 'That was the last one. Everything is packed.'; } else go(n); };
@@ -262,7 +263,7 @@
     rename_place: ({ from, to }) => { keep(); for (const i of items) if (i.place === from || i.place.startsWith(`${from},`)) { i.place = to + i.place.slice(from.length); log(i.id, `Place renamed to ${i.place}`); } },
     undo: () => { if (!before) throw 'There is nothing to undo.'; [items, history] = before; before = null; },
     history: ({ id }) => history[id],
-    set: ({ key, value }) => { settings[key] = value; },
+    set: ({ key, value }) => { settings[key] = value; if (key === 'screens') news('screens', value); },
     preview: ({ labels }) => label(get(labels.ids[0]), labels.size === 'small'),
     print: () => real('prints the labels'),
     save_labels: () => real('saves the labels as a PDF'),
@@ -331,7 +332,8 @@
       }
       const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
     test_page: () => new Promise(r => setTimeout(r, 700)),
-    helper_now: () => null, big_screen: () => real('opens a window on your other screen'), monitors: () => ({ count: 1, open: false }), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {},
+    helper_now: () => null, screens_now: () => ({ monitors: [['1', 0, 0, 1920, 1080, true], ['2', 1920, 0, 2560, 1440], ['3', 4480, -300, 1080, 1920]].map(([at, x, y, w, h, here = false]) => ({ at, x, y, w, h, here })), open: [], conf: settings.screens || '[{"id":1,"at":"2","full":true,"shows":["board"]},{"id":2,"at":"3","full":true,"shows":["group","next"]}]' }),
+    screen_open: ({ on }) => { if (on) real('opens a window on that monitor'); return []; }, screens_point: () => real('shows a number on each monitor'), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {},
     ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },
     printers: () => ['Label printer', 'Office printer'],
     backups: () => [now().slice(0, 10)],

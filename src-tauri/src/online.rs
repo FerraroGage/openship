@@ -209,7 +209,7 @@ fn refused(s: &Service, status: u16, text: &str) -> anyhow::Error {
     let why = [&v["message"], &v["detail"]["message"], &v["error"]["message"], &v["error"], &v["title"]].into_iter().find_map(Value::as_str).unwrap_or("");
     match status {
         401 | 403 => anyhow!(Final(format!("{n} doesn't accept the key. {}", cut(why)).trim().to_string())),
-        402 => anyhow!(Final(format!("{n} says there is no credit left on your account."))),
+        402 => anyhow!(Final(format!("{n} says there is no credit for this on your account. Credit for the app on its website doesn't count here.{}", if s.id == "fish" { " Pick Free under the voices, or add API credit there." } else { "" }))),
         400 | 404 | 422 => anyhow!(Final(format!("{n} can't use this voice. {}", cut(why)).trim().to_string())),
         429 => anyhow!("{n} is getting too many requests from your account."),
         _ => anyhow!("{n} isn't working right now ({status})."),
@@ -240,7 +240,7 @@ fn wire(near: bool) -> &'static ureq::Agent {
 fn letter(s: &Service, base: &str, voice: &str, model: &str, text: &str, pace: f32) -> (String, Option<(&'static str, String)>, Value) {
     match s.id {
         "fish" => {
-            let mut b = json!({ "text": text, "reference_id": voice, "format": "pcm", "sample_rate": RATE, "latency": "low", "normalize": false });
+            let mut b = json!({ "text": text, "reference_id": voice, "format": "pcm", "sample_rate": RATE, "latency": if model == FISH[1] { "low" } else { "balanced" }, "normalize": false });
             if pace != 1.0 {
                 b["prosody"] = json!({ "speed": two(pace) });
             }
@@ -275,7 +275,7 @@ pub fn speak(id: &str, voice: &str, model: &str, text: &str, pace: f32, on: &mut
         let why = a.body_mut().with_config().limit(20_000).read_to_string().unwrap_or_default();
         return Err(refused(s, status, &why));
     }
-    if a.headers().get("content-type").and_then(|t| t.to_str().ok()).is_some_and(|t| t.contains("json") || t.contains("html") || t.contains("mpeg")) {
+    if a.headers().get("content-type").and_then(|t| t.to_str().ok()).is_some_and(|t| t.contains("json") || t.contains("html")) {
         bail!("{} sent something other than sound.", s.name);
     }
     // A minute is far more than any sentence.
@@ -323,8 +323,9 @@ mod tests {
         let s = |id: &str| service(id).unwrap();
         let (url, head, b) = letter(s("fish"), "https://x", "abc", "nonsense", "Two mugs.", 1.0);
         assert_eq!((url.as_str(), head), ("https://x/v1/tts", Some(("model", "s3-pro-free".to_string()))));
-        assert!(b["format"] == "pcm" && b["latency"] == "low" && b["prosody"].is_null() && b["text"] == "Two mugs.");
+        assert!(b["format"] == "pcm" && b["latency"] == "balanced" && b["prosody"].is_null() && b["text"] == "Two mugs.");
         assert_eq!(letter(s("fish"), "", "abc", "s3-pro", "x", 1.1).2["prosody"]["speed"], 1.1);
+        assert_eq!(letter(s("fish"), "", "abc", "s3-pro", "x", 1.0).2["latency"], "low");
         assert!(letter(s("eleven"), "https://x", "abc", "", "x", 1.05).0.ends_with("/abc/stream?output_format=pcm_24000"));
         assert_eq!(letter(s("cartesia"), "", "abc", "", "x", 1.05).2["generation_config"]["speed"], 1.05);
         // The free model only knows one speed, and the others have their limits.

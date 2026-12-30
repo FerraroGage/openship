@@ -1,5 +1,5 @@
 'use strict';
-// The packing screens. table.html shows the same thing bigger, for the second monitor.
+// The Pack page. What stands on it can be picked (D.packset), and other monitors are in screens.js.
 const LABELS = { no: 'No labels yet', pricing: 'Getting the price…', asking: 'Waiting for your yes', buying: 'Buying labels…', printed: 'Labels printed', practice: 'Practice labels printed' };
 // The product behind a line on the packing list, when there is one.
 const itemOf = (s, t) => find(t.item) || find(S.orders.find(o => o.id === s.boxes[0]?.id)?.lines.find(l => l.name === t.name && l.options === t.options && l.sku === t.sku)?.item);
@@ -23,16 +23,24 @@ const scan = async code => {
 };
 const scanLine = s => { const n = scanOf(s); return n.bad ? `<p class="wrong" role="alert">${icon('close')}<span>${esc(n.bad)}</span>${n.stop >= 0 ? `<button class="btn" data-stop="${n.stop}">Go to its group</button>` : ''}</p>` : ''; };
 const thingPic = (s, k, size) => { const t = s.things[k], o = S.orders.find(o => o.id === s.boxes[0]?.id), n = o ? o.lines.findIndex(l => l.name === t.name && l.options === t.options && l.sku === t.sku) : -1; return n >= 0 ? linePhoto(o, n, size) : photoOf(find(t.item) || { name: t.name }, size); };
-const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map((t, k) => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n${scanOf(s).right.has(k) ? ' ok' : ''}">${t.count}${scanOf(s).right.has(k) ? icon('check') : ''}</span>${thingPic(s, k, 'xl')}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span></div>${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
+const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map((t, k) => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n${scanOf(s).right.has(k) ? ' ok' : ''}">${t.count}${scanOf(s).right.has(k) ? icon('check') : ''}</span>${onPage('packPics') ? thingPic(s, k, 'xl') : '<i></i>'}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span></div>${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
 const partsWeigh = s => { const o = S.orders.find(o => o.id === s.boxes[0]?.id), w = o && weighs(o).oz; return w ? `. The parts alone weigh ${weightShown(w)}` : ''; };
 const shopOfBox = b => shopOf(S.orders.find(o => o.id === b.id) || b);
 const title = s => s.boxes.length === 1 ? `Order ${esc(s.boxes[0].no)}` : `${s.boxes.length} orders, all the same`;
-const CMDS = [['next', 'Next', '“next one”'], ['back', 'Back', '“go back”'], ['skip', 'Skip', '“skip this one”'], ['repeat', 'Say again', '“say that again”']];
+const onPage = key => pref(key) === '1';
+// The buttons beside the big one. All but the first five have to be picked. `say` is for those that are asked for in words.
+const CMDS = [['next', 'Next', '“next one”'], ['back', 'Back', '“go back”'], ['skip', 'Skip', '“skip this one”'], ['repeat', 'Say again', '“say that again”'], ['pause', 'Pause', '“pause”'],
+  ['hold', 'Hold', '“hold this order”', 'hold this order'], ['who', 'Who is it for', '“who is it for”', 'who is it for'], ['left', 'How many left', '“how many are left”', 'how many are left'], ['slip', 'Packing slip', 'one for each box']];
+const USUALCMDS = 'next,back,skip,repeat,pause';
+const myCmds = () => { const l = (S.settings.packButtons ?? USUALCMDS).split(','); return CMDS.filter(([k]) => l.includes(k)); };
 const cmds = p => {
-  const r = p.run, s = r.stops[r.at], paused = r.mode === 'paused';
+  const r = p.run, s = r.stops[r.at], paused = r.mode === 'paused', hint = t => onPage('packWords') ? `<small>${t}</small>` : '';
   const main = r.quote ? `<button class="btn go" data-do="buy">Buy for ${money(r.quote.total)}<small>“pay for the labels”</small></button><button class="btn" data-do="cancel">Don’t buy<small>“cancel”</small></button>`
-    : `<button class="btn go" data-do="print"${paused || ['pricing', 'buying'].includes(s.labels) ? ' disabled' : ''}>${['printed', 'practice'].includes(s.labels) ? 'Print again' : `Print label${s.boxes.length > 1 ? 's' : ''}`}<small>“print labels”</small></button>`;
-  return `<div class="cmds">${main}${CMDS.map(([k, t, w]) => `<button class="btn" data-do="${k}"${paused ? ' disabled' : ''}>${t}<small>${w}</small></button>`).join('')}<button class="btn" data-do="${paused ? 'continue' : 'pause'}">${paused ? 'Continue<small>“keep going”</small>' : 'Pause<small>“pause”</small>'}</button></div>`;
+    : `<button class="btn go" data-do="print"${paused || ['pricing', 'buying'].includes(s.labels) ? ' disabled' : ''}>${['printed', 'practice'].includes(s.labels) ? 'Print again' : `Print label${s.boxes.length > 1 ? 's' : ''}`}${hint('“print labels”')}</button>`;
+  // Paused has to have a way out, whatever was picked.
+  const l = myCmds().filter(([k]) => k !== 'pause' || !paused).map(([k, t, w, say_]) => `<button class="btn" ${k === 'slip' ? `data-slips="${s.boxes.map(b => b.id)}"` : say_ ? `data-packsay="${say_}"` : `data-do="${k}"`}${paused ? ' disabled' : ''}>${t}${hint(w)}</button>`);
+  if (paused) l.push(`<button class="btn" data-do="continue">Continue${hint('“keep going”')}</button>`);
+  return `<div class="cmds${onPage('packWords') ? '' : ' bare'}">${main}${l.join('')}</div>`;
 };
 // On a phone the panel with the voice is far down, so whether it listens stands at the top too, and can be changed there.
 const micChip = p => {
@@ -56,37 +64,48 @@ const voiceCard = () => {
 };
 // The board, with this app's own pictures and icons.
 const packBoard = p => board(p, { pic: thingPic, mark: b => logo(shopOfBox(b)) });
-const extras = () => `<section class="panel"><h2>Two monitors and phone</h2><p class="dim" style="margin-top:4px">Pack on one monitor and see everything that’s ready, printed and packed on the other. Or carry the list on your phone.</p><div class="acts"><button class="btn" data-monitors>${icon('screen')}Two monitors</button><button class="btn" data-phone>${icon('phone')}Link a phone</button></div></section>`;
+const extras = () => `<section class="panel"><h2>Monitors and phone</h2><p class="dim" style="margin-top:4px">Put the board, the next groups or the big list on as many monitors as you have. Or carry the list on your phone.</p><div class="acts"><button class="btn" data-monitors>${icon('screen')}Monitors</button><button class="btn" data-phone>${icon('phone')}Link a phone</button></div></section>`;
+// What can be packed by itself: what is due, and each store.
+const packSets = wait => {
+  const soon = wait.filter(o => o.due && hoursLeft(o) < 24), shops = [...new Set(wait.map(shopOf))], one = wait.filter(o => o.lines.length === 1 && o.lines[0].count === 1);
+  const l = [soon.length && soon.length < wait.length && ['Due by tomorrow', soon], one.length && one.length < wait.length && ['One part each', one], one.length && one.length < wait.length && ['More than one part', wait.filter(o => !one.includes(o))], ...(shops.length > 1 ? shops.map(k => [STORE[k] || k, wait.filter(o => shopOf(o) === k)]) : [])].filter(Boolean);
+  return l.length ? `<div class="sets"><span class="dim">Or only</span>${l.map(([n, o]) => `<button class="btn" data-packthese="${o.map(o => o.id)}">${esc(n)} <b>${o.length}</b></button>`).join('')}</div>` : '';
+};
+const farBar = r => {
+  const at = b => { const t = S.orders.find(o => o.id === b.id)?.packedAt; return t ? new Date(/Z|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(' ', 'T')}Z`).getTime() : 0; }, g = progress(r, at);
+  return `<div class="farbar"><div class="track"><i style="width:${g.all ? g.done / g.all * 100 : 0}%"></i></div><span><b>${g.done}</b> of ${g.all} packed${g.hour && g.left ? `<span class="dim">, ${g.hour} an hour, about ${g.mins < 60 ? many(g.mins, 'minute') : `${round(g.mins / 60, 1)} hours`} to go</span>` : ''}</span></div>`;
+};
 V.pack = () => {
   const p = S.pack, r = p?.run;
   if (!r) {
     const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), n = new Set(wait.map(o => o.key)).size;
-    return `<div class="page"><div class="head"><h1>Pack</h1><span class="grow"></span>${practiceBtn()}</div><div class="ready"><section class="panel hero"><div><strong>${wait.length}</strong><p>${wait.length === 1 ? 'order' : 'orders'} to pack${n && n < wait.length ? `, in ${n} groups` : ''}</p></div>${wait.length ? '<button class="btn go" data-packthese="all">Start packing</button>' : S.orders.length ? '<button class="btn" data-view="orders">See orders</button>' : '<button class="btn go" data-view="stores">Connect a store</button>'}</section>${voiceCard()}${talkPanel()}${extras()}
+    return `<div class="page"><div class="head"><h1>Pack</h1><span class="grow"></span>${practiceBtn()}</div><div class="ready"><section class="panel hero"><div><strong>${wait.length}</strong><p>${wait.length === 1 ? 'order' : 'orders'} to pack${n && n < wait.length ? `, in ${n} groups` : ''}</p></div>${wait.length ? '<button class="btn go" data-packthese="all">Start packing</button>' : S.orders.length ? '<button class="btn" data-view="orders">See orders</button>' : '<button class="btn go" data-view="stores">Connect a store</button>'}${wait.length ? packSets(wait) : ''}</section>${voiceCard()}${talkPanel()}${extras()}
       <section class="panel" style="grid-column:span 2"><div class="split"><h2>What you can say</h2><button class="btn" data-guide>See everything</button></div><div class="two2" style="margin-top:8px;gap:4px 24px">${[['Print labels', 'prints for the whole group'], ['Next one', 'marks it packed and goes on'], ['Skip this one', 'leaves it for the end'], ['Go back', 'to the one before'], ['Pause, then keep going', 'stops until you’re back'], ['Say that again', 'reads it out once more'], ['It weighs twelve ounces', 'sets the weight of the box'], ['Where are the drain pumps?', 'finds a part or an order'], ['How many are left?', 'counts what’s still to pack'], ['Or scan a part', 'checks that it’s the right one'], ['Pay for the labels', 'only works right after a price is read out']].map(([a, b]) => `<p><b>${a}</b> <span class="dim">${b}</span></p>`).join('')}</div></section></div></div>`;
   }
   const s = r.stops[r.at], left = sum(r.stops.filter(x => !x.done).map(x => x.boxes.length));
   const now = r.mode === 'finished' || !s ? `<section class="now"><div class="see"><h2 class="x">${left ? 'End of the list' : 'All packed'}</h2><p>${left ? `${many(r.stops.filter(x => !x.done).length, 'group')} left for later.` : 'Everything on this list is done.'}</p>${offer(p)}<div class="acts">${left ? '<button class="btn go" data-do="back">Go back to them</button>' : ''}<button class="btn${left ? '' : ' go'}" data-endpack>Finish</button></div></div></section>`
     : `<section class="now"><div class="see"><div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}${r.quote?.service ? `, ${esc(r.quote.service)}` : ''}</span></div>${offer(p)}<h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}
       <div class="split" style="justify-content:flex-start;flex-wrap:wrap"><label for="w">Weight</label><input id="w" data-weigh="${esc(s.key)}" inputmode="decimal" style="width:90px" value="${weightBox(s.parcel?.ounces)}"><span class="dim">${inGrams() ? 'grams' : 'ounces'}${s.parcel ? `, in a ${sizeBox(s.parcel.long)} × ${sizeBox(s.parcel.wide)} × ${sizeBox(s.parcel.high)} ${inCm() ? 'cm' : 'in'} box` : ` for each box${partsWeigh(s)}`}</span></div>
-      <div class="boxes sm">${s.boxes.slice(0, 8).map(b => `<span class="at">${logo(shopOfBox(b))}<span>${esc(b.no)} <span class="dim">${esc(b.name)}</span></span></span>`).join('')}${s.boxes.length > 8 ? `<span class="dim">and ${s.boxes.length - 8} more</span>` : ''}</div></div>${cmds(p)}</section>`;
+      ${onPage('packWho') ? `<div class="boxes sm">${s.boxes.slice(0, 8).map(b => `<span class="at">${logo(shopOfBox(b))}<span>${esc(b.no)} <span class="dim">${esc(b.name)}</span></span></span>`).join('')}${s.boxes.length > 8 ? `<span class="dim">and ${s.boxes.length - 8} more</span>` : ''}</div>` : ''}</div>${cmds(p)}</section>`;
   const onBoard = pref('packShows') === 'board';
-  return `<div class="col"><div class="head"><h1>Pack</h1><div class="views wide" role="group" aria-label="What to show">${[['', 'Now'], ['board', 'Board']].map(([k, t]) => `<button data-packshows="${k}" aria-pressed="${onBoard === !!k}">${t}</button>`).join('')}</div><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${micChip(p)}${practiceBtn()}<button class="btn" data-monitors>${icon('screen')}Two monitors</button><button class="btn" data-phone>${icon('phone')}Phone</button><button class="btn" data-endpack>Stop packing</button></div>
-    <div class="pack${onBoard ? ' boarded' : ''}"><div class="col" style="grid-template-rows:minmax(0,1fr) auto">${onBoard ? packBoard(p) : now}<section class="panel">${talkBar()}<div class="voicebar"><span class="mic${p.listening ? ' on' : ''}" title="${esc(p.mic?.name || '')}">${icon('mic')}</span>${p.voice ? (p.listening ? '<div class="lvl" role="presentation"><i id="lvl"></i></div>' : '<span class="grow dim nw">Reading out loud, not listening</span>') : `<span class="grow dim nw">${p.starting ? 'Starting the voice…' : 'The voice is off'}</span>`}
+  return `<div class="col"><div class="head"><h1>Pack</h1><div class="views wide" role="group" aria-label="What to show">${[['', 'Now'], ['board', 'Board']].map(([k, t]) => `<button data-packshows="${k}" aria-pressed="${onBoard === !!k}">${t}</button>`).join('')}</div><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${micChip(p)}${practiceBtn()}<button class="btn" data-packset aria-label="Set up this page">${icon('gear')}<span>Set up</span></button><button class="btn" data-monitors>${icon('screen')}Monitors</button><button class="btn" data-phone>${icon('phone')}Phone</button><button class="btn" data-endpack>Stop packing</button>${onPage('packFar') ? farBar(r) : ''}</div>
+    <div class="packbox${innerHeight / (+pref('packSize') || 1) < 820 ? ' tight' : ''}" style="zoom:${+pref('packSize') || 1}"><div class="pack${onBoard || pref('packList') === 'none' ? ' boarded' : pref('packList') === 'left' ? ' left' : ''}"><div class="col" style="grid-template-rows:minmax(0,1fr) auto">${onBoard ? packBoard(p) : now}${onPage('packVoice') ? `<section class="panel">${talkBar()}<div class="voicebar"><span class="mic${p.listening ? ' on' : ''}" title="${esc(p.mic?.name || '')}">${icon('mic')}</span>${p.voice ? (p.listening ? '<div class="lvl" role="presentation"><i id="lvl"></i></div>' : '<span class="grow dim nw">Reading out loud, not listening</span>') : `<span class="grow dim nw">${p.starting ? 'Starting the voice…' : 'The voice is off'}</span>`}
       ${S.voices && !S.voices.ready ? '<button class="btn" data-endpack>Set up voice</button>' : p.starting ? '' : p.listening ? '<button class="btn" data-quiet>Turn off</button>' : '<button class="btn" data-listen="1">Turn on voice</button>'}<button class="btn" data-guide>What to say</button><form id="type" style="flex:1 1 170px"><input id="typed" placeholder="Or type it" aria-label="Type a command or a question" autocomplete="off"></form></div>
-      ${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}<p style="margin-top:8px;min-height:22px">${esc(p.saying)}</p>${heard(p)}</section></div>
-    ${onBoard ? '' : `<aside class="pane stops">${r.stops.map((x, i) => `<button data-stop="${i}"${i === r.at && r.mode !== 'finished' ? ' aria-current="true"' : ''}><span class="n">${x.done ? `<span class="dn">${icon('check')}</span>` : x.boxes.length}</span><span>${x.things.map(t => `${t.count > 1 ? `${t.count} × ` : ''}${esc(t.name)}`).join(', ')}<small>${x.done ? 'Packed' : x.skipped ? 'Left for later' : x.boxes.length === 1 ? esc(x.boxes[0].name) : `${x.boxes.length} boxes`}</small></span></button>`).join('')}</aside>`}</div></div>`;
+      ${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}<p style="margin-top:8px;min-height:22px">${esc(p.saying)}</p>${heard(p)}</section>` : p.trouble || p.mic?.woe || p.speakers?.woe ? `<section class="panel">${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn">${esc(p.trouble)}</p>` : ''}</section>` : ''}</div>
+    ${onBoard || pref('packList') === 'none' ? '' : `<aside class="pane stops">${r.stops.map((x, i) => `<button data-stop="${i}"${i === r.at && r.mode !== 'finished' ? ' aria-current="true"' : ''}><span class="n">${x.done ? `<span class="dn">${icon('check')}</span>` : x.boxes.length}</span><span>${x.things.map(t => `${t.count > 1 ? `${t.count} × ` : ''}${esc(t.name)}`).join(', ')}<small>${x.done ? 'Packed' : x.skipped ? 'Left for later' : x.boxes.length === 1 ? esc(x.boxes[0].name) : `${x.boxes.length} boxes`}</small></span></button>`).join('')}</aside>`}</div></div></div>`;
 };
-// Two monitors: what each one shows. The little screens are pictures of that.
-D.monitors = () => {
-  const m = S.monitors || {}, one = (key, mine, all) => all.map(([v, t, d]) => `<button class="mon" data-${key.toLowerCase()}="${v}" aria-pressed="${mine === v}"><span class="scr ${d}" aria-hidden="true">${d === 'b' ? '<i></i><i></i><i></i>' : '<i></i>'}</span>${t}</button>`).join('');
-  return `<h2>Two monitors</h2><p class="dim">${m.count > 1 ? 'Windows shows a second monitor. The packing screen fills it.' : 'Windows shows one monitor right now. The packing screen opens as a window, and you can drag it anywhere.'}</p>
-    <div class="mons"><section><h3>This monitor</h3>${one('packShows', pref('packShows'), [['', 'The group on the table', 'g'], ['board', 'The board', 'b']])}</section><section><h3>The other monitor</h3>${one('secondShows', pref('secondShows'), [['list', 'The group, in big letters', 'g'], ['board', 'The board', 'b']])}</section></div>
-    <p class="dim sm">The board shows what’s ready to ship, what has its label, and what’s packed. It changes as you talk.</p>
-    <div class="acts">${m.open ? '<button class="btn go" data-shut>Done</button><button class="btn" data-screen="">Close the other screen</button>' : '<button class="btn go" data-screen="1">Open the other screen</button><button class="btn" data-shut>Done</button>'}</div>`;
+// Setting the page up, with the page behind it changing along.
+D.packset = () => {
+  const row = k => settingRow(setBy.get(k)), on = myCmds().map(c => c[0]);
+  return `<h2>Set up the Pack page</h2><div class="setrows in">${['packShows', 'packSize', 'packOrder', 'packList'].filter(k => SETTINGS.includes(setBy.get(k))).map(row).join('')}</div>
+    <h3 style="margin-top:16px">Show</h3><div class="chips">${['packFar', 'packPics', 'packWho', 'packWords', 'packVoice'].map(k => `<button data-packtoggle="${k}" aria-pressed="${onPage(k)}">${setBy.get(k).label}</button>`).join('')}</div>
+    <h3 style="margin-top:16px">Buttons</h3><p class="dim sm">Every command still works by voice, also without its button.</p><div class="chips">${CMDS.map(([k, n]) => `<button data-packbutton="${k}" aria-pressed="${on.includes(k)}">${n}</button>`).join('')}</div>
+    <div class="acts"><button class="btn go" data-shut>Done</button><button class="btn" data-packplain>Put it back to normal</button></div>`;
 };
+const PACKKEYS = ['packShows', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice'];
 Object.assign(A, {
   do: what => invoke('pack_do', { what }),
-  async packthese(ids) { S.view = 'pack'; quiet(); draw(); await invoke('pack_start', { ids: ids === 'all' ? null : nums(ids) }); if (pref('bigScreen') === '1') invoke('big_screen', { open: true }).catch(e => say(String(e))); S.voices ||= await invoke('voices'); if (S.voices.ready && !S.pack?.voice && pref('autoVoice') === '1') await A.listen('1'); },
+  async packthese(ids) { S.view = 'pack'; quiet(); draw(); await invoke('pack_start', { ids: ids === 'all' ? null : nums(ids) }); if (pref('bigScreen') === '1') invoke('screen_open', { id: null, on: true }).catch(e => say(String(e))); S.voices ||= await invoke('voices'); if (S.voices.ready && !S.pack?.voice && pref('autoVoice') === '1') await A.listen('1'); },
   async endpack() { await invoke('pack_end'); await reload(); await again(); },
   stop: i => invoke('pack_jump', { to: +i }),
   async getvoice() {
@@ -96,10 +115,12 @@ Object.assign(A, {
   stopget: () => invoke('voice_stop'),
   async listen(on) { try { await invoke('voice_on', { listen: !!on }); } finally { S.pack = await invoke('pack_view'); draw(); } if (S.pack.run) await invoke('pack_do', { what: 'repeat' }); },
   async quiet() { await invoke('voice_off'); },
-  async screen(on) { S.monitors = { ...S.monitors, open: await invoke('big_screen', { open: !!on }) }; if (S.dialog?.kind === 'monitors') draw(); },
   async packshows(v) { const done = setting('packShows', v); draw(); await done; },
-  async secondshows(v) { const done = setting('secondShows', v); draw(); await done; },
-  async monitors() { S.dialog = { kind: 'monitors' }; S.monitors = await invoke('monitors'); draw(); },
+  packset() { S.dialog = { kind: 'packset' }; draw(); },
+  async packtoggle(k) { const done = setting(k, onPage(k) ? '0' : '1'); draw(); await done; },
+  async packbutton(k) { const l = myCmds().map(c => c[0]), done = setting('packButtons', CMDS.map(c => c[0]).filter(c => c === k ? !l.includes(k) : l.includes(c)).join()); draw(); await done; },
+  async packplain() { for (const k of PACKKEYS) if (pref(k) !== setBy.get(k).start) await setting(k, setBy.get(k).start); await setting('packButtons', USUALCMDS); draw(); },
+  packsay: text => invoke('pack_type', { text }),
   async phone() { S.dialog = { kind: 'phone' }; draw(); try { Object.assign(S.dialog, await invoke('phone_on')); } catch (e) { S.dialog.bad = String(e); } draw(); },
   async unphone() { await invoke('phone_off'); A.shut(); },
 });

@@ -164,7 +164,6 @@ pub fn view(s: &App) -> Value {
         "mic": &*p.mic.lock().unwrap(),
         "speakers": &*p.out.lock().unwrap(),
         "phone": p.phone.lock().unwrap().as_ref().map(|l| l.url.clone()),
-        "second": setting(s, "secondShows"),
     })
 }
 
@@ -514,7 +513,7 @@ fn stack<T: Clone>(labels: Vec<T>, slips: Vec<T>, copies: usize) -> Vec<T> {
 pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     let s = st(app);
     let all = s.with(|d| if ids.is_some() { d.orders(ids.as_deref()) } else { d.orders_shown() })?;
-    let mut run = Run::new(&all);
+    let mut run = Run::sorted(&all, &setting(&s, "packOrder"));
     run.whole = ids.is_none();
     run.knows(s.with(|d| d.on_table(&[]))?.iter().map(|o| o.id));
     run.fast = setting(&s, "fast") == "1";
@@ -849,16 +848,22 @@ pub fn say_here(app: &AppHandle, text: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn try_voice(app: &AppHandle, voice: &str) -> Result<()> {
+/// Says something with a voice. For an online one, gives back how many thousandths of a second it took to begin.
+pub fn try_voice(app: &AppHandle, voice: &str) -> Result<Option<u64>> {
     let s = st(app);
     if s.station.voice.lock().unwrap().is_none() {
         voice_on(app, false)?;
     }
-    if let Some(v) = &*s.station.voice.lock().unwrap() {
+    let tone = Tone { voice: crate::voices::known(voice), ..tone(&s) };
+    let booth = s.station.voice.lock().unwrap().as_ref().map(|v| {
         v.forgive();
-        v.say(crate::voices::SAMPLE, Tone { voice: crate::voices::known(voice), ..tone(&s) });
+        v.booth()
+    });
+    let took = booth.map(|b| b.fetch(crate::voice::sentences(crate::voices::SAMPLE), &tone)).transpose()?.flatten();
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.say(crate::voices::SAMPLE, tone);
     }
-    Ok(())
+    Ok(took.map(|d| d.as_millis() as u64))
 }
 
 /// Something asked for from another device. It can do everything here except pay, also when Settings allow

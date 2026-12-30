@@ -151,7 +151,12 @@ const KEYS: &str = "▁S K I P :1.5 #0.15 @skip
 ▁S K I P ▁THIS ▁ONE :1.5 #0.15 @skip_this_one
 ▁PA U SE :1.5 #0.15 @pause
 ▁HO L D ▁ON :1.5 #0.2 @hold_on
+▁HA NG ▁ON :1.5 #0.2 @hang_on
 ▁CON T IN U E :1.5 #0.15 @continue
+▁UN ▁PA U SE :1.5 #0.2 @unpause
+▁UN P A U SE :1.5 #0.2 @unpause
+▁RE S U ME :1.5 #0.2 @resume
+▁I ' M ▁BACK :1.5 #0.2 @im_back
 ▁KEEP ▁GOING :1.5 #0.2 @keep_going
 ▁GO ▁BACK :1.5 #0.15 @go_back
 ▁NEXT :1.5 #0.2 @next
@@ -419,6 +424,9 @@ impl Voice {
     pub fn secrets(&self, s: Secrets) {
         self.booth.secrets(s);
     }
+    pub fn booth(&self) -> Arc<Booth> {
+        self.booth.clone()
+    }
     pub fn forgive(&self) {
         self.booth.forgive();
     }
@@ -564,25 +572,35 @@ mod tests {
     #[test]
     #[ignore]
     fn hears_what_it_says() {
-        hears(&["supertonic:0", "supertonic:3", "supertonic:6", "supertonic:9"]);
+        hears(&["supertonic:0", "supertonic:3", "supertonic:6", "supertonic:9"], &LINES);
+    }
+
+    /// The many ways to stop for a moment and to go on.
+    #[test]
+    #[ignore]
+    fn hears_every_pause() {
+        let stop = ["Pause.", "Hold on.", "Hold on a second.", "Hold up.", "Hang on.", "Wait.", "Wait a second.", "One second.", "One moment.", "Give me a minute.", "Stop.", "Take a break.", "I'll be right back."];
+        let go = ["Unpause.", "Continue.", "Resume.", "Keep going.", "Go on.", "Go ahead.", "Carry on.", "Let's go.", "I'm back.", "Okay, I'm ready.", "Start again.", "Back to work.", "Where were we?"];
+        let all: Vec<_> = stop.iter().map(|s| (*s, "Pause")).chain(go.iter().map(|s| (*s, "Continue"))).collect();
+        hears(&["supertonic:0", "supertonic:3", "supertonic:6"], &all);
     }
 
     /// The same with the extra voices. They have to be there: gets_more_voices puts them into OPENSHIP_VOICE.
     #[test]
     #[ignore]
     fn hears_what_the_others_say() {
-        hears(&["kokoro:3", "kokoro:2", "kokoro:16", "kokoro:14"]);
+        hears(&["kokoro:3", "kokoro:2", "kokoro:16", "kokoro:14"], &LINES);
     }
 
-    fn hears(voices: &[&str]) {
+    const LINES: [(&str, &str); 21] = [("Skip this one.", "Skip"), ("Skip.", "Skip"), ("Pause.", "Pause"), ("Keep going.", "Continue"), ("Go back.", "Back"), ("Add them.", "Add"), ("Add it.", "Add"), ("Not now.", "Later"), ("Print labels.", "Print"), ("Pay for the labels.", "Buy"), ("Buy the labels.", "Buy"), ("Buy the label.", "Buy"), ("Next.", "Next"), ("Next one.", "Next"), ("Say that again.", "Repeat"), ("All packed.", "Next"), ("Did you skip lunch today?", ""), ("My back hurts.", ""), ("We should print labels tomorrow after school.", ""), ("Paws off that box, please.", ""), ("Where did I put the tape?", "")];
+    fn hears(voices: &[&str], lines: &[(&str, &str)]) {
         let home = home(Path::new("/nowhere"));
         let (scribe, mut ears) = (Scribe::new(&home).unwrap(), Ears::new(&home).unwrap());
         let mut bad = vec![];
-        let lines = [("Skip this one.", "Skip"), ("Skip.", "Skip"), ("Pause.", "Pause"), ("Keep going.", "Continue"), ("Go back.", "Back"), ("Add them.", "Add"), ("Add it.", "Add"), ("Not now.", "Later"), ("Print labels.", "Print"), ("Pay for the labels.", "Buy"), ("Buy the labels.", "Buy"), ("Buy the label.", "Buy"), ("Next.", "Next"), ("Next one.", "Next"), ("Say that again.", "Repeat"), ("All packed.", "Next"), ("Did you skip lunch today?", ""), ("My back hurts.", ""), ("We should print labels tomorrow after school.", ""), ("Paws off that box, please.", ""), ("Where did I put the tape?", "")];
         let (mut n, mut slow) = (0, Duration::ZERO);
         for voice in voices {
             let reader = crate::voices::reader(&home, voice);
-            for (say, want) in lines {
+            for &(say, want) in lines {
                 let (a, r) = reader(say);
                 let mut s = vec![0.0; 6000];
                 s.extend(resample(&a, r, 16000));

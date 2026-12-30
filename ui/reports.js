@@ -125,7 +125,7 @@ const backs = list => {
 const standsOut = (list, now, was, p, r) => {
   const out = [], up = s => s[0].toUpperCase() + s.slice(1), kinds = tally(list, x => x.i?.kind || '').filter(x => x.k), best = kinds.filter(x => x.gain > 0).sort((a, b) => b.gain - a.gain)[0], most = kinds.sort((a, b) => b.n - a.n)[0];
   if (best) out.push(`${up(plural(best.k))} made the most ${p.name}, ${money(best.gain)} after cost.`);
-  else if (most) out.push(`${up(plural(most.k))} sold the most ${p.name}, ${most.n.toLocaleString()} of them.`);
+  else if (most) out.push(`Frequently sold ${p.name}: ${esc(plural(most.k))}, ${most.n.toLocaleString()} of them.`);
   const { out: none, soon } = runOut(r);
   if (none) out.push(`${many(none, 'part')} that still ${none === 1 ? 'sells' : 'sell'} ${none === 1 ? 'has' : 'have'} none to spare${soon ? `, and ${soon} more will run out within 2 weeks` : ''}.`);
   else if (soon) out.push(`${many(soon, 'part')} will run out within 2 weeks.`);

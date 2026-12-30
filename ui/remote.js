@@ -4,7 +4,7 @@
 window.__TAURI__ || (() => {
   const NO = 'Do this on the PC.', OFF = 'This link was turned off. Scan the new code on the PC.', LOST = 'Can’t reach the PC. Check that OpenShip is open there and that both are on the same Wi-Fi.';
   // How things look is kept on this device, so that it doesn't change the PC. It starts from what the PC has.
-  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays'];
+  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice', 'packButtons'];
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
   // Clicks that only the PC takes. The first group leaves a line behind, the others are just not there.
   const TOLD = { ordersfile: NO, make: 'Send these to eBay on the PC.' };

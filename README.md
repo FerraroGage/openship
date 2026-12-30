@@ -11,7 +11,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
 - Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.
-- Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. It can fill a second monitor.
+- Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too.
 - Works from a phone on the same Wi-Fi: scan a code, and it opens in the browser. With the Android app, the phone is also the microphone and the speaker.
 - Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
 
@@ -57,6 +57,6 @@ npx @tauri-apps/cli@2 build
 
 ## License
 
-[MIT](LICENSE). You can use, change and share it, and sell it too, as long as the license text stays with it.
+[PolyForm Perimeter 1.0.0](LICENSE). You can read the code, use the app for free, also in your shop, and change it for yourself. You can't use it to make a product that competes with OpenShip, free or paid. Copies have to keep the license and the copyright line. Versions up to 0.5.1 came out under the MIT license.
 
 The typeface, the voices and the word list are other people's work. See [NOTICES.md](NOTICES.md).

@@ -11,6 +11,7 @@
 const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'Products', 'Stores', 'Look', 'Updates and data', 'Advanced'];
 const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
 // Only the stores that someone really sells at.
+const packAgain = () => { if (S.view === 'pack') draw(); };
 const sells = k => S.stores.some(s => s.id === k && s.linked) || S.orders.some(o => shopOf(o) === k);
 const voiceReady = () => !!S.voices?.ready;
 const SETTINGS = [
@@ -32,9 +33,14 @@ const SETTINGS = [
   { key: 'groupOrders', group: 'Packing', sub: 'List of orders', label: 'Group matching orders', help: 'Orders with exactly the same things stand together in the list.', type: 'switch', start: '1' },
   { key: 'orderView', group: 'Packing', sub: 'List of orders', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple medium most compact view rows photos pictures', options: [['', 'Simple, one line each'], ['full', 'Medium, with details'], ['most', 'Most, with a picture of every part']] },
   { key: 'orderSort', group: 'Packing', sub: 'List of orders', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
-  { key: 'packShows', group: 'Packing', sub: 'While packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']] },
-  { key: 'secondShows', group: 'Packing', sub: 'While packing', label: 'While packing, the second monitor shows', type: 'choice', start: 'board', words: 'board big screen dual two', options: [['board', 'The board'], ['list', 'The group on the table, in big letters']] },
-  { key: 'bigScreen', group: 'Packing', sub: 'While packing', label: 'Open the second monitor when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors' },
+  { key: 'packShows', group: 'Packing', sub: 'While packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']], after: () => packAgain() },
+  { key: 'packOrder', group: 'Packing', sub: 'While packing', label: 'Pack in this order', help: 'Counts from the next time you press Start packing.', type: 'choice', start: '', words: 'sort route walk shelf', options: [['', 'By shelf, so you walk less'], ['big', 'Biggest groups first'], ['due', 'Ship by, soonest first'], ['old', 'Oldest orders first']] },
+  { key: 'bigScreen', group: 'Packing', sub: 'While packing', label: 'Open the other monitors when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors second' },
+  // What stands on the Pack page. The page draws itself again right away, also behind the open window.
+  { key: 'packSize', group: 'Packing', sub: 'The Pack page', label: 'Size', type: 'range', min: .8, max: 1.5, step: .05, start: '1', words: 'bigger smaller zoom', after: v => { const e = $('.packbox'); if (e) e.style.zoom = v; } },
+  { key: 'packList', group: 'Packing', sub: 'The Pack page', label: 'The whole list', type: 'choice', start: '', options: [['', 'On the right'], ['left', 'On the left'], ['none', 'Hidden']], after: () => packAgain() },
+  ...[['packFar', 'How far you are', 'progress bar speed time left'], ['packPics', 'Pictures', 'photos'], ['packWho', 'Who it’s for', 'buyers names orders'], ['packWords', 'What to say, on the buttons', 'hints commands'], ['packVoice', 'The voice, and what it heard', 'microphone typing']]
+    .map(([key, label, words]) => ({ key, group: 'Packing', sub: 'The Pack page', label, type: 'switch', start: '1', words, after: () => packAgain() })),
 
   { key: 'words', group: 'Voice', block: 'How much it says', label: 'How much it says', type: 'choice', start: '3', options: () => WORDS.map(([k, t]) => [k, t]), words: 'talk less more quiet short simple detailed read out places part numbers' },
   { key: 'autoVoice', group: 'Voice', label: 'Turn the voice on when packing starts', type: 'switch', start: '0' },

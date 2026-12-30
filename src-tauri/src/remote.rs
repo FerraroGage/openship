@@ -51,12 +51,12 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "backups", "restore", "open_page", "check_update", "install_update", "big_screen", "monitors", "phone_on", "phone_off", "phone_allow",
+    "set", "mockup", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
 ];

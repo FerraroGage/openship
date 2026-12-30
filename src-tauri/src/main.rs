@@ -19,6 +19,7 @@ mod photos;
 mod practice;
 mod printer;
 mod remote;
+mod screens;
 mod ship;
 mod sound;
 mod station;
@@ -166,7 +167,7 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
         "words" => station::tune(&s),
-        "secondShows" => station::show(&app),
+        "screens" => screens::changed(&app),
         _ => {}
     }
     if sound::KEYS.contains(&key.as_str()) {
@@ -728,7 +729,7 @@ fn voice_off(app: AppHandle) {
 }
 
 #[tauri::command(async)]
-fn voice_try(app: AppHandle, voice: String) -> Out<()> {
+fn voice_try(app: AppHandle, voice: String) -> Out<Option<u64>> {
     say(station::try_voice(&app, &voice))
 }
 
@@ -781,45 +782,6 @@ fn phone_allow() -> Out<()> {
 #[tauri::command(async)]
 fn phone_off(app: AppHandle) {
     remote::off(&app);
-}
-
-/// The big screen for the packing table, on the second monitor when there is one.
-#[tauri::command(async)]
-fn big_screen(app: AppHandle, open: bool) -> Out<bool> {
-    if let Some(w) = app.get_webview_window("table") {
-        if !open {
-            w.close().map_err(|e| e.to_string())?;
-            return Ok(false);
-        }
-        let _ = w.set_focus();
-        return Ok(true);
-    }
-    if !open {
-        return Ok(false);
-    }
-    let main = app.get_webview_window("main").ok_or("The window is gone.")?;
-    let on = main.current_monitor().ok().flatten().map(|m| *m.position());
-    let other = main.available_monitors().unwrap_or_default().into_iter().find(|m| Some(*m.position()) != on);
-    let b = tauri::WebviewWindowBuilder::new(&app, "table", tauri::WebviewUrl::App("table.html".into())).title("OpenShip packing screen").inner_size(1100.0, 700.0).min_inner_size(560.0, 400.0);
-    let w = b.build().map_err(|e| e.to_string())?;
-    if let Some(m) = &other {
-        let _ = w.set_position(*m.position());
-        let _ = w.set_fullscreen(true);
-    }
-    Ok(true)
-}
-
-#[derive(Serialize)]
-struct Monitors {
-    count: usize,
-    /// Whether the packing screen is open.
-    open: bool,
-}
-
-#[tauri::command]
-fn monitors(app: AppHandle) -> Monitors {
-    let count = app.get_webview_window("main").and_then(|w| w.available_monitors().ok()).map_or(1, |m| m.len().max(1));
-    Monitors { count, open: app.get_webview_window("table").is_some() }
 }
 
 #[derive(Deserialize)]
@@ -977,6 +939,10 @@ fn main() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    // Many commands wait for the web or the disk on one of these threads. With only one for each core, as it is by
+    // itself, four slow answers would hold up everything else.
+    let threads = tokio::runtime::Builder::new_multi_thread().worker_threads(24).enable_all().build().expect("no threads");
+    tauri::async_runtime::set(threads.handle().clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
@@ -985,7 +951,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_filter(|l| !l.starts_with("point-")).build())
         .setup(|app| {
             let app2 = app.handle().clone();
             let dir = match std::env::var_os("OPENSHIP_DATA") {
@@ -1061,7 +1027,7 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, big_screen, monitors,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

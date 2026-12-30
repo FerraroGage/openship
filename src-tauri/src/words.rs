@@ -61,8 +61,9 @@ const COMMANDS: &[(Cmd, &[&str])] = &[
     (Cmd::Cancel, &["cancel", "cancel that", "cancel it", "cancels", "canceled", "cancelled", "never mind", "nevermind", "dont buy them", "do not buy them", "no"]),
     (Cmd::Next, &["next", "next one", "next order", "next group", "next box", "packed", "all packed", "its packed", "pact", "all pact", "all pack", "done", "all done", "thats done", "ready for the next one"]),
     (Cmd::Skip, &["skip", "skip it", "skip this", "skip this one", "skip that", "skip that one", "skip this order", "skip this group"]),
-    (Cmd::Pause, &["pause", "pause it", "pause packing", "hold on", "wait a minute", "hang on", "take a break"]),
-    (Cmd::Continue, &["continue", "continue packing", "keep going", "carry on", "resume", "start again", "lets go", "im back", "im ready", "unpause"]),
+    (Cmd::Pause, &["pause", "pause it", "pause packing", "pause that", "pause for a second", "pause for a minute", "hold on", "hold on a second", "hold on a minute", "hold up", "hang on", "hang on a second", "hang on a minute", "wait", "wait up", "wait a second", "wait a minute", "wait a moment", "one second", "one minute", "one moment", "just a second", "just a minute", "just a moment", "give me a second", "give me a minute", "give me a moment", "stop", "stop for now", "stop for a second", "stop for a minute", "stop packing", "take a break", "i need a break", "time for a break", "break time", "lunch break", "be right back", "ill be right back", "i have to go"]),
+    // The last ones are how the listener sometimes writes "unpause" down.
+    (Cmd::Continue, &["keep going", "keep packing", "continue", "continue packing", "carry on", "go on", "go ahead", "resume", "resume packing", "unpause", "unpause it", "start again", "start packing", "start packing again", "start back up", "lets go", "lets get going", "lets pack", "im back", "im here", "im ready", "im good", "ready to go", "ready to pack", "back to work", "back to packing", "where were we", "where was i", "pick it back up", "un pause", "un pause it", "unpaused", "un paused", "on pause", "unpausing"]),
     (Cmd::Back, &["back", "go back", "back up", "go back one", "previous", "previous one", "last one again"]),
     (Cmd::Repeat, &["repeat", "repeat that", "say that again", "say it again", "say again", "again", "one more time", "what was that", "what did you say", "read it again", "pardon"]),
     // These two only do something while the app offers new orders.
@@ -347,10 +348,10 @@ mod tests {
 
     #[test]
     fn commands_count_only_on_their_own() {
-        for (s, c) in [("Skip.", Cmd::Skip), ("Okay, skip this one please.", Cmd::Skip), ("Pause!", Cmd::Pause), ("Print labels, print labels.", Cmd::Print), ("Go back", Cmd::Back), ("Yes, buy them.", Cmd::Buy), ("Paid for the labels.", Cmd::Buy), ("Yes, paid for them", Cmd::Buy), ("Pay the labels", Cmd::Buy), ("All packed.", Cmd::Next), ("Keep going", Cmd::Continue), ("Say that again?", Cmd::Repeat), ("Yes, add them.", Cmd::Add), ("Okay add the new orders please", Cmd::Add), ("Not now.", Cmd::Later)] {
+        for (s, c) in [("Skip.", Cmd::Skip), ("Okay, skip this one please.", Cmd::Skip), ("Pause!", Cmd::Pause), ("Print labels, print labels.", Cmd::Print), ("Go back", Cmd::Back), ("Yes, buy them.", Cmd::Buy), ("Paid for the labels.", Cmd::Buy), ("Yes, paid for them", Cmd::Buy), ("Pay the labels", Cmd::Buy), ("All packed.", Cmd::Next), ("Keep going", Cmd::Continue), ("Okay, hold on a second.", Cmd::Pause), ("Stop!", Cmd::Pause), ("Give me a minute please", Cmd::Pause), ("I'll be right back.", Cmd::Pause), ("Un-pause.", Cmd::Continue), ("Okay, I'm back now.", Cmd::Continue), ("Alright, let's go", Cmd::Continue), ("Back to work.", Cmd::Continue), ("Say that again?", Cmd::Repeat), ("Yes, add them.", Cmd::Add), ("Okay add the new orders please", Cmd::Add), ("Not now.", Cmd::Later)] {
             assert_eq!(u(s), Heard::Do(c), "{s}");
         }
-        for s in ["Did you skip lunch today?", "My back hurts.", "He said to pause the movie and continue later.", "I sprinted labelled boxes", "Yeah I know, it's done already, I told him yesterday.", "the next one is on me", "I'll be back", "Print", "Buy", "I would buy it if I had the money", "I paid for the labels yesterday", "She paid for them", "no way", "add them to the invoice", "did you add them", "can we add it up", "not now I am on the phone", "add"] {
+        for s in ["Did you skip lunch today?", "My back hurts.", "He said to pause the movie and continue later.", "I sprinted labelled boxes", "Yeah I know, it's done already, I told him yesterday.", "the next one is on me", "I'll be back", "Print", "Buy", "I would buy it if I had the money", "I paid for the labels yesterday", "She paid for them", "no way", "add them to the invoice", "did you add them", "can we add it up", "not now I am on the phone", "add", "stop it that tickles", "wait for me at the door", "one second it was here and then it was gone", "I'm here for the package", "go ahead and take my car", "the lunch break was too short"] {
             assert!(!matches!(u(s), Heard::Do(_)), "{s} is {:?}", u(s));
         }
         assert_eq!(u("My back hurts."), Heard::Nothing);
@@ -383,9 +384,9 @@ mod tests {
             }
         }
         // Left out: the same sounds written down differently, which only the listener needs.
-        let odd = ["by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind"];
+        let odd = ["by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind", "un", "on pause", "unpaused", "unpausing"];
         for (_, ways) in COMMANDS {
-            for w in ways.iter().filter(|w| !w.split(' ').any(|x| odd.contains(&x))) {
+            for w in ways.iter().filter(|w| !odd.contains(w) && !w.split(' ').any(|x| odd.contains(&x))) {
                 assert!(told.contains(*w), "the guide doesn't have: {w}");
             }
         }

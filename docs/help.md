@@ -157,11 +157,15 @@ Under **Stores**, new orders can come in like on a real day: one, five, a rush o
 
 Press a part, type, brand, store or carrier to see its orders.
 
-## Second screen and phone
+## Monitors and phone
 
 **Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
-**Two monitors** puts the current group on your other monitor. **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
+**Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. Move the mouse on such a screen to change it right there, F11 fills the monitor, and Esc goes back to a window.
+
+**Set up** on the Pack page changes that page: how big it is, which group comes first, where the list stands, which parts are shown and which buttons there are. Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
+
+**Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
 
 The code opens all of OpenShip in the phone's browser, on an iPhone, an Android phone or a tablet. To keep it on the home screen, use **Add to Home Screen** in the browser's menu. The address under the code does the same on another computer.
 

@@ -22,8 +22,20 @@
 @media(max-width:900px){.pack .board{height:auto}.bnow{grid-template-columns:auto minmax(0,1fr)}.bnow dl{grid-column:1/-1}.bcols{grid-template-columns:minmax(0,1fr)}.bcol>ul{overflow:visible}.bpics .pic{width:64px;height:64px}.bpics .pic+.pic{display:none}.bnow h2{font-size:21px}}
 
 .pack.boarded{grid-template-columns:minmax(0,1fr)}
-/* Two monitors: which screen shows what */
-.mons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:18px 0 14px}.mons h3{margin-bottom:8px;font-size:15px}
-.mon{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;padding:9px;border-radius:12px;border:1.5px solid var(--line);margin-top:8px;font-weight:500;line-height:1.25;min-height:66px}.mon:hover{background:var(--soft)}.mon[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 .5px var(--ink)}
-.scr{height:46px;border:2px solid var(--ctl);border-radius:6px;padding:5px;display:flex;gap:4px}.scr i{flex:1;border-radius:2px;background:var(--line)}.scr.g i{background:var(--mark)}.scr.b i:first-child{background:var(--shipt)}.scr.b i:nth-child(2){background:var(--wayt,var(--way))}.scr.b i:last-child{background:var(--donet)}.scr.b i{opacity:.7}
-@media(max-width:600px){.mons{grid-template-columns:minmax(0,1fr)}}
+/* Monitors: a small map of how they stand, with what each one shows */
+.mmap{position:relative;margin:14px auto 4px;max-width:100%}.mmap>button{position:absolute;display:flex;flex-direction:column;border:2px solid var(--ctl);border-radius:8px;background:var(--ground);overflow:hidden;padding:0}.mmap>button:hover{border-color:var(--dim)}.mmap>[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.mini{flex:1;align-self:stretch;display:grid;gap:3px;padding:3px;min-height:0}.mini span{background:var(--bg);border-radius:4px;display:grid;place-items:center;text-align:center;font-size:11.5px;line-height:1.15;font-weight:600;padding:2px;overflow:hidden;min-width:0;min-height:0}.mini.none span{background:none;color:var(--dim);font-weight:500}.mini.app span{background:var(--mark);color:var(--onmark)}
+.mmap i{position:absolute;right:4px;bottom:3px;font-style:normal;font-size:11px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:5px;padding:0 5px;line-height:17px}.mmap i.off{background:var(--ctl)}
+.wins{margin-top:10px}.shows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}.shows button{display:block;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 11px;line-height:1.25;min-height:52px}.shows button:hover{background:var(--soft)}.shows b{display:block;font-weight:600}.shows small{color:var(--dim);font-size:13.5px}.shows [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sopts{display:grid;gap:10px;margin-top:14px}.sopts>div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center}.sopts .chips{margin:0}.sopts input[type=range]{width:100%}
+@media(max-width:600px){.shows{grid-template-columns:minmax(0,1fr)}.sopts>div{grid-template-columns:minmax(0,1fr);gap:4px}}
+/* The Pack page */
+.packbox{min-height:0;height:100%}.packbox>.pack{height:100%}.pack.left{grid-template-columns:300px minmax(0,1fr)}.pack.left>.col{order:2}
+.farbar{flex:1 0 100%;display:flex;align-items:center;gap:14px;font-size:15px}.farbar .track{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.farbar i{display:block;height:100%;background:var(--done);transition:width .4s}
+.hero:has(.sets){flex-wrap:wrap;row-gap:14px}.sets{flex:1 0 100%;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:14px}.sets .btn{min-height:36px;padding:0 12px}.sets b{font-weight:600;color:var(--dim);margin-left:3px}
+/* Without the words under them the buttons are lower, and as many as fit stand in one row. */
+.cmds.bare.bare{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}.cmds.bare .btn{min-height:46px;align-items:center;justify-content:center}.cmds.bare .btn.btn{grid-column:auto}.cmds.bare .btn.btn.go{grid-column:span 2}
+@media(min-width:901px){.tight .now{padding:14px 20px;gap:10px}.tight .see{gap:9px}.tight .now h2.x{font-size:30px}.tight .things li{padding:7px 0}.tight .things .pic.xl{width:72px;height:72px}.tight .things.many .pic.xl{width:46px;height:46px}.tight .things strong{font-size:25px}.tight .things.many strong{font-size:20px}.tight .cmds .btn{min-height:50px;padding:6px 12px}.tight .cmds.bare .btn{min-height:42px}.tight .panel{padding:12px 16px}.tight .boxes{gap:4px 16px}.tight .pack:not(.boarded){grid-template-columns:minmax(0,1fr) 250px}.tight .pack.left{grid-template-columns:250px minmax(0,1fr)}.tight .pack>.col{gap:10px}}
+@media(max-width:900px){.dlg [for=set-packList]{display:none}.dlg .setrow:has(#set-packList){display:none}}
+@media(max-width:600px){.head [data-packset]{flex:none!important;width:46px}.head [data-packset] span{display:none}}
+@media(max-width:900px){.packbox,.packbox>.pack{height:auto}.farbar{font-size:14.5px;order:9}.sets .btn{min-height:44px}}

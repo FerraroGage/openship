@@ -390,7 +390,25 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     out
 }
 
+/// The same groups in another order: "big" has the biggest first, "due" what has to go out soonest, and "old" what was
+/// ordered first. Anything else leaves the walk past the shelves.
+fn arrange(mut all: Vec<Stop>, orders: &[Order], how: &str) -> Vec<Stop> {
+    let first = |s: &Stop, f: fn(&Order) -> &String| s.boxes.iter().filter_map(|b| orders.iter().find(|o| o.id == b.id)).map(f).filter(|d| !d.is_empty()).min().cloned();
+    match how {
+        "big" => all.sort_by_key(|s| std::cmp::Reverse(s.boxes.len())),
+        "due" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.due); (d.is_none(), d) }),
+        "old" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.placed); (d.is_none(), d) }),
+        _ => {}
+    }
+    all
+}
+
 impl Run {
+    pub fn sorted(orders: &[Order], how: &str) -> Run {
+        let r = Run::new(orders);
+        Run { stops: arrange(r.stops, orders, how), ..r }
+    }
+
     pub fn new(orders: &[Order]) -> Run {
         Run { stops: stops(orders), known: orders.iter().filter(|o| o.status == "ready" && !o.packed).map(|o| o.id).collect(), whole: true, ..Default::default() }
     }
@@ -1005,6 +1023,24 @@ mod tests {
         let r = run();
         assert_eq!(r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>(), [4, 2, 2, 1]);
         assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1 of 4. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue.");
+    }
+
+    #[test]
+    fn packs_in_the_order_that_was_picked() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        d.take_orders("sample", &orders::sample()).unwrap();
+        let mut all = d.orders(None).unwrap();
+        let sizes = |r: Run| r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>();
+        // The last group by shelf holds one box. It is due first, and nothing else has a date.
+        let last = Run::sorted(&all, "").stops.last().unwrap().boxes[0].id;
+        for o in &mut all {
+            o.due = if o.id == last { "2026-01-02".into() } else { String::new() };
+        }
+        assert_eq!(sizes(Run::sorted(&all, "")), [4, 2, 2, 1]);
+        assert_eq!(sizes(Run::sorted(&all, "due")), [1, 4, 2, 2]);
+        assert_eq!(sizes(Run::sorted(&all, "big")), [4, 2, 2, 1]);
+        assert_eq!(sizes(Run::sorted(&all, "something else")), [4, 2, 2, 1]);
     }
 
     #[test]

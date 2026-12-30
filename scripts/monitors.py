@@ -1,0 +1,124 @@
+"""The real app with three pretend monitors, one of them upright: does each screen land on its own, and fill it?
+Needs a debug build, Xorg with its dummy driver, openbox, xrandr, ImageMagick and WebKitWebDriver. The picture goes into the folder given as the first argument."""
+import json, os, pathlib, shutil, signal, subprocess, sys, time, urllib.request
+
+root = pathlib.Path(__file__).resolve().parent.parent
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/monitors")
+shutil.rmtree(out, ignore_errors=True)
+for d in ["data", "keys", "home/.config"]:
+    (out / d).mkdir(parents=True)
+env = {**os.environ, "DISPLAY": ":96", "HOME": str(out / "home"), "OPENSHIP_DATA": str(out / "data"), "OPENSHIP_KEYS": str(out / "keys"), "OPENSHIP_WEB": "http://127.0.0.1:9", "OPENSHIP_API": "http://127.0.0.1:9",
+       "TAURI_AUTOMATION": "true", "TAURI_WEBVIEW_AUTOMATION": "true", "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+logs, bad, at = open(out / "log.txt", "w"), [], "http://127.0.0.1:4447/session"
+run = lambda *a: subprocess.Popen(a, env=env, stdout=logs, stderr=logs, start_new_session=True)
+MONITORS = {"left": (1920, 1080, 0, 420), "middle": (2560, 1440, 1920, 240), "tall": (1080, 1920, 4480, 0)}
+
+
+def eq(what, got, want):
+    print("ok  " if got == want else "FAIL", what, "" if got == want else f"{got!r}, not {want!r}", flush=True)
+    if got != want:
+        bad.append(what)
+
+
+def ask(how, url, body=None):
+    r = urllib.request.Request(url, method=how, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=30) as a:
+        return json.loads(a.read() or "null")["value"]
+
+
+def wait(what, f, seconds=20):
+    end, why = time.time() + seconds, None
+    while time.time() < end:
+        try:
+            if v := f():
+                return v
+        except Exception as e:
+            why = why or f"{e} {e.read() if hasattr(e, 'read') else ''}"
+        time.sleep(.1)
+    eq(f"waited for {what}", why, 1)
+
+
+(out / "screen.conf").write_text("""Section "Device"
+ Identifier "d"
+ Driver "dummy"
+ VideoRam 256000
+EndSection
+Section "Monitor"
+ Identifier "m"
+ HorizSync 5-1000
+ VertRefresh 5-200
+EndSection
+Section "Screen"
+ Identifier "s"
+ Device "d"
+ Monitor "m"
+ DefaultDepth 24
+EndSection
+""")
+procs = [run("Xorg", ":96", "-config", str(out / "screen.conf"), "-logfile", str(out / "screen.txt"), "-noreset", "-novtswitch", "-sharevts")]
+try:
+    time.sleep(2)
+    xrandr, place = lambda *a: subprocess.run(["xrandr", *map(str, a)], env=env, stdout=logs, stderr=logs), []
+    for i, (n, (w, h, x, y)) in enumerate(MONITORS.items()):
+        xrandr("--newmode", n, (w + 160) * (h + 40) * 60 / 1e6, w, w + 40, w + 80, w + 160, h, h + 3, h + 8, h + 40)
+        xrandr("--addmode", f"DUMMY{i}", n)
+        place += ["--output", f"DUMMY{i}", "--mode", n, "--pos", f"{x}x{y}"]
+    xrandr("--fb", "5560x1920", *place)
+    # Asking once more is what makes the driver say that the other two are plugged in.
+    xrandr("-q")
+    procs += [run("openbox"), run("dbus-run-session", "--", "WebKitWebDriver", "--port=4447")]
+    s = wait("the app", lambda: ask("POST", at, {"capabilities": {"alwaysMatch": {"webkitgtk:browserOptions": {"binary": str(root / "src-tauri/target/debug/openship")}}}}), 15)
+    at += "/" + s["sessionId"]
+    js = lambda code, *a: ask("POST", at + "/execute/sync", {"script": code, "args": list(a)})
+    click = lambda q: wait(q, lambda: js("const b=document.querySelector(arguments[0]);if(!b)return false;b.click();return true", q))
+    main = ask("GET", at + "/window")
+    click("[data-skipsetup]")
+    wait("the page", lambda: js("return !!document.querySelector('nav [data-view=pack]')"))
+    js("invoke('mockup',{on:true}).then(reload).then(()=>A.packthese('all'))")
+    wait("packing", lambda: js("return !!S.pack?.run"))
+    js("A.monitors()")
+    eq("all three are on the map", wait("the map", lambda: js("return S.scr.monitors.map(m=>[m.w,m.h,m.x,m.y])")), [list(m) for m in MONITORS.values()])
+    here = js("return S.scr.monitors.findIndex(m=>m.here)")
+    others = [n for n in range(3) if n != here]
+    # Something on each of the other two: two things on the first, two on the second
+    for n in others:
+        if not js("return !!onMonitors().get(S.scr.monitors[arguments[0]].at)", n):
+            js("A.monitor(S.scr.monitors[arguments[0]].at)", n)
+        js("A.monitor(S.scr.monitors[arguments[0]].at)", n)
+        time.sleep(.3)
+        js("A.screenshow('next')")
+        time.sleep(.3)
+    js("A.allscreens('1')")
+    want = sorted([list(MONITORS.values())[n][0], list(MONITORS.values())[n][1]] for n in others)
+
+    def sizes():
+        got = []
+        for w in ask("GET", at + "/window/handles"):
+            if w != main:
+                ask("POST", at + "/window", {"handle": w})
+                got.append(js("return [innerWidth,innerHeight]"))
+        ask("POST", at + "/window", {"handle": main})
+        return sorted(got)
+    wait("them to fill their monitors", lambda: sizes() == want, 10)
+    eq("each fills its own monitor", sizes(), want)
+    time.sleep(1)
+    subprocess.run(["import", "-window", "root", str(out / "all.png")], env=env, stdout=logs, stderr=logs)
+    js("invoke('screens_point').catch(e => { window.why = String(e); })")
+    # The little window only where the app is. The two others show the number themselves.
+    eq("the app's monitor gets its number", wait("the number", lambda: len(ask("GET", at + "/window/handles")) == 4, 6), True)
+    eq("without an error", js("return window.why ?? null"), None)
+    time.sleep(.8)
+    subprocess.run(["import", "-window", "root", str(out / "numbers.png")], env=env, stdout=logs, stderr=logs)
+    time.sleep(3)
+    eq("the numbers go away again", len(ask("GET", at + "/window/handles")), 3)
+    js("A.allscreens('')")
+    wait("only the app", lambda: len(ask("GET", at + "/window/handles")) == 1)
+    ask("DELETE", at)
+finally:
+    for p in reversed(procs):
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+print("ALL GOOD" if not bad else f"{len(bad)} WRONG: {bad}")
+sys.exit(bool(bad))

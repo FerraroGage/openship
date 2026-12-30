@@ -60,7 +60,7 @@ const voiceList = () => {
   const tab = voiceTab(), now = allVoices().find(v => v.id === S.voices.voice);
   return `<h3>Voices</h3><p class="dim" style="margin-top:2px">${now ? `<b style="color:var(--ink)">${esc(now.name)}</b> reads to you now. ` : ''}Press the arrow to listen, and a name to pick it.</p>
     <div class="tabs vtabs" role="group" aria-label="Where voices come from">${[['pc', 'This computer'], ['fish', 'Fish Audio'], ['more', 'Others']].map(([k, n]) => `<button data-vtab="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
-    <div id="vtab">${{ pc: pcVoices, fish: fishTab, more: moreVoices }[tab]()}</div>`;
+    ${S.told ? `<p class="${S.told.ok ? 'dim' : 'warn'}" style="margin-top:12px" role="status">${esc(S.told.text)}</p>` : ''}<div id="vtab">${{ pc: pcVoices, fish: fishTab, more: moreVoices }[tab]()}</div>`;
 };
 BLOCKS.push({ group: 'Voice', title: 'Voices', top: true, words: 'voice speaker natural robotic kokoro piper fish audio elevenlabs cartesia key online add listen', when: voiceReady, html: () => voiceList() });
 
@@ -105,7 +105,7 @@ const lookFish = async more => {
   if (n === looks) { f.busy = false; seeFish(); }
 };
 const keepFish = async (voice, name) => { const one = await invoke('voice_keep', { service: 'fish', voice, name }); await pickVoice(one.id); say(`${one.name} is your voice now.`); draw(); await A.playvoice(one.id); };
-let typing = 0;
+let typing = 0, voiceTries = 0;
 document.addEventListener('input', guard(async e => {
   if (e.target.id === 'fishkey') { if (e.inputType === 'insertFromPaste' && e.target.value.trim().length > 15) await A.fishlink(); return; }
   if (e.target.id !== 'fishq') return;
@@ -121,7 +121,19 @@ const pickVoice = async id => { await setting('voice', id); await seeVoices(); }
 document.addEventListener('change', guard(async e => { if (e.target.name === 'fishmodel') await setting('fishModel', e.target.value); }));
 Object.assign(A, {
   async voice(id) { await pickVoice(id); draw(); await A.playvoice(id); },
-  async playvoice(id) { if (!S.pack?.voice) say('One moment…'); await invoke('voice_try', { voice: id }); },
+  async playvoice(id) {
+    const far = OTHERS.includes(id.split(':')[0]) || id.startsWith('fish:'), n = ++voiceTries;
+    if (far || !S.pack?.voice) say('One moment…');
+    S.told = null;
+    // Why an online voice stays quiet stands on the page until the next try, because a toast is gone too soon.
+    let told = null;
+    try { const ms = await invoke('voice_try', { voice: id }); if (ms) told = { ok: true, text: `It works. The first sound came after ${round(ms / 1000, 1)} seconds.` }; } catch (e) { if (!far) throw e; told = { text: String(e) }; }
+    // Someone who pressed another one meanwhile only wants to know about that one.
+    if (n !== voiceTries || !far) return;
+    S.told = told;
+    if (told && !told.ok) say(told.text);
+    draw();
+  },
   async dropvoice(id) { await invoke('voice_drop', { id }); await seeVoices(); draw(); },
   async morevoices() {
     S.gotMore = true; S.got = [0, 1]; draw();
@@ -135,7 +147,7 @@ Object.assign(A, {
     S.dialog = null; draw(); say(`${v.name} is ready.`);
     await A.playvoice(v.id);
   }),
-  vtab(k) { S.vtab = k; draw(); if (k === 'fish' && groupOf('fish').linked && !S.fish.found) return lookFish(); },
+  vtab(k) { S.vtab = k; S.told = null; draw(); if (k === 'fish' && groupOf('fish').linked && !S.fish.found) return lookFish(); },
   vwho(k) { S.vwho = k; draw(); },
   async fishlink() {
     const key = $('#fishkey')?.value.trim(), f = S.fish;

@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["main", "table"], "permissions": ["core:default"] }
+{ "identifier": "default", "windows": ["main", "screen-*", "point-*"], "permissions": ["core:default"] }
