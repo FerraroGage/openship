@@ -1,4 +1,4 @@
-"""Pretends to be Shopify, eBay, Walmart, Amazon, Shippo, USPS, a product list, the stores' websites and an AI helper, so that the whole app can be
+"""Pretends to be ShipStation, Shopify, eBay, Walmart, Amazon, Shippo, USPS, a product list, the stores' websites and an AI helper, so that the whole app can be
 tried without any account and without paying for anything. Run it, then start a debug build with
 OPENSHIP_WEB=http://127.0.0.1:9911 and OPENSHIP_EBAY=http://127.0.0.1:9911/ebay. Everything it was asked for
 is listed at /log."""
@@ -6,7 +6,7 @@ import json, os, re, struct, sys, threading, time, zlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
-import standins_sites, standins_voice
+import standins_sites, standins_ship, standins_voice
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
 # With "door", two of the orders at Shopify go to the same person.
@@ -342,6 +342,8 @@ class Web(BaseHTTPRequestHandler):
     def magento(self, *a): standins_sites.answer("magento", self, *a, BIN, at, HERE)
     def site(self, *a): standins_sites.answer("site", self, *a, BIN, at, HERE)
     def page(self, *a): standins_sites.answer("page", self, *a, BIN, at, HERE)
+    # ShipStation, to move away from. It only ever lets anybody read.
+    def shipstation(self, how, path, q, b): standins_ship.answer(self, how, path, q, at)
     # Voices, in a file of their own.
     def fish(self, how, path, q, b): standins_voice.answer("fish", self, how, path, q, b)
     def eleven(self, how, path, q, b): standins_voice.answer("eleven", self, how, path, q, b)

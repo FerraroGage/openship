@@ -11,7 +11,7 @@ const homeBy = new Map(HOMES.map(h => [h[0], h])), BAR = ['home', 'orders', 'pac
 const barKept = () => { let v = {}; try { v = JSON.parse(pref('sideBar') || '{}') || {}; } catch { /* the usual one */ } return { order: Array.isArray(v.order) ? BAR.reduce((l, k) => l.includes(k) ? l : putBack([...l, k], BAR, k), v.order.filter(k => BAR.includes(k))) : BAR, off: Array.isArray(v.off) ? v.off.filter(k => k !== 'set') : [] }; };
 const mayHome = k => !(limited() && CLOSED.includes(k)) && (homeBy.get(k)?.[3]?.() ?? true);
 // Pages that belong to one of them.
-const homeOf = v => ['items', 'places', 'reorder', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v === 'news' ? 'inbox' : v;
+const homeOf = v => ['items', 'places', 'reorder', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v === 'news' ? 'inbox' : v === 'switch' ? 'stores' : v;
 // What waits there: how many, how to say it, and whether something is wrong.
 const waitsAt = k => {
   if (k === 'orders') return [tally_().tab.ready || 0, 'to ship'];

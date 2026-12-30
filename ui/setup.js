@@ -19,7 +19,7 @@ const STEPS = [
   { name: 'Start', title: 'Ready to pack', html: () => {
     const left = [!voiceReady() && !S.got && 'the voice files', !from().street1 && 'your address'].filter(Boolean), shop = S.orders.length > 0;
     return `<p>${shop ? 'Everything you picked counts right away.' : 'Connect your store, and its orders come in by themselves. Or look around first: nothing in the made-up shop is real, and you turn it off under Settings, Advanced.'}</p>${S.got ? `<p class="dim" style="margin-top:6px">The voice files go on downloading: <span class="setgot">${filesLine()}</span>.</p>` : ''}${left.length ? `<p class="dim" style="margin-top:6px">Left for later: ${left.join(' and ')}. Home reminds you.</p>` : ''}
-      <div class="acts last">${shop ? '<button class="btn go" data-allset="">Open OpenShip</button>' : '<button class="btn go" data-allset="stores">Connect a store</button><button class="btn" data-allset="mockup">Look around in a made-up shop</button><button class="link" data-allset="">Just open OpenShip</button>'}</div>`;
+      <div class="acts last">${shop ? '<button class="btn go" data-allset="">Open OpenShip</button>' : '<button class="btn go" data-allset="stores">Connect a store</button><button class="btn" data-allset="switch">Coming from ShipStation?</button><button class="btn" data-allset="mockup">Look around in a made-up shop</button><button class="link" data-allset="">Just open OpenShip</button>'}</div>`;
   } },
 ];
 // The phone brings its own voice, ears and way to print, so nothing about those has to be asked there.
@@ -47,7 +47,7 @@ function drawSetup() {
   e.className = same ? '' : 'new';
   e.innerHTML = p.at === 0 && p.phone ? `<div class="hello"><div class="bigbox">${LOGO}</div><div class="helloside"><h1>Bring your shop from your phone</h1><ol class="how"><li><span>In the app on your phone, press <b>More</b>, then <b>Move to a PC</b>, then <b>Scan the code</b>.</span></li><li><span>Point it at this code. Both have to be on the same Wi-Fi.</span></li></ol>${p.phone.code ? `<div class="qr">${p.phone.code}</div><p class="dim sm">If Windows asks whether to allow OpenShip on your network, press Allow.</p>` : `<p class="${p.phone.bad ? 'warn' : 'dim'}" style="margin-top:14px">${esc(p.phone.bad || 'One moment…')}</p>`}<div class="acts"><button class="btn" data-phonefirst="">Back</button>${p.phone.code ? '<button class="btn" data-phoneallow>My phone can’t reach it</button>' : ''}</div></div></div>`
     : p.at === 0 ? `<div class="hello"><div class="bigbox">${LOGO}</div><div class="helloside"><h1>Welcome to OpenShip</h1><p>A few steps, and you can pack hands-free. Leave out whatever you like. Everything can be changed later.</p>
-      <label for="fr-name">What is your shop called?</label><input id="fr-name" data-from="name" value="${esc(from().name)}" autocomplete="off" placeholder="It goes on your labels"><div class="acts"><button class="btn go" data-onstep="1">Start</button><button class="btn" data-skipsetup>Skip setup</button></div>${ALONE || window.SAMPLE ? '' : '<p class="sm" style="margin-top:14px"><button class="link" data-phonefirst="1">My shop is on my phone</button></p>'}</div></div>`
+      <label for="fr-name">What is your shop called?</label><input id="fr-name" data-from="name" value="${esc(from().name)}" autocomplete="off" placeholder="It goes on your labels"><div class="acts"><button class="btn go" data-onstep="1">Start</button><button class="btn" data-skipsetup>Skip setup</button></div>${ALONE || window.SAMPLE ? '' : '<p class="sm fromelse"><button class="link" data-phonefirst="1">My shop is on my phone</button><button class="link" data-fromss>Coming from ShipStation?</button></p>'}</div></div>`
     : `<div class="wiz"><aside><div class="brand">${LOGO}<b>OpenShip</b></div><ol id="rail">${rail()}</ol>${p.at === 2 ? '' : gotLine()}</aside><section class="panel"><div class="sbody"><p class="dim sm count">Step ${SHOWN.indexOf(p.at) + 1} of ${SHOWN.length}</p><h1>${s.title}</h1>${s.html()}</div><footer><button class="btn" data-onstep="-1">Back</button><button class="link dim sm" data-latersetup>Finish later</button><span class="grow"></span>${p.at < LAST ? `<button class="btn" data-skipstep>Skip this step</button><button class="btn go" data-onstep="1">Next</button>` : ''}</footer></section></div>`;
   pose(p.at ? 0 : boxAt);
   if (same) $('#setup .sbody')?.scrollTo(0, top);
@@ -115,9 +115,11 @@ Object.assign(A, {
   async allset(what) {
     await endSetup('done');
     if (what === 'mockup') return A.mockup('1');
-    await A.view(what === 'stores' ? 'stores' : 'home');
+    await A.view(['stores', 'switch'].includes(what) ? what : 'home');
   },
   setupagain: () => beginSetup(0),
+  // The address and more come along from there, so the rest of the setup can wait. Home reminds of it.
+  async fromss() { await endSetup('later:1'); await A.view('switch'); },
   // The shop began on a phone. The same code that links one also lets it move here (moving.js).
   async phonefirst(on) { const p = S.setup; p.phone = on ? {} : null; drawSetup(); if (!on) return; try { p.phone = await invoke('phone_on'); } catch (e) { p.phone = { bad: String(e) }; } if (S.setup === p) drawSetup(); },
   async getfiles() {

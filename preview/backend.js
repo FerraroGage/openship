@@ -377,6 +377,18 @@
   };
   const morePics = i => [['Your listing on eBay', ''], ['For sale on eBay', `New ${i.partNo} ${i.name}`], ['For sale on eBay', `${i.name} for ${i.brand || 'many brands'}, ${i.partNo}`], ['Product list at upcitemdb.com', `${i.brand} ${i.partNo} ${i.name}`]].map(([from, title], n) => ({ from, title, pic: drawnPic(n, 320, 320, `<g transform="translate(0 70)">${TOOLS[n % 3]}</g>`) }));
 
+  let moveKey = false, movedTo = null, moveStop = false;
+  const steps = async l => { moveStop = false; for (const [what, at, of] of l) { news('switching', { what, at, of }); await new Promise(r => setTimeout(r, 450)); if (moveStop) throw 'Stopped. Nothing was changed.'; } };
+  const moveFound = api => ({
+    api, files: api ? [] : [['products.csv', 'products'], ['orders.csv', 'orders'], ['shipments.csv', 'past']],
+    products: { all: 1180, known: 68, new: 1112, bare: 6, boxes: 1047, customs: 212 },
+    tags: [['Fragile', 0], ['Ask first', 5], ['Freight', 4], ['Back order', 7]].map(([name, color]) => ({ name, color, known: false })),
+    places: api ? [{ title: 'Main shop', line: '12 Example St, Boise, ID 83702', main: true, known: false }, { title: 'Garage', line: '40 Sample Rd, Nampa, ID 83651', main: false, known: false }] : [],
+    sizes: api ? [['12 × 9 × 6', 212], ['7 × 5 × 5', 118], ['26 × 13 × 7', 31]].map(([name, n]) => ({ name, n, known: false })) : [],
+    buyers: { all: api ? 6420 : 0, book: api ? 486 : 0 },
+    waiting: { all: 74, here: 68, more: 23, held: 2, gone: 1, away: { ebay: 3 }, lonely: 2, some: [{ no: 'M-1041' }, { no: 'M-1042' }] },
+    past: [1840, 7120, 21480], stores: [], unlinked: ['bigcommerce', 'ebay'],
+  });
   const calls = {
     start: () => ({ items, orders: orders.map(withBox), settings, version: window.PREVIEW_VERSION, update: null }),
     items: () => { kits(); return items; },
@@ -397,6 +409,26 @@
     mail_now: () => ({ address: '', name: '', host: '', port: 0, shipped: false, arrived: false, page: false, woe: '', words: {} }), mail_words: () => ({ subject: '', body: '' }),
     site_kind: () => real('looks at your website'), mail_link: () => real('links your email'), mail_unlink: () => {}, mail_auto: () => {}, mail_page: () => {}, mail_send: () => real('sends the email'), mail_try: () => real('sends a test'),
     programs_now: () => ({ url: '', secret: '', buyer: false, woe: '', sent: 0, ask: '', at: '' }), tell_link: () => real('tells another program'), tell_unlink: () => null, ask_key: () => real('makes a key'),
+    // A made-up shop at ShipStation. Three of the orders that wait get a tag and a note, and lose them again.
+    switch_now: () => ({ key: moveKey, undo: !!movedTo }), switch_forget: () => { moveKey = false; }, switch_stop: () => { moveStop = true; },
+    switch_look: async ({ key }) => {
+      if (key === 'wrong') throw 'ShipStation doesn’t take that key and secret. Copy both once more. A key also ends after the 3, 6 or 12 months that were picked for it, and it only works with the Standard plan or higher. Without it, use the files.';
+      await steps([['shop', 0, 0], ['products', 500, 1180], ['products', 1180, 1180], ['orders', 74, 74], ['buyers', 500, 6420], ['past', 500, 7120]]);
+      moveKey = true; return moveFound(true);
+    },
+    switch_files: async () => { await steps([['products', 0, 0]]); return moveFound(false); },
+    switch_run: async ({ want }) => {
+      await steps([...(want.past ? [['sold', 1000, 1840], ['past', 500, 1840], ['wait', 2, 0], ['past', 1840, 1840]] : []), ['saving', 0, 0]]);
+      if (movedTo) return { run: 2, at: now(), did: [], left: [{ what: 'products that were here already, with nothing new', n: 1180 }] };
+      movedTo = orders.filter(o => o.status === 'ready').slice(0, 3).map(o => ({ id: o.id, tags: o.tags || [], note: o.note }));
+      if (want.orders) for (const m of movedTo) { const o = order(m.id); o.tags = [...m.tags, 'Ask first']; o.note ||= 'Call before it ships'; }
+      if (want.tags) { const all = JSON.parse(settings.tags || '[]'); settings.tags = JSON.stringify([...all, ...[['Ask first', 5], ['Fragile', 0]].filter(x => !all.some(y => y[0] === x[0]))]); }
+      send();
+      const r = (n, what, some) => ({ what, n, ...(some ? { some } : {}) });
+      return { run: 1, at: now(), did: [...(want.products ? [r(1112, 'new products'), r(68, 'products with blanks filled in'), r(1047, 'weights and box sizes remembered')] : []), ...(want.tags ? [r(4, 'tags')] : []), ...(want.places ? [r(2, 'addresses that you ship from')] : []), ...(want.orders ? [r(23, 'waiting orders with their tags, notes and days')] : []), ...(want.lonely ? [r(2, 'waiting orders that no linked store has')] : []), ...(want.past ? [r(1764, 'past shipments'), r(76, 'orders that have their tracking number now')] : [])],
+        left: [...(want.products ? [r(6, 'products without a SKU')] : []), ...(want.past ? [r(31, 'cancelled labels and return labels')] : []), ...(want.lonely ? [] : [r(2, 'waiting orders that no linked store has. Link their store, or ship them at ShipStation', ['M-1041', 'M-1042'])])] };
+    },
+    switch_undo: async () => { await steps([['saving', 0, 0]]); for (const m of movedTo || []) Object.assign(order(m.id), { tags: m.tags, note: m.note }); movedTo = null; send(); return { run: 1, at: now(), did: [{ what: 'things are as they were before the move', n: 4096 }], left: [] }; },
     room_set: ({ item, place, count }) => { const i = get(item); i.rooms = [...(i.rooms || []).filter(r => r.place !== place), ...(count ? [{ place, count }] : [])]; },
     stock_in: ({ lines, buy }) => {
       keep(); const b = buys.find(b => b.id === buy);

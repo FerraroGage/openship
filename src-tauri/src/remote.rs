@@ -60,12 +60,12 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_check", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
+    "set", "mockup", "move_take", "move_out", "move_back", "switch_now", "switch_look", "switch_files", "switch_run", "switch_undo", "switch_stop", "switch_forget", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "orderCols", "sideBar", "homeBoard", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_bigcommerce", "fee_magento", "fee_site",
 ];

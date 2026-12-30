@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 pub const ALL: [(&str, &str); 12] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), ("etsy", "Etsy"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4], sites::ALL[5], sites::ALL[6]];
 
 pub fn name(store: &str) -> &str {
-    ALL.iter().find(|s| s.0 == store).map_or(if store == "sample" { "Sample" } else { "File" }, |s| s.1)
+    ALL.iter().find(|s| s.0 == store).map_or(match store { "sample" => "Sample", "past" => "ShipStation", _ => "File" }, |s| s.1)
 }
 
 /// The passes that stores hand out, which last from 15 minutes to a day.

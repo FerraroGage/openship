@@ -163,6 +163,7 @@ fn ways(all: Vec<Rate>) -> Vec<Way> {
 fn may_return(s: &App, id: i64) -> Result<Order> {
     let o = s.with(|d| d.order(id))?;
     ensure!(o.status == "shipped", "Order {} hasn't gone out yet.", o.no);
+    ensure!(o.label.state != crate::switch::MOVED, "Order {} went out at ShipStation, so make its return label there.", o.no);
     Ok(o)
 }
 

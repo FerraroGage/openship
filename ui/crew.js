@@ -6,7 +6,7 @@ S.crew = { all: [], who: 0 };
 const locked = () => !!S.crew.all.length && !S.crew.who;
 const nowHere = () => S.crew.all.find(p => p.id === S.crew.who);
 const limited = () => !!S.crew.all.length && (nowHere()?.may ?? 0) < 2;
-const CLOSED = ['home', 'buyers', 'inbox', 'news', 'reorder', 'reports', 'stores', 'devices', 'set', 'more'];
+const CLOSED = ['home', 'buyers', 'inbox', 'news', 'reorder', 'reports', 'stores', 'devices', 'set', 'more', 'switch'];
 
 const crewButton = () => { const p = nowHere(); return p && !S.far ? `<button class="here" data-crewout title="Somebody else is here">${icon('user')}<span>${esc(p.name)}</span><small>Switch</small></button>` : ''; };
 D.whois = d => {

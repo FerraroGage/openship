@@ -171,7 +171,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 24;
+pub const SCHEMA: i64 = 25;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -202,7 +202,7 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::books::TABLES,
             crate::parcels::TABLES,
@@ -221,7 +221,8 @@ impl Db {
             crate::rooms::TABLES,
             crate::programs::TABLES,
             crate::cartons::TABLES,
-            crate::videos::TABLES
+            crate::videos::TABLES,
+            crate::switch::TABLES
         ))?;
         let newer = || -> Result<()> {
             for c in NEWER {
@@ -299,7 +300,7 @@ impl Db {
         Ok(i)
     }
 
-    fn put(&self, i: &Item) -> Result<i64> {
+    pub fn put(&self, i: &Item) -> Result<i64> {
         let id = (i.id != 0).then_some(i.id);
         self.conn.execute(
             &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
@@ -362,7 +363,7 @@ impl Db {
         Ok(v)
     }
 
-    fn clean(mut i: Item) -> Result<Item> {
+    pub fn clean(mut i: Item) -> Result<Item> {
         for s in [&mut i.name, &mut i.brand, &mut i.part_no, &mut i.price, &mut i.category, &mut i.kind, &mut i.sku, &mut i.upc, &mut i.asin, &mut i.cost, &mut i.weight, &mut i.size, &mut i.care] {
             *s = s.trim().to_string();
         }

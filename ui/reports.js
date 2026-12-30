@@ -18,7 +18,7 @@ const FACTS = () => {
     if (t < first) first = t;
     let cost = 0; const lines = o.lines.map(l => { const i = items.get(l.item), c = price.get(l.item) ?? null; cost = cost == null || c == null ? null : cost + c * l.count; return { l, i, n: l.count, t: l.count * l.price, c: c == null ? null : c * l.count, k: i ? String(i.id) : squash(partOf(l)) || l.name }; });
     // A replacement isn't a sale. It only costs something.
-    (o.resend ? again : all).push({ o, t, shop: shopOf(o), sold: o.status !== 'cancelled' && !o.refunded, lines, cost: lines.length ? cost : null, post: o.label.state === 'bought' || o.store === 'sample' && o.status === 'shipped' ? o.label.cost : 0 });
+    (o.resend ? again : all).push({ o, t, shop: shopOf(o), sold: o.status !== 'cancelled' && !o.refunded, lines, cost: lines.length ? cost : null, post: ['bought', 'moved'].includes(o.label.state) || o.store === 'sample' && o.status === 'shipped' ? o.label.cost : 0 });
   }
   return figured = { orders: S.orders, items: S.items, n: S.orders.length, all, again, first };
 };

@@ -250,7 +250,7 @@ const V = {
     const side = S.adding ? adder() : S.item ? detail(find(S.item)) : '', n = COLUMNS.length;
     const list = S.items.length
       ? `<table class="parts"><thead><tr>${pref('showImages') === '1' ? '<th class="c-pic"><span class="gone">Picture</span></th>' : ''}${COLUMNS.map(heading).join('')}</tr></thead><tbody id="rows">${table()}</tbody></table>`
-      : `<div class="empty"><p>Nothing here yet. Add your first item, or bring in a spreadsheet you already have.</p><div class="acts"><button class="btn go" data-new>Add item</button><button class="btn" data-import>Import spreadsheet</button></div></div>`;
+      : `<div class="empty"><p>Nothing here yet. Add your first item, or bring in a spreadsheet you already have.</p><div class="acts"><button class="btn go" data-new>Add item</button><button class="btn" data-import>Import spreadsheet</button>${S.far ? '' : '<button class="btn" data-switch>Move from ShipStation</button>'}</div></div>`;
     return `<div class="col${S.items.length ? ' three' : ''}"><div class="head"><h1>Products</h1>${ptabs()}<span class="grow"></span><button class="btn" data-import>Import spreadsheet</button><button class="btn go" data-new>Add item</button></div>${S.items.length ? partTools() : ''}
       <div class="${side ? 'two' : 'col'}" ${side ? '' : 'style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat partlist">${list}</div>${side}</div></div>`;
   },
@@ -319,7 +319,7 @@ const D = {
     const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost', 'Supplier', 'SKU', 'Weight', 'Box length', 'Box width', 'Box height', 'Size', 'ASIN', 'How to pack it'];
     const one = f => `<div class="map"><label for="m-${f}">${names[f]}</label><select id="m-${f}" data-map="${f}"><option value="">Leave empty</option>${d.headers.map((h, c) => `<option value="${c}"${d.guess[f] === c ? ' selected' : ''}>${esc(h || `Column ${c + 1}`)}</option>`).join('')}</select><span class="dim sm">${esc(d.guess[f] == null ? '' : d.sample.map(r => r[d.guess[f]]).filter(Boolean).join(' / '))}</span></div>`;
     const rest = [...names.keys()].filter(f => !d.first.includes(f)), counted = d.guess[3] != null || d.guess[14] == null;
-    return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>
+    return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>${d.headers.some(h => /^(warehouselocation|fillsku|useproductname)$/i.test(h)) ? '<p class="warn sm swhint">This file is from ShipStation. Tags, addresses and past shipments can come along too. <button class="link" data-switch>Move everything at once</button></p>' : ''}
       ${d.first.map(one).join('')}
       ${rest.length ? fold('import/rest', 'Not in this file', many(rest.length, 'column'), rest.map(one).join('')) : ''}
       ${!counted ? '<p class="dim sm" style="margin-top:12px">This file has no counts, so what you have stays as it is and new parts start at 0. Weights and boxes come along.</p>' : S.items.length ? `<h3 style="margin-top:18px">If an item is already in your list</h3>${[['skip', 'Leave mine as it is'], ['replace', 'Use the count from the spreadsheet'], ['add', 'Add the counts together']].map(([v, t]) => `<div class="ck"><input type="radio" name="rep" id="r-${v}" value="${v}"${d.repeat === v ? ' checked' : ''}><label for="r-${v}">${t}</label></div>`).join('')}` : ''}

@@ -1,0 +1,15 @@
+/* Move from ShipStation */
+.swpage{display:grid;gap:12px;margin-top:12px;max-width:1080px}
+.swways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}.swways .panel{display:flex;flex-direction:column}.swways .panel>.acts,.swdrop{margin-top:auto}.swways .panel>.acts{padding-top:14px}
+.swdrop{display:grid;justify-items:center;align-content:center;gap:10px;min-height:128px;padding:16px;border:2px dashed var(--ctl);border-radius:12px;text-align:center}.swdrop.over{border-color:var(--one);background:var(--soft)}
+.swlist{margin-top:10px}.swlist li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 12px;padding:12px 0;border-top:1px solid var(--line)}.swlist li:first-child{border-top:0}.swlist input[type=checkbox]{margin-top:4px}.swlist label{font-weight:600}.swlist li.off label{color:var(--dim)}.swlist p+p{margin-top:1px}.swlist .warn{margin-top:8px}
+.swtags{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:4px}.swpast{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.swpast select{width:auto;max-width:100%}
+.swlink{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}.swlink span{flex:1 1 300px}
+.swlast{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.swbusy #swline{margin-top:6px}
+.swdone{margin-top:10px}.swdone li{display:grid;grid-template-columns:minmax(54px,auto) minmax(0,1fr);gap:12px;padding:7px 0;border-top:1px solid var(--line)}.swdone li:first-child{border-top:0}.swdone b{text-align:right}.swdone small{display:block;font-size:14px;overflow-wrap:anywhere}
+.swready{margin-top:8px}.swready li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.swready li:first-child{border-top:0}
+.swtick{width:24px;height:24px;border:2px solid var(--ctl);border-radius:50%;display:grid;place-items:center}.done>.swtick{border:0;color:var(--donet)}
+.swtip{margin-top:10px;padding-top:12px;border-top:1px solid var(--line);font-weight:600}
+@media(max-width:900px){.swways{grid-template-columns:minmax(0,1fr)}.swlist label{min-height:0;display:inline}}
+.fromelse{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px}.swhint{margin-top:10px}

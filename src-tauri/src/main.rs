@@ -52,6 +52,7 @@ mod returns;
 mod rooms;
 mod rules;
 mod shelf;
+mod shipstation;
 mod since;
 mod sites;
 mod slips;
@@ -66,6 +67,7 @@ mod ship;
 #[cfg_attr(feature = "alone", path = "alone/sound.rs")]
 mod sound;
 mod station;
+mod switch;
 mod stock;
 mod stores;
 #[cfg_attr(feature = "alone", path = "alone/update.rs")]
@@ -1086,6 +1088,7 @@ fn open_page(page: String) -> Out<()> {
         "usps" => "https://developers.usps.com/getting-started".into(),
         "shipping" => format!("https://github.com/{}/blob/main/docs/shipping.md", update::REPO),
         "shippo" => "https://apps.goshippo.com/settings/api".into(),
+        "shipstation" => "https://help.shipstation.com/hc/articles/360025856212".into(),
         "programs" => format!("https://github.com/{}/blob/main/docs/help.md#other-programs", update::REPO),
         "apppass" => "https://myaccount.google.com/apppasswords".into(),
         "wix" => "https://manage.wix.com/account/api-keys".into(),
@@ -1176,7 +1179,7 @@ macro_rules! handler {
     () => {
         tauri::generate_handler![
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, logins::login_begin, logins::login_stop, ebay_send, preview, save_labels,
-            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, line_note, order_why, hold_until, order_whose, parcel, carton,
+            printers, print, moving::move_take, moving::move_out, moving::move_back, switch::switch_now, switch::switch_look, switch::switch_files, switch::switch_run, switch::switch_undo, switch::switch_stop, switch::switch_forget, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, line_note, order_why, hold_until, order_whose, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, screens::orders_left, screens::screen_edit, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, rooms::room_set, programs::programs_now, programs::tell_link, programs::tell_unlink, programs::ask_key, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photos_more, photo_take, photo_pick, photo_drop, icon, videos::videos_now, videos::video_find, videos::video_again, videos::video_set, videos::video_add, videos::video_open, videos::video_state, videos::video_link, videos::video_unlink,

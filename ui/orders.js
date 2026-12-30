@@ -12,7 +12,7 @@ const weighs = o => {
 };
 // What the parts cost, in cents, or null when that isn't known for every one of them.
 const costOf = o => o.lines.length && o.lines.every(l => +find(l.item)?.cost > 0) ? sum(o.lines.map(l => cents(find(l.item).cost) * l.count)) : null;
-const profitOf = o => { const c = costOf(o); return c == null ? null : o.total - c - (o.label.state === 'bought' ? o.label.cost : 0); };
+const profitOf = o => { const c = costOf(o); return c == null ? null : o.total - c - (['bought', 'moved'].includes(o.label.state) ? o.label.cost : 0); };
 
 // Ways to sort: name, words, what to compare, how it starts, and how to call both ways round in Settings.
 const SORTS = [
@@ -214,7 +214,7 @@ const lineCard = (l, need, waiting, under = '') => {
   return `<li>${from ? linePhoto(from, from.lines.findIndex(same)) : photoOf(i || { name: l.name })}<div><span>${esc(thing(l))}</span>${pn ? `<b class="pn text">${esc(pn)}</b>` : ''}${i?.upc ? `<small class="text">UPC ${esc(i.upc)}</small>` : ''}<small>${[i ? esc(placeOf(l)) || 'No place yet' : '', stock].filter(Boolean).join(', ')}</small>${left >= 0 && all > i.count ? `<small class="ship"><span class="say">All waiting orders need ${all}, and there are ${i.count}</span></small>` : ''}</div><span class="num dim">${l.price ? money(l.price) : ''}</span>${unders(careBar(careOf(l)) + inKit(l) + under)}</li>`;
 };
 const paper = list => {
-  const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), post = sum(list.filter(o => o.label.state === 'bought').map(o => o.label.cost)), none = !list.some(o => o.label.state === 'bought');
+  const paid = sum(list.map(o => o.total)), costs = list.map(costOf), cost = costs.includes(null) ? null : sum(costs), posted = list.filter(o => ['bought', 'moved'].includes(o.label.state)), post = sum(posted.map(o => o.label.cost)), none = !posted.length;
   const row = (t, v, c = '') => `<div class="split${c}"><span>${t}</span><span class="num">${v}</span></div>`;
   if (!paid || limited()) return '';
   return `<div class="sums">${row('Paid', money(paid), ' tot')}${cost == null ? '' : row('Cost of the parts', money(-cost)) + (none ? row('Postage', 'Not bought yet') : row('Postage', money(-post))) + (list.some(o => o.refunded || o.status === 'cancelled') ? '' : row(none ? 'Before fees and postage' : 'Before fees', money(paid - cost - post), ' tot'))}</div>`;

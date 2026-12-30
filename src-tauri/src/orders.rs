@@ -380,14 +380,19 @@ impl Db {
         let mut new = 0;
         let mut came: Vec<i64> = vec![];
         let items = Finder::new(&self.items()?, store == "sample");
+        // What came over from ShipStation for this store before the store itself said it.
+        let mut theirs = self.from_elsewhere(store)?;
         self.conn.execute_batch("BEGIN")?;
         let done = (|| {
             for o in from {
                 let (mut gone, mut noted) = (vec![], vec![]);
-                let was: Option<(i64, String, String)> = self
-                    .conn
-                    .query_row("SELECT id,status,l_state FROM orders WHERE store=? AND ext=?", [store, &o.ext], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                    .optional()?;
+                let look = || self.conn.query_row("SELECT id,status,l_state FROM orders WHERE store=? AND ext=?", [store, &o.ext], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional();
+                let mut was: Option<(i64, String, String)> = look()?;
+                let mut taken = false;
+                if let Some(id) = was.is_none().then(|| theirs.remove(&crate::switch::bare(&o.no)).or_else(|| theirs.remove(&crate::switch::bare(&o.ext)))).flatten() {
+                    self.belongs_to(id, store, &o.ext, o.is == Is::Shipped)?;
+                    (was, taken) = (look()?, true);
+                }
                 let says = match o.is {
                     Is::Ready | Is::Refunded => "ready",
                     Is::Unpaid => "hold",
@@ -436,13 +441,14 @@ impl Db {
                         if !(o.said.trim().is_empty() && o.gift.trim().is_empty()) && is != "shipped" {
                             self.conn.execute("UPDATE orders SET said=?1, gift=?2 WHERE id=?3 OR piece_of=?3", params![o.said.trim(), o.gift.trim(), id])?;
                         }
-                        if !label.is_empty() || is == "shipped" {
+                        // One that came from ShipStation gets the store's own lines, because the store knows them by its numbers.
+                        if (!label.is_empty() || is == "shipped") && !taken {
                             continue;
                         }
-                        if next == "shipped" {
+                        if next == "shipped" && is != "shipped" {
                             self.conn.execute("UPDATE orders SET shipped=? WHERE id=?", params![now(), id])?;
                         }
-                        if o.to.whole() && !self.put_right(id, &addr)? {
+                        if o.to.whole() && is != "shipped" && !self.put_right(id, &addr)? {
                             self.conn.execute("UPDATE orders SET addr=?1 WHERE id=?2 OR piece_of=?2 AND l_state='' AND status IN ('ready','hold')", params![addr, id])?;
                         }
                         // What was noted here for a line stays with it.
