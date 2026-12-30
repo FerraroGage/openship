@@ -9,6 +9,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 import standins_voice
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
+# With "door", two of the orders at Shopify go to the same person.
+DOOR = "door" in sys.argv
 log, bought, lock = [], {}, threading.Lock()
 at = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 BIN, KIT = ("WPW10321304", "Refrigerator Door Shelf Bin", 14.0), ("279838", "Dryer Heating Element Kit", 9.5)
@@ -24,7 +26,7 @@ def shopify(n, thing, count=1):
     sku, name, price = thing
     return {"id": f"gid://shopify/Order/{n}", "name": f"#{n}", "createdAt": at(n % 40), "cancelledAt": None, "displayFinancialStatus": "PAID", "displayFulfillmentStatus": "UNFULFILLED",
             "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
-            "shippingAddress": {"name": f"Shopper {n}", "address1": f"{n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
+            "shippingAddress": {"name": f"Shopper {1001 if DOOR and n == 1002 else n}", "address1": f"{1001 if DOOR and n == 1002 else n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
             "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
 
 
@@ -126,7 +128,7 @@ class Web(BaseHTTPRequestHandler):
         if "orders(" in b["query"]:
             return self.give({"data": {"orders": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [shopify(1001, BIN), shopify(1002, BIN), shopify(1003, KIT, 2)]}}})
         if "fulfillmentOrders" in b["query"]:
-            return self.give({"data": {"order": {"fulfillmentOrders": {"nodes": [{"id": "gid://shopify/FulfillmentOrder/1", "status": "OPEN"}]}}}})
+            return self.give({"data": {"order": {"fulfillmentOrders": {"nodes": [{"id": "gid://shopify/FulfillmentOrder/1", "status": "OPEN", "lineItems": {"nodes": [{"id": "gid://shopify/FulfillmentOrderLineItem/9", "remainingQuantity": 2, "lineItem": {"id": "gid://shopify/LineItem/" + b["variables"]["id"].split("/")[-1]}}]}}]}}}})
         self.give({"data": {"fulfillmentCreate": {"fulfillment": {"id": "1"}, "userErrors": []}}})
 
     def walmart(self, how, path, q, b):
@@ -178,6 +180,9 @@ class Web(BaseHTTPRequestHandler):
         if path.startswith("/shipments"):
             time.sleep(.25)
             n = b["address_to"]["street1"].split()[0]
+            if DOOR:
+                # Several boxes go to one address, and each has rates of its own.
+                n += f"x{len(log)}"
             rate = lambda k, by, name, cost, days: {"object_id": f"rate-{n}-{k}", "currency": "USD", "provider": by, "servicelevel": {"name": name}, "amount": cost, "estimated_days": days}
             # UPS is a little cheaper, but not by enough to be picked over USPS.
             return self.give({"rates": [rate(*r) for r in RATES], "messages": []}, 201)

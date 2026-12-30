@@ -4,11 +4,11 @@
 window.__TAURI__ || (() => {
   const NO = 'Do this on the PC.', OFF = 'This link was turned off. Scan the new code on the PC.', LOST = 'Can’t reach the PC. Check that OpenShip is open there and that both are on the same Wi-Fi.';
   // How things look is kept on this device, so that it doesn't change the PC. It starts from what the PC has.
-  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice', 'packButtons'];
+  const LOOKS = ['colors', 'clock', 'weightUnit', 'sizeUnit', 'showImages', 'startPage', 'groupOrders', 'orderSort', 'orderView', 'packShows', 'itemSort', 'coverDays', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice', 'packButtons', 'tags', 'views'];
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
   // Clicks that only the PC takes. The first group leaves a line behind, the others are just not there.
   const TOLD = { ordersfile: NO, make: 'Send these to eBay on the PC.' };
-  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'flow', 'mockup', 'reorderfile', 'stock', 'linkall'];
+  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'flow', 'mockup', 'reorderfile', 'stock', 'linkall', 'newtag', 'taggone', 'pickprint'];
   const listeners = {}, sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function ask(name, args = {}) {

@@ -2,7 +2,7 @@
 //! and by printer.rs straight onto the paper on Windows.
 
 use crate::db::Item;
-use crate::orders::{number_of, Order};
+use crate::orders::{number_of, Line, Order};
 use anyhow::{bail, Context, Result};
 use qrcode::{EcLevel, QrCode};
 use serde::Deserialize;
@@ -390,6 +390,86 @@ pub fn slip(o: &Order) -> Vec<Op> {
     ops
 }
 
+/// Everything that these orders need, shelf by shelf, on as many pages as it takes.
+pub fn picks(orders: &[Order]) -> Vec<Vec<Op>> {
+    let (w, h) = SHIP;
+    let mut all: Vec<Line> = vec![];
+    for l in orders.iter().flat_map(|o| &o.lines) {
+        match all.iter_mut().find(|x| if l.item != 0 { x.item == l.item } else { x.item == 0 && (&x.sku, &x.name, &x.options) == (&l.sku, &l.name, &l.options) }) {
+            Some(x) => x.count += l.count,
+            None => all.push(l.clone()),
+        }
+    }
+    all.sort_by_cached_key(|l| (l.place.is_empty(), shelf_key(&l.place), l.name.to_lowercase()));
+    let (mut pages, mut ops, mut y, mut place) = (vec![], vec![], h, None::<String>);
+    for l in &all {
+        let names = wrap(&l.name, w - 100.0, 12.0, Font::Bold, 2);
+        let new_place = place.as_deref() != Some(&l.place);
+        let tall = 16.0 * names.len() as f64 + 16.0 + if new_place { 24.0 } else { 0.0 };
+        if y + tall > h - 20.0 {
+            if !ops.is_empty() {
+                pages.push(std::mem::take(&mut ops));
+            }
+            ops.push(Op::Text(18.0, 34.0, 18.0, Font::Bold, "Pick list".into()));
+            ops.push(Op::Text(120.0, 34.0, 11.0, Font::Plain, format!("{} orders, page {}", orders.len(), pages.len() + 1)));
+            (y, place) = (44.0, None);
+        }
+        if place.as_deref() != Some(&l.place) {
+            y += 22.0;
+            ops.push(Op::Text(18.0, y, 11.0, Font::Plain, if l.place.is_empty() { "No place yet".into() } else { wrap(&l.place, w - 36.0, 11.0, Font::Plain, 1).remove(0) }));
+            ops.push(Op::Dot(18.0, y + 4.0, w - 36.0, 1.0));
+            y += 4.0;
+            place = Some(l.place.clone());
+        }
+        y += 16.0;
+        ops.push(Op::Text(18.0, y, 14.0, Font::Bold, l.count.to_string()));
+        for (k, t) in names.into_iter().enumerate() {
+            y += if k > 0 { 14.0 } else { 0.0 };
+            ops.push(Op::Text(56.0, y, 12.0, Font::Bold, t));
+        }
+        // A box to tick.
+        for (x, dy, dw, dh) in [(0.0, 0.0, 12.0, 1.0), (0.0, 11.0, 12.0, 1.0), (0.0, 0.0, 1.0, 12.0), (11.0, 0.0, 1.0, 12.0)] {
+            ops.push(Op::Dot(w - 30.0 + x, y - 10.0 + dy, dw, dh));
+        }
+        let small: Vec<&str> = [l.options.as_str(), if l.part_no.is_empty() { &l.sku } else { &l.part_no }].into_iter().filter(|s| !s.is_empty()).collect();
+        if !small.is_empty() {
+            y += 13.0;
+            ops.push(Op::Text(56.0, y, 9.5, Font::Plain, wrap(&small.join(", "), w - 100.0, 9.5, Font::Plain, 1).remove(0)));
+        }
+    }
+    if !ops.is_empty() {
+        pages.push(ops);
+    }
+    pages
+}
+
+/// So that shelf 2 comes before shelf 10.
+fn shelf_key(place: &str) -> Vec<(u64, String)> {
+    let mut out = vec![];
+    let (mut num, mut word) = (String::new(), String::new());
+    for c in place.to_lowercase().chars() {
+        if c.is_ascii_digit() {
+            if !word.is_empty() {
+                out.push((u64::MAX, std::mem::take(&mut word)));
+            }
+            num.push(c);
+        } else {
+            if !num.is_empty() {
+                out.push((num.parse().unwrap_or(0), String::new()));
+                num.clear();
+            }
+            word.push(c);
+        }
+    }
+    if !num.is_empty() {
+        out.push((num.parse().unwrap_or(0), String::new()));
+    }
+    if !word.is_empty() {
+        out.push((u64::MAX, word));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,7 +538,16 @@ mod tests {
         let mut o = Order { no: "112-3456789-1234567".into(), ..Default::default() };
         o.to = crate::orders::Address { name: "W".repeat(60), street1: "M".repeat(80), city: "x".repeat(50), ..Default::default() };
         o.lines = (0..40).map(|_| crate::orders::Line { name: "Extraordinarily long name of a thing, and more ".repeat(3), count: 100, options: "Blue".into(), ..Default::default() }).collect();
-        for ops in [practice(&o), slip(&o)] {
+        let many = picks(&vec![o.clone(); 3]);
+        assert_eq!(many.len(), 1);
+        let mut every = o.clone();
+        for (n, l) in every.lines.iter_mut().enumerate() {
+            (l.sku, l.place) = (format!("S{n}"), format!("Aisle {}, bin {n}", 40 - n));
+        }
+        let long = picks(&[every]);
+        assert!(long.len() > 3);
+        assert!(long[0].iter().any(|op| matches!(op, Op::Text(.., t) if t.starts_with("Aisle 1,"))) && !long[0].iter().any(|op| matches!(op, Op::Text(.., t) if t.starts_with("Aisle 10,"))));
+        for ops in [practice(&o), slip(&o)].into_iter().chain(many).chain(long) {
             for op in ops {
                 if let Op::Text(x, y, s, f, t) = op {
                     assert!(x + width(&t, s, f) <= SHIP.0 - 10.0 && y > s && y < SHIP.1 - 8.0, "{t} at {x} {y}");

@@ -4,6 +4,7 @@ mod afar;
 mod carriers;
 mod aloud;
 mod bench;
+mod boxes;
 mod db;
 mod ebay;
 mod files;
@@ -541,6 +542,17 @@ fn slips(app: AppHandle, s: St, ids: Vec<i64>) -> Out<()> {
     say(print_ship(&app, &all.iter().map(labels::slip).collect::<Vec<_>>(), "Packing slips"))
 }
 
+/// The parts to fetch for these orders, on paper of the label's size.
+#[tauri::command(async)]
+fn pick_print(app: AppHandle, s: St, ids: Vec<i64>) -> Out<()> {
+    let all = say(s.with(|d| d.orders(Some(&ids))))?;
+    if s.with(|d| Ok(d.mockup())).unwrap_or_default() {
+        let _ = app.emit("pretend-print", ids);
+        return Ok(());
+    }
+    say(print_ship(&app, &labels::picks(&all), "Pick list"))
+}
+
 #[derive(Serialize)]
 struct Postage {
     kind: ship::Kind,
@@ -1033,7 +1045,7 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

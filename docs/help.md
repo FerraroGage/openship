@@ -47,6 +47,15 @@ Amazon has to approve you first, and that can take a while. You need a Professio
 
 Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
 
+## Boxes, tags and filters
+
+- **One box for several orders.** When a buyer has more than one order waiting for the same address, a line above the list says so. In one box you pay for one label, and each store still gets the tracking number for its own order. **Take them apart** undoes it until the label is bought. If one of them is cancelled at the store, the other stands on its own again.
+- **Several boxes for one order.** Open the order and press **Split into boxes**. Each box gets its own label, and the store hears what was in which. **Put back in one box** undoes it.
+- **Tags.** Under **Tags** in the side panel, for one order or for all that you picked. **Filter** shows only the ones with a tag.
+- **Saved filters.** Set the filters, or search for something, and press **Save these filters**. They stand above the list with their count.
+- **Pick list.** Everything to fetch for the orders in the list, shelf by shelf. Tick it off on the PC or on a phone, or print it.
+- **Weights.** Pick orders of different kinds and press **Fill them in** to weigh them all in one go.
+
 ## Stock counts
 
 OpenShip can keep the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf.

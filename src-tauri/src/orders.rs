@@ -121,6 +121,15 @@ pub struct Order {
     pub track: Option<crate::carriers::Track>,
     /// Something about the address that the person has to decide.
     pub check: Option<crate::parcels::Doubt>,
+    pub tags: Vec<String>,
+    /// The order whose box this one goes in, or 0. Only the stores are told about it by itself.
+    pub joined: i64,
+    /// The orders that go in this one's box.
+    pub with: Vec<crate::boxes::Mate>,
+    /// For the second box of an order, the first one.
+    pub piece_of: i64,
+    /// Whether other boxes were split off from this one.
+    pub pieces: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -166,7 +175,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -189,13 +198,30 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         packed_at: r.get(22)?,
         shipped_at: r.get(23)?,
         why: r.get(24)?,
+        tags: crate::boxes::tags(&r.get::<_, String>(25)?),
+        joined: r.get(26)?,
+        piece_of: r.get(27)?,
         ..Default::default()
     })
 }
 
 impl Db {
     /// Newest first. Old ones are kept for the reports, without their addresses.
+    /// Orders that share a box are one here, under the first of them.
     pub fn orders(&self, only: Option<&[i64]>) -> Result<Vec<Order>> {
+        let mut all = self.merged(self.rows(only)?, |ids| self.rows(Some(ids)))?;
+        let mut q = self.conn.prepare("SELECT key,ounces,long,wide,high FROM parcels")?;
+        let parcels: HashMap<String, Parcel> =
+            q.query_map([], |r| Ok((r.get(0)?, Parcel { ounces: r.get(1)?, long: r.get(2)?, wide: r.get(3)?, high: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
+        for o in &mut all {
+            o.key = key(&o.lines);
+            o.parcel = parcels.get(&o.key).cloned();
+        }
+        Ok(all)
+    }
+
+    /// The same as the stores know them, each by itself.
+    fn rows(&self, only: Option<&[i64]>) -> Result<Vec<Order>> {
         let pick = only.map(|ids| ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
         let (a, b) = pick.map_or(("".into(), "".into()), |p| (format!("WHERE id IN ({p})"), format!("WHERE l.ord IN ({p})")));
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM orders {a} ORDER BY placed DESC, id DESC"))?;
@@ -210,15 +236,13 @@ impl Db {
             let (id, l): (i64, Line) = l?;
             lines.entry(id).or_default().push(l);
         }
-        let mut q = self.conn.prepare("SELECT key,ounces,long,wide,high FROM parcels")?;
-        let parcels: HashMap<String, Parcel> =
-            q.query_map([], |r| Ok((r.get(0)?, Parcel { ounces: r.get(1)?, long: r.get(2)?, wide: r.get(3)?, high: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
+        let mut q = self.conn.prepare("SELECT DISTINCT piece_of FROM orders WHERE piece_of<>0")?;
+        let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let (mut tracks, mut doubts) = (self.tracks()?, self.doubts()?);
         for o in &mut all {
             (o.track, o.check) = (tracks.remove(&o.id), doubts.remove(&o.id));
             o.lines = lines.remove(&o.id).unwrap_or_default();
-            o.key = key(&o.lines);
-            o.parcel = parcels.get(&o.key).cloned();
+            o.pieces = split.contains(&o.id);
         }
         Ok(all)
     }
@@ -226,13 +250,13 @@ impl Db {
     /// The orders that the screens show: the made-up ones in Mockup mode, and otherwise the real ones.
     pub fn orders_shown(&self) -> Result<Vec<Order>> {
         let made_up = self.mockup();
-        Ok(self.orders(None)?.into_iter().filter(|o| (o.store == "sample") == made_up).collect())
+        Ok(self.orders(None)?.into_iter().filter(|o| o.joined == 0 && (o.store == "sample") == made_up).collect())
     }
 
     /// What packing has to know about: every order that waits to be packed, and these.
     pub fn on_table(&self, ids: &[i64]) -> Result<Vec<Order>> {
         let these = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        let mut q = self.conn.prepare(&format!("SELECT id FROM orders WHERE status='ready' AND packed=0 OR id IN ({these})"))?;
+        let mut q = self.conn.prepare(&format!("SELECT id FROM orders WHERE status='ready' AND packed=0 AND joined=0 OR id IN ({these})"))?;
         let all: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         self.orders(Some(&all))
     }
@@ -248,6 +272,7 @@ impl Db {
         self.conn.execute_batch("BEGIN")?;
         let done = (|| {
             for o in from {
+                let mut gone = vec![];
                 let was: Option<(i64, String, String)> = self
                     .conn
                     .query_row("SELECT id,status,l_state FROM orders WHERE store=? AND ext=?", [store, &o.ext], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -280,7 +305,13 @@ impl Db {
                             ("hold", _) if paid => "ready",
                             (is, _) => is,
                         };
-                        self.conn.execute("UPDATE orders SET status=?, refunded=MAX(refunded,?), due=?, service=?, total=? WHERE id=?", params![next, o.is == Is::Refunded, o.due, o.service, o.total, id])?;
+                        // What went into other boxes isn't in this one any more.
+                        let (lines, paid_there) = self.elsewhere(id)?;
+                        gone = lines;
+                        self.conn.execute("UPDATE orders SET status=?, refunded=MAX(refunded,?), due=?, service=?, total=? WHERE id=?", params![next, o.is == Is::Refunded, o.due, o.service, o.total - paid_there, id])?;
+                        if next == "cancelled" || next == "shipped" && is != "shipped" {
+                            self.conn.execute("UPDATE orders SET status=?, shipped=? WHERE piece_of=? AND status IN ('ready','hold') AND l_state IN ('','practice')", params![next, if next == "shipped" { now() } else { String::new() }, id])?;
+                        }
                         if paid {
                             self.conn.execute("UPDATE orders SET note='' WHERE id=?", [id])?;
                         }
@@ -291,31 +322,32 @@ impl Db {
                             self.conn.execute("UPDATE orders SET shipped=? WHERE id=?", params![now(), id])?;
                         }
                         if o.to.whole() && !self.put_right(id, &addr)? {
-                            self.conn.execute("UPDATE orders SET addr=? WHERE id=?", params![addr, id])?;
+                            self.conn.execute("UPDATE orders SET addr=?1 WHERE id=?2 OR piece_of=?2 AND l_state='' AND status IN ('ready','hold')", params![addr, id])?;
                         }
                         self.conn.execute("DELETE FROM lines WHERE ord=?", [id])?;
                         id
                     }
                 };
-                for l in &o.lines {
+                for l in o.lines.iter().filter_map(|l| crate::boxes::left(Line { count: l.count.max(1), ..l.clone() }, &gone)) {
                     // Practice orders say which part they mean. Everything else goes by the store's own number.
                     let item = if store == "sample" && l.item != 0 { l.item } else { items.find(&l.sku).unwrap_or(0) };
                     self.conn.execute(
                         "INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image) VALUES(?,?,?,?,?,?,?,?,?)",
-                        params![id, l.ext, l.sku.trim(), l.name.trim(), l.options.trim(), l.count.max(1), l.price, item, l.image],
+                        params![id, l.ext, l.sku.trim(), l.name.trim(), l.options.trim(), l.count, l.price, item, l.image],
                     )?;
                 }
             }
             Ok(new)
         })();
         self.conn.execute_batch(if done.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        self.loosen()?;
         done
     }
 
     pub fn hold(&self, ids: &[i64], hold: bool) -> Result<()> {
         for id in ids {
             let (to, from) = if hold { ("hold", "ready") } else { ("ready", "hold") };
-            self.conn.execute("UPDATE orders SET status=?, note='' WHERE id=? AND status=?", params![to, id, from])?;
+            self.conn.execute("UPDATE orders SET status=?1, note='' WHERE (id=?2 OR joined=?2) AND status=?3", params![to, id, from])?;
         }
         Ok(())
     }
@@ -396,6 +428,7 @@ impl Db {
                 continue;
             }
             self.conn.execute("UPDATE orders SET status='shipped', shipped=? WHERE id=?", params![now(), o.id])?;
+            self.along(o.id)?;
             for l in o.lines.iter().filter(|l| l.item != 0) {
                 // A practice order never takes anything real off the shelf.
                 if self.conn.execute("UPDATE items SET count=MAX(0,count-?) WHERE id=? AND (sample=1 OR ?)", params![l.count, l.item, o.store != "sample"])? > 0 {
@@ -411,9 +444,15 @@ impl Db {
         Ok(())
     }
 
-    /// Bought here, but the store hasn't been given the tracking number yet.
+    /// Bought here, but the store hasn't been given the tracking number yet. Each order stands by itself, also when it
+    /// went in a box with others, with the number that its store knows.
     pub fn untold(&self) -> Result<Vec<Order>> {
-        Ok(self.orders(None)?.into_iter().filter(|o| o.label.state == "bought" && !o.label.told && !matches!(o.store.as_str(), "sample" | "file")).collect())
+        let mut all = self.rows(None)?;
+        all.retain(|o| o.label.state == "bought" && !o.label.told && !matches!(o.store.as_str(), "sample" | "file"));
+        for o in &mut all {
+            o.ext = crate::boxes::real(&o.ext).to_string();
+        }
+        Ok(all)
     }
 
     /// Where someone lives isn't needed once their order has been gone for a while. The label's file goes too.
@@ -442,7 +481,7 @@ impl Db {
             self.conn.execute(&format!("DELETE FROM {t} WHERE ord IN (SELECT id FROM orders WHERE store=?)"), [store])?;
         }
         self.conn.execute("DELETE FROM orders WHERE store=?", [store])?;
-        Ok(())
+        self.loosen()
     }
 
     /// Earlier versions put made-up orders beside the real ones. Without Mockup mode they go, after a backup.

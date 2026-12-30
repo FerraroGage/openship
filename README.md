@@ -8,6 +8,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 
 - Brings in orders from Shopify, eBay, Walmart and Amazon, or from an order file.
 - Puts orders with the same things in them into one group, so you pack them together.
+- Puts several orders for one buyer in one box, or one order in several boxes, and tells every store. Tags, saved filters and a pick list, shelf by shelf, keep a long list short.
 - Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
 - Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels.

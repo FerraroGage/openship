@@ -162,7 +162,7 @@ impl Db {
 
     fn schema(&self) -> Result<()> {
         let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if v > 8 {
+        if v > 9 {
             bail!("This list was made by a newer version of the app. Update the app to open it.");
         }
         self.conn.execute_batch(&format!(
@@ -191,7 +191,10 @@ impl Db {
             self.column("lines", "image", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "packed_at", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "why", "TEXT NOT NULL DEFAULT ''")?;
-            Ok(self.conn.execute_batch("PRAGMA user_version=8; COMMIT;")?)
+            self.column("orders", "tags", "TEXT NOT NULL DEFAULT ''")?;
+            self.column("orders", "joined", "INTEGER NOT NULL DEFAULT 0")?;
+            self.column("orders", "piece_of", "INTEGER NOT NULL DEFAULT 0")?;
+            Ok(self.conn.execute_batch("PRAGMA user_version=9; COMMIT;")?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
     }
@@ -768,7 +771,7 @@ mod tests {
             // Opening it twice is the same as opening it once.
             for _ in 0..2 {
                 let d = Db::open(t.path()).unwrap();
-                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 8);
+                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 9);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
                 assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
@@ -782,7 +785,7 @@ mod tests {
             assert_eq!(d.add(item("b", "", 1, ""), "Added").unwrap().no, "WH-1008");
         }
         let t = tempfile::tempdir().unwrap();
-        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=9").unwrap();
+        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=10").unwrap();
         assert!(Db::open(t.path()).err().unwrap().to_string().contains("newer version"));
     }
 

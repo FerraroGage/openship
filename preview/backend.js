@@ -4,6 +4,7 @@
   const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`; };
   const real = what => { throw `The real app ${what} here.`; };
   let items, history, next, before;
+  const keyOf = lines => lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
   const settings = { auto: '0', mockup: '1', autoVoice: window.Phone?.ownSay ? '1' : '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
   const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
@@ -49,7 +50,7 @@
     orders.push(...made.map((o, n) => {
       const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place }; });
       const shipped = o.status === 'shipped', ounces = lines.reduce((a, l) => a + l.count * (+mine.find(p => p.id === l.item).weight || 0), 0);
-      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: lines.map(l => `${l.item}x${l.count}`).sort().join(' '), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
+      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
     }));
     orders.sort((a, b) => b.placed.localeCompare(a.placed));
@@ -287,6 +288,30 @@
     import_orders: () => real('opens a file of orders'),
     hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
     order_why: ({ id, why }) => { order(id).why = why; },
+    order_tag: ({ ids, tag, on }) => { for (const i of ids) { const o = order(i); o.tags = [...(o.tags || []).filter(t => t !== tag), ...(on ? [tag] : [])]; } },
+    tag_gone: ({ tag }) => { for (const o of orders) o.tags = (o.tags || []).filter(t => t !== tag); },
+    // Orders that go in the box of another wait in it until they are taken out again.
+    box_join: ({ ids }) => {
+      const [first, ...rest] = ids.map(order).sort((a, b) => a.due < b.due ? -1 : 1);
+      first.inside = { own: structuredClone({ lines: first.lines, total: first.total }), rest: [...(first.inside?.rest || []), ...rest] };
+      first.with = first.inside.rest.map(o => ({ id: o.id, no: o.no, store: o.via || o.store }));
+      for (const o of rest) { orders.splice(orders.indexOf(o), 1); first.total += o.total; for (const l of o.lines) { const x = first.lines.find(y => y.item === l.item && y.name === l.name && y.options === l.options); x ? x.count += l.count : first.lines.push({ ...l }); } }
+      first.key = keyOf(first.lines); send(); return first.id;
+    },
+    box_part: ({ id }) => { const o = order(id), { own, rest } = o.inside; Object.assign(o, own, { with: [] }); delete o.inside; o.key = keyOf(o.lines); orders.push(...rest); orders.sort((a, b) => a.placed < b.placed ? 1 : -1); send(); },
+    box_split: ({ id, take }) => {
+      const o = order(id), whole = o.pieceOf || o.id, n = orders.filter(x => x.pieceOf === whole).length + 2, off = o.lines.map((l, i) => ({ ...l, count: take[i] })).filter(l => l.count), paid = off.reduce((s, l) => s + l.price * l.count, 0);
+      const two = { ...structuredClone(o), id: Math.max(...orders.map(x => x.id)) + 1, no: `${order(whole).no}-${n}`, lines: off, total: Math.min(paid, o.total), pieceOf: whole, pieces: false };
+      o.lines = o.lines.map((l, i) => ({ ...l, count: l.count - take[i] })).filter(l => l.count); o.total -= two.total; order(whole).pieces = true;
+      for (const x of [o, two]) x.key = keyOf(x.lines);
+      orders.splice(orders.indexOf(o) + 1, 0, two); send(); return two.id;
+    },
+    box_unsplit: ({ id }) => {
+      const whole = order(id).pieceOf || id, all = orders.filter(x => (x.id === whole || x.pieceOf === whole) && x.status === 'ready'), [stay, ...rest] = all;
+      for (const o of rest) { orders.splice(orders.indexOf(o), 1); stay.total += o.total; for (const l of o.lines) { const x = stay.lines.find(y => y.name === l.name && y.options === l.options); x ? x.count += l.count : stay.lines.push(l); } }
+      stay.pieces = orders.some(x => x.pieceOf === whole); stay.key = keyOf(stay.lines); send(); return stay.id;
+    },
+    pick_print: ({ ids }) => news('pretend-print', ids),
     order_note: ({ id, note }) => { order(id).note = note; },
     parcel: ({ key, parcel }) => { weigh(key, parcel); send(); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },

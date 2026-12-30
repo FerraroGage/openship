@@ -102,7 +102,7 @@ async function typed(t) {
     $('#hard').textContent = hard(S.dialog.s); $('#hard').hidden = !hard(S.dialog.s);
   }
   else if (t.id === 'typed' || t.id === 'w') return true;
-  else if (['store', 'service', 'dueBy', 'parcel'].includes(t.id)) { S[t.id] = t.value; draw(); }
+  else if (['store', 'service', 'dueBy', 'tag', 'parcel'].includes(t.id)) { S[t.id] = t.value; draw(); }
   else if (t.id === 'osort') await sortOrders(t.value, SORTS.find(s => s[0] === t.value)[3] === 'down');
   else if (t.id === 'ogroup') { await setting('groupOrders', t.checked ? 1 : 0); draw(); }
   else if (d.set) await keepSetting(t);

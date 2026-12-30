@@ -374,8 +374,8 @@ impl Passes {
         let l = &o.label;
         match o.store.as_str() {
             "shopify" => {
-                let v = self.graph(&k, "query($id:ID!){order(id:$id){fulfillmentOrders(first:20){nodes{id status}}}}", json!({ "id": o.ext }))?;
-                let open: Vec<Value> = list(&v["order"]["fulfillmentOrders"]["nodes"]).filter(|f| matches!(f["status"].as_str(), Some("OPEN" | "IN_PROGRESS"))).map(|f| json!({ "fulfillmentOrderId": f["id"] })).collect();
+                let v = self.graph(&k, "query($id:ID!){order(id:$id){fulfillmentOrders(first:20){nodes{id status lineItems(first:100){nodes{id remainingQuantity lineItem{id}}}}}}}", json!({ "id": o.ext }))?;
+                let open: Vec<Value> = list(&v["order"]["fulfillmentOrders"]["nodes"]).filter(|f| matches!(f["status"].as_str(), Some("OPEN" | "IN_PROGRESS"))).filter_map(|f| in_this_box(o, f)).collect();
                 if open.is_empty() {
                     return Ok(());
                 }
@@ -402,7 +402,7 @@ impl Passes {
             }
             "amazon" => {
                 let items: Vec<Value> = o.lines.iter().map(|l| json!({ "orderItemId": l.ext, "quantity": l.count })).collect();
-                let body = json!({ "marketplaceId": AMAZON_US, "packageDetail": { "packageReferenceId": "1", "carrierCode": l.carrier, "shippingMethod": l.service, "trackingNumber": l.tracking, "shipDate": now_utc(), "orderItems": items } });
+                let body = json!({ "marketplaceId": AMAZON_US, "packageDetail": { "packageReferenceId": if o.piece_of == 0 { "1".into() } else { o.id.to_string() }, "carrierCode": l.carrier, "shippingMethod": l.service, "trackingNumber": l.tracking, "shipDate": now_utc(), "orderItems": items } });
                 let a = self.amazon_ask(&k, "POST", &format!("/orders/v0/orders/{}/shipmentConfirmation", encode(&o.ext)), Some(body))?;
                 if !a.ok() {
                     bail!("Amazon didn't take the tracking number. {}", list(&a.json()["errors"]).map(|e| cut(&s(&e["message"]))).next().unwrap_or_default());
@@ -412,6 +412,21 @@ impl Passes {
             _ => Ok(()),
         }
     }
+}
+
+/// What Shopify is told of one of its open jobs: all of it, or for an order in several boxes only what is in this one.
+fn in_this_box(o: &Order, job: &Value) -> Option<Value> {
+    if o.piece_of == 0 && !o.pieces {
+        return Some(json!({ "fulfillmentOrderId": job["id"] }));
+    }
+    let lines: Vec<Value> = list(&job["lineItems"]["nodes"])
+        .filter_map(|l| {
+            let here = o.lines.iter().find(|x| l["lineItem"]["id"] == x.ext)?;
+            let n = here.count.min(l["remainingQuantity"].as_i64().unwrap_or(0));
+            (n > 0).then(|| json!({ "id": l["id"], "quantity": n }))
+        })
+        .collect();
+    (!lines.is_empty()).then(|| json!({ "fulfillmentOrderId": job["id"], "fulfillmentOrderLineItems": lines }))
 }
 
 const AMAZON_US: &str = "ATVPDKIKX0DER";

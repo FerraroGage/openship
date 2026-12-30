@@ -26,7 +26,7 @@ pub const OPEN: &[&str] = &[
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find",
     // Orders
-    "hold", "order_note", "order_why", "parcel", "reprint",
+    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
     // Its microphone and speaker instead of the ones here
@@ -46,8 +46,10 @@ pub const LEFT: &[&str] = &[
     "practice", "practice_flow", "practice_now",
     // Files and pictures from this computer
     "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
+    // Tags are made and given up on the PC
+    "tag_gone",
     // Paper, other than another copy of a label
-    "printers", "print", "preview", "slips",
+    "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
@@ -56,7 +58,7 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
 ];
@@ -153,6 +155,11 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "photo_find" => crate::photo_find(app.clone(), want(a, "id")?).map(|v| json!(v)),
 
         "hold" => crate::hold(app.clone(), s, want(a, "ids")?, want(a, "hold")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "order_tag" => crate::boxes::order_tag(s, want(a, "ids")?, want(a, "tag")?, want(a, "on")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "box_join" => crate::boxes::box_join(app.clone(), s, want(a, "ids")?).map(|v| json!(v)),
+        "box_part" => crate::boxes::box_part(app.clone(), s, want(a, "id")?).and(done),
+        "box_split" => crate::boxes::box_split(app.clone(), s, want(a, "id")?, want(a, "take")?).map(|v| json!(v)),
+        "box_unsplit" => crate::boxes::box_unsplit(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
         "order_why" => crate::order_why(s, want(a, "id")?, want(a, "why")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
