@@ -144,6 +144,8 @@ pub struct Order {
     pub again: bool,
     /// The order whose box this one goes in, or 0. Only the stores are told about it by itself.
     pub joined: i64,
+    /// The place that it ships from, or nothing for the main address. origins.rs has them.
+    pub from: String,
     /// The orders that go in this one's box.
     pub with: Vec<crate::boxes::Mate>,
     /// For the second box of an order, the first one.
@@ -201,7 +203,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by,ship_from";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -231,6 +233,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         again: r.get(29)?,
         mail: r.get(31)?,
         packed_by: r.get("packed_by")?,
+        from: r.get("ship_from")?,
         ..Default::default()
     })
 }

@@ -37,7 +37,7 @@ pub const OPEN: &[&str] = &[
 #[cfg_attr(not(test), allow(dead_code))]
 pub const LEFT: &[&str] = &[
     // Money
-    "price", "buy", "books_now", "books_file", "books_undo", "pickup_now", "pickup_ask", "scale_now", "postage", "postage_link", "postage_unlink", "pick_rate", "usps_prices", "order_extra", "crew_now", "crew_in", "crew_out", "crew_keep", "crew_drop", "customs_start", "customs_keep", "label_cancel", "back_price", "back_buy", "back_out", "price_guess", "form_waits", "day_form",
+    "price", "buy", "books_now", "books_file", "books_undo", "pickup_now", "pickup_ask", "scale_now", "postage", "postage_link", "postage_unlink", "pick_rate", "usps_prices", "order_extra", "order_from", "crew_now", "crew_in", "crew_out", "crew_keep", "crew_drop", "customs_start", "customs_keep", "label_cancel", "back_price", "back_buy", "back_out", "price_guess", "form_waits", "day_form",
     // Carriers and parcels
     "track_now", "track_page", "track_number", "address_decide", "carriers_now", "carrier_link", "carrier_unlink",
     // Stores, and what they are told
@@ -63,13 +63,19 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_site",
 ];
 
 fn looks(all: HashMap<String, String>) -> HashMap<String, String> {
-    all.into_iter().filter(|(k, _)| LOOKS.contains(&k.as_str())).collect()
+    // Of the addresses that orders ship from, only what they are called.
+    let names = all.get("froms").and_then(|f| serde_json::from_str::<Vec<Value>>(f).ok()).unwrap_or_default().iter().map(|p| json!({ "id": p["id"], "title": p["title"] })).collect::<Vec<_>>();
+    let mut out: HashMap<String, String> = all.into_iter().filter(|(k, _)| LOOKS.contains(&k.as_str())).collect();
+    if !names.is_empty() {
+        out.insert("froms".into(), json!(names).to_string());
+    }
+    out
 }
 
 /// Orders as another device sees them.
@@ -364,10 +370,10 @@ mod tests {
 
     #[test]
     fn only_looks_go_out() {
-        let all = [("from", "{\"street1\":\"1 Shop Way\"}"), ("email", "shop@example.com"), ("limitEach", "900"), ("since_ebay", "x"), ("shipPrinter", "Zebra"), ("mic", "x"), ("colors", "{}"), ("clock", "24")];
+        let all = [("froms", "[{\"id\":\"2\",\"title\":\"Garage\",\"street1\":\"9 Side Way\"}]"), ("from", "{\"street1\":\"1 Shop Way\"}"), ("email", "shop@example.com"), ("limitEach", "900"), ("since_ebay", "x"), ("shipPrinter", "Zebra"), ("mic", "x"), ("colors", "{}"), ("clock", "24")];
         let mut out: Vec<String> = looks(all.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()).into_keys().collect();
         out.sort();
-        assert_eq!(out, ["clock", "colors"]);
+        assert_eq!(out, ["clock", "colors", "froms"]);
         let v = bare_view(json!({ "phone": "http://1.2.3.4/key/", "saying": "x", "run": { "quote": { "total": 540, "rates": [[1, "rate-abc", 540]] } } }));
         assert!(!v.to_string().contains("key") && !v.to_string().contains("rate-abc"));
         assert_eq!(v["run"]["quote"]["rates"].as_array().unwrap().len(), 1);

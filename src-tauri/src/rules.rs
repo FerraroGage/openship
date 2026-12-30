@@ -34,7 +34,7 @@ pub struct Test {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Deed {
-    /// tag, hold, cover, sign, box, by or note.
+    /// tag, hold, cover, sign, box, by, from or note.
     #[serde(rename = "do")]
     pub act: String,
     pub value: String,
@@ -183,6 +183,12 @@ impl Db {
             "cover" => self.set_extra(&[o.id], &Extra { cover: o.total.min(1_000_000), ..was()? })?,
             "sign" => self.set_extra(&[o.id], &Extra { sign: if v == "adult" { "adult".into() } else { "standard".into() }, ..was()? })?,
             "by" if crate::carriers::known_by(v) => self.set_extra(&[o.id], &Extra { by: v.into(), ..was()? })?,
+            "from" => {
+                let places = self.places();
+                if places.real(v) == v {
+                    self.send_from(&[o.id], v)?;
+                }
+            }
             "box" => {
                 // A box is remembered for everything with the same things in it, so one that was typed in stays.
                 let Some(b) = self.boxes_saved().into_iter().find(|b| b.name == v) else { return Ok(()) };

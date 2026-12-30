@@ -72,8 +72,8 @@ const packBoard = p => board(p, { pic: thingPic, mark: b => logo(shopOfBox(b)) }
 const extras = () => `<section class="panel"><h2>Monitors and phone</h2><p class="dim" style="margin-top:4px">Put the board, the next groups or the big list on as many monitors as you have. Or carry the list on your phone.</p><div class="acts"><button class="btn" data-monitors>${icon('screen')}Monitors</button><button class="btn" data-phone>${icon('phone')}Link a phone</button></div></section>`;
 // What can be packed by itself: what is due, and each store.
 const packSets = wait => {
-  const soon = wait.filter(o => o.due && hoursLeft(o) < 24), shops = [...new Set(wait.map(shopOf))], one = wait.filter(o => o.lines.length === 1 && o.lines[0].count === 1);
-  const l = [soon.length && soon.length < wait.length && ['Due by tomorrow', soon], one.length && one.length < wait.length && ['One part each', one], one.length && one.length < wait.length && ['More than one part', wait.filter(o => !one.includes(o))], ...(shops.length > 1 ? shops.map(k => [STORE[k] || k, wait.filter(o => shopOf(o) === k)]) : [])].filter(Boolean);
+  const soon = wait.filter(o => o.due && hoursLeft(o) < 24), shops = [...new Set(wait.map(shopOf))], one = wait.filter(o => o.lines.length === 1 && o.lines[0].count === 1), homes = [...new Set(wait.map(o => doorIn(o).id))];
+  const l = [soon.length && soon.length < wait.length && ['Due by tomorrow', soon], one.length && one.length < wait.length && ['One part each', one], one.length && one.length < wait.length && ['More than one part', wait.filter(o => !one.includes(o))], ...(shops.length > 1 ? shops.map(k => [STORE[k] || k, wait.filter(o => shopOf(o) === k)]) : []), ...(homes.length > 1 ? homes.map(k => [`From ${doorTitle(k)}`, wait.filter(o => doorIn(o).id === k)]) : [])].filter(Boolean);
   return l.length ? `<div class="sets"><span class="dim">Or only</span>${l.map(([n, o]) => `<button class="btn" data-packthese="${o.map(o => o.id)}">${esc(n)} <b>${o.length}</b></button>`).join('')}</div>` : '';
 };
 const farBar = r => {

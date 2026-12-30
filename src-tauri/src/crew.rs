@@ -58,7 +58,7 @@ const PACKERS: &[&str] = &[
     "set", "check_update", "install_update", "screens_now", "screen_open", "screens_point",
 ];
 /// What costs money.
-const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "back_price", "back_buy", "pickup_ask"];
+const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "order_from", "back_price", "back_buy", "pickup_ask"];
 /// Settings about how the packing looks and sounds.
 const THEIRS: &[&str] = &[
     "colors", "scanBeep", "showImages", "groupOrders", "orderSort", "orderView", "itemSort", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "packOrder",

@@ -74,5 +74,5 @@ Object.assign(A, {
   },
   async carrierpage(id) { await call('track_page', { id: +id }); },
   async parcelno(id) { await call('track_number', { id: +id, number: $('#parcelno').value }); await again(); if (S.orders.find(o => o.id === +id)?.label.tracking) say('Saved. Press Where is it to look for it.'); },
-  parcels(k) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', oq: '', parcel: k }); A.tab('shipped'); },
+  parcels(k) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', oq: '', door: '', parcel: k }); A.tab('shipped'); },
 });

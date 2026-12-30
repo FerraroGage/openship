@@ -107,10 +107,10 @@ impl Db {
         Ok(())
     }
 
-    /// The USPS labels of a day that aren't on a page yet: Shippo's number and the rate of each.
-    fn on_no_form(&self, day: &str) -> Result<Vec<(String, String)>> {
-        let mut q = self.conn.prepare("SELECT l_txn,l_rate FROM orders WHERE l_state='bought' AND l_carrier='USPS' AND joined=0 AND l_at>=? AND l_rate<>'' AND l_txn NOT IN (SELECT txn FROM forms)")?;
-        let all = q.query_map([day], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    /// The USPS labels of a day that aren't on a page yet: Shippo's number, the rate and the place of each.
+    fn on_no_form(&self, day: &str) -> Result<Vec<(String, String, String)>> {
+        let mut q = self.conn.prepare("SELECT l_txn,l_rate,ship_from FROM orders WHERE l_state='bought' AND l_carrier='USPS' AND joined=0 AND l_at>=? AND l_rate<>'' AND l_txn NOT IN (SELECT txn FROM forms)")?;
+        let all = q.query_map([day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
         Ok(all)
     }
 }
@@ -177,8 +177,9 @@ pub fn back_price(s: St, id: i64) -> Out<Vec<Way>> {
         if o.label.state != "bought" {
             o.label = Label::default();
         }
-        let (from, email) = station::from(&s);
-        Ok(ways(ship::rates_back(&o, &from, &email)?))
+        let places = crate::origins::all(&s);
+        let p = places.of(&o);
+        Ok(ways(ship::rates_back(&o, &p.at, &p.email)?))
     })())
 }
 
@@ -227,7 +228,7 @@ pub fn back_page(s: &App, id: i64) -> Result<Vec<labels::Op>> {
     let b = o.back.clone().context("This order has no return label.")?;
     let file: String = s.with(|d| Ok(d.conn.query_row("SELECT file FROM backs WHERE ord=?", [id], |r| r.get(0))?))?;
     if o.store == "sample" {
-        return Ok(labels::practice(&Order { no: format!("{}, return", o.no), to: station::from(s).0, ..o }));
+        return Ok(labels::practice(&Order { no: format!("{}, return", o.no), to: crate::origins::all(s).of(&o).at.clone(), ..o }));
     }
     let path = s.dir.join("labels").join(&file);
     if file.is_empty() || !path.is_file() {
@@ -290,22 +291,45 @@ pub fn day_form(app: AppHandle, s: St) -> Out<usize> {
     say((|| {
         let day = chrono::Local::now().format("%Y-%m-%d").to_string();
         let all = s.with(|d| d.on_no_form(&day))?;
-        let (from, email) = station::from(&s);
-        let (pages, txns) = ship::day_form(&all, &from, &email, &day)?;
-        ensure!(!pages.is_empty(), "Shippo made the form but didn't send it. It is on Shippo's own page.");
-        s.with(|d| {
-            for t in &txns {
-                d.conn.execute("INSERT OR IGNORE INTO forms(txn,day) VALUES(?,?)", [t, &day])?;
+        ensure!(!all.is_empty(), "There are no USPS labels from today.");
+        let (places, dir) = (crate::origins::all(&s), app.path().download_dir().unwrap_or_else(|_| s.dir.clone()));
+        let (mut on, mut woe) = (0, None);
+        // USPS wants a page for each address that boxes leave from.
+        for p in places.iter() {
+            let here: Vec<(String, String)> = all.iter().filter(|a| places.real(&a.2) == p.id).map(|a| (a.0.clone(), a.1.clone())).collect();
+            if here.is_empty() {
+                continue;
             }
-            Ok(())
-        })?;
-        let dir = app.path().download_dir().unwrap_or_else(|_| s.dir.clone());
-        for (n, p) in pages.iter().enumerate() {
-            let file = dir.join(format!("USPS form {}{}.pdf", chrono::Local::now().format("%Y-%m-%d %H%M"), if n > 0 { format!(" {}", n + 1) } else { String::new() }));
-            std::fs::write(&file, p)?;
-            let _ = app.emit("saved", file.to_string_lossy());
+            let made = ship::day_form(&here, &p.at, &p.email, &day).and_then(|(pages, txns)| {
+                ensure!(!pages.is_empty(), "Shippo made the form but didn't send it. It is on Shippo's own page.");
+                Ok((pages, txns))
+            });
+            let (pages, txns) = match made {
+                Ok(x) => x,
+                Err(e) => {
+                    woe.get_or_insert(e);
+                    continue;
+                }
+            };
+            s.with(|d| {
+                for t in &txns {
+                    d.conn.execute("INSERT OR IGNORE INTO forms(txn,day) VALUES(?,?)", [t, &day])?;
+                }
+                Ok(())
+            })?;
+            on += txns.len();
+            for page in &pages {
+                let name = format!("USPS form {}", chrono::Local::now().format("%Y-%m-%d %H%M"));
+                let file = (1..).map(|n| dir.join(if n == 1 { format!("{name}.pdf") } else { format!("{name} {n}.pdf") })).find(|f| !f.exists()).context("Couldn't save the form.")?;
+                std::fs::write(&file, page)?;
+                let _ = app.emit("saved", file.to_string_lossy());
+            }
         }
-        Ok(txns.len())
+        match woe {
+            Some(e) if on == 0 => Err(e),
+            Some(e) => bail!("{on} are on a form, but not all of them. {e}"),
+            None => Ok(on),
+        }
     })())
 }
 
@@ -328,7 +352,7 @@ mod tests {
         assert!(d.unship(1).is_err());
         d.buying(1, "r").unwrap();
         d.labelled(1, &Label { state: "bought".into(), carrier: "USPS".into(), tracking: "94".into(), cost: 500, txn: "t".into(), ..Default::default() }).unwrap();
-        assert_eq!((d.items().unwrap()[0].count, d.on_no_form("2020").unwrap()), (3, vec![("t".to_string(), "r".to_string())]));
+        assert_eq!((d.items().unwrap()[0].count, d.on_no_form("2020").unwrap()), (3, vec![("t".to_string(), "r".to_string(), String::new())]));
         // The first store has the number already.
         d.told(1).unwrap();
         assert!(d.unship(1).unwrap());

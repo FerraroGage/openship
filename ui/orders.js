@@ -38,10 +38,10 @@ const sorted = list => {
   return [...list].sort((a, b) => { const x = v.get(a), y = v.get(b); return none(x) - none(y) || (none(x) ? 0 : (typeof x === 'number' ? x - y : compare(x, y)) * (down ? -1 : 1)) || b.id - a.id; });
 };
 
-Object.assign(S, { service: '', dueBy: '', sifting: false });
+Object.assign(S, { service: '', dueBy: '', door: '', sifting: false });
 const hoursLeft = o => o.due ? (new Date(o.due) - Date.now()) / 36e5 : NaN;
 const urgent = o => o.status !== 'ready' && o.status !== 'hold' ? '' : hoursLeft(o) < 0 ? 'late' : hoursLeft(o) < 24 ? 'today' : '';
-const passes = o => parcelOk(o) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : !!urgent(o)));
+const passes = o => parcelOk(o) && (!S.door || (doorIn(o).id || 'main') === S.door) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : !!urgent(o)));
 const ordersIn = tab => S.orders.filter(o => o.status === tab && passes(o));
 const numbers = i => i ? [i.no, i.partNo, i.sku, i.upc, i.asin, i.alt, i.replaces] : [];
 const seen = () => {
@@ -49,7 +49,7 @@ const seen = () => {
   const list = ordersIn(S.tab).filter(o => {
     if (!words.length) return true;
     const parts = o.lines.map(l => items.get(l.item)), nos = [...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
-    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
+    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
     const flat = nos.toLowerCase().replace(/[-. ]/g, '');
     // Numbers are found with or without their dashes, even when typed with spaces.
     return words.every(w => all.includes(w) || flat.includes(squash(w) || w)) || (whole && flat.includes(whole));
@@ -102,12 +102,12 @@ const orow = (o, odd) => {
 const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
 // Only the first rows are drawn until someone scrolls down to the rest, so that the page opens at once.
 let whole_ = '';
-const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel].join('|');
+const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel, S.door].join('|');
 const moreOrders = l => { if (S.view !== 'orders' || whole_ === nowList() || !$('#orows') || l.scrollTop + l.clientHeight * 2 < l.scrollHeight) return; whole_ = nowList(); $('#orows').innerHTML = orows(); };
 document.addEventListener('scroll', e => { const l = e.target; if (l.classList?.contains('olist') || l.id === 'main') moreOrders(l); }, true);
 const orows = () => {
   const list = seen(), all = list.slice(0, 400), few = whole_ !== nowList() && all.length > 80, shown = few ? all.slice(0, 80) : all;
-  if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
+  if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || S.door || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
   // Matching orders stand where their first one would.
   const groups = new Map();
   for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
@@ -124,7 +124,7 @@ const tools = () => {
   const { by, down } = sortNow(), shops = [...new Set(S.orders.map(shopOf))], ways = [...new Set(S.orders.map(o => o.service).filter(Boolean))].sort();
   return `<div class="otools"><label for="osort">Sort by</label><select id="osort">${SORTS.map(([k, t]) => `<option value="${k}"${k === by[0] ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn sq" data-osort="${by[0]}" aria-label="Turn the order around" title="Turn the order around">${icon(down ? 'down' : 'up')}</button>
     ${S.tab === 'ready' ? `<span class="ck"><input type="checkbox" id="ogroup"${pref('groupOrders') === '1' ? ' checked' : ''}><label for="ogroup">Group matching</label></span>` : ''}<span class="grow"></span>
-    ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${tagList().length ? pickOne('tag', 'Tag', 'Any tag', tagList().map(([t]) => [t, t])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check'], ['customs', 'Needs a customs form']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}${maySave() ? '<button class="btn" data-saveview>Save these filters</button>' : ''}${S.tab === 'ready' ? `<button class="btn" data-picks="">Pick list</button>${S.far || S.postage === 'none' ? '' : '<button class="btn" data-guess>Price of a box</button>'}` : S.tab === 'shipped' && formDay() ? '<button class="btn" data-dayform title="One page that the USPS driver scans in place of every box">USPS form for today</button>' : ''}${S.tab === 'shipped' && mayPickup() ? '<button class="btn" data-pickup>USPS pickup</button>' : ''}</div>`;
+    ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${fromList().length > 1 ? pickOne('door', 'Ships from', 'Any address', fromList().map(d => [d.id || 'main', d.title])) : ''}${tagList().length ? pickOne('tag', 'Tag', 'Any tag', tagList().map(([t]) => [t, t])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check'], ['customs', 'Needs a customs form']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}${maySave() ? '<button class="btn" data-saveview>Save these filters</button>' : ''}${S.tab === 'ready' ? `<button class="btn" data-picks="">Pick list</button>${S.far || S.postage === 'none' ? '' : '<button class="btn" data-guess>Price of a box</button>'}` : S.tab === 'shipped' && formDay() ? '<button class="btn" data-dayform title="One page that the USPS driver scans in place of every box">USPS form for today</button>' : ''}${S.tab === 'shipped' && mayPickup() ? '<button class="btn" data-pickup>USPS pickup</button>' : ''}</div>`;
 };
 
 const usual = () => ({ ounces: '', long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') });
@@ -181,7 +181,7 @@ function shipPanel(list) {
     ${boxPart(list, waiting)}
     ${l && l.state === 'bought' ? `<div class="sec"><h3>Label</h3><p>${esc(l.service)}, ${money(l.cost)}</p><p class="text">${esc(l.tracking)}</p><p class="dim sm">${l.told ? `${STORE[shopOf(one)] || 'The store'} has the tracking number.` : ['sample', 'file'].includes(one.store) ? 'Give the buyer this number on the site they bought from.' : one.again ? `${STORE[one.store]} still has the number of the label you cancelled. Put this one in there yourself.` : `Telling ${STORE[one.store]} soon.`}</p>${labelMore(one)}</div>` : one && labelMore(one) ? `<div class="sec"><h3>Label</h3>${labelMore(one)}</div>` : ''}
     ${one ? parcelPart(one) : ''}
-    ${buy}
+    ${doorPart(list)}${buy}
     <div class="sec">${paper(list)}</div>
     ${one ? `<div class="sec"><h3>Ship to</h3><p class="text">${[a.name, a.company, a.street1, a.street2, [[a.city, a.state].filter(Boolean).join(', '), a.zip].filter(Boolean).join(' '), a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).map(esc).join('<br>')}</p>${a.street1 ? '' : S.far ? '<p class="dim sm">The street and the phone number stay on the PC.</p>' : one.status === 'shipped' ? `<p class="dim sm">No address any more. It is removed ${many(+pref('keepDays'), 'day')} after shipping.</p>` : ''}${toShip && !S.far && !(a.street1 && a.city && a.zip) ? `<p class="warn sm" style="margin-top:8px">The ${a.street1 ? a.city ? 'ZIP code' : 'city' : 'street'} is missing. Ask the buyer before you ship it.</p>` : ''}</div>` : ''}
     <div class="sec"><div class="acts" style="margin:0">${waiting ? `<button class="btn" data-packthese="${ids}">Pack ${one ? 'this' : 'these'}</button>` : ''}${labelled.length ? `<button class="btn" data-again="${labelled.map(o => o.id)}">Print again</button>` : ''}<button class="btn" data-slips="${ids}">Packing slip${one ? '' : 's'}</button><button class="btn" data-picks="${ids}">Pick list</button>${maySplit(one) ? `<button class="btn" data-split="${one.id}">Split into boxes</button>` : ''}
@@ -194,7 +194,7 @@ function shipPanel(list) {
 V.orders = () => {
   const list = chosen();
   if (!S.orders.length) return `<div class="col"><div class="head"><h1>Orders</h1></div><div class="pane"><div class="empty"><h2>No orders yet</h2><p>Connect a store and they come in by themselves.</p><div class="acts"><button class="btn go" data-view="stores">Connect a store</button><button class="btn" data-ordersfile>Open a file from a store</button></div></div></div></div>`;
-  const full = wideView(), hidden = S.store || S.service || S.dueBy || S.tag || S.parcel;
+  const full = wideView(), hidden = S.store || S.service || S.dueBy || S.tag || S.parcel || S.door;
   return `<div class="col ohold"><div><div class="head"><h1>Orders</h1><span class="grow"></span><div class="views" role="group" aria-label="How much to show">${VIEWS.map(([k, t, i]) => `<button data-orderview="${k}" aria-pressed="${pref('orderView') === k}">${icon(i)}<span>${t}</span></button>`).join('')}</div><button class="btn sync" data-sync aria-label="Get new orders"${S.busy ? ' disabled' : ''}>${icon('sync')}<span>${S.busy ? 'Looking…' : 'Get new orders'}</span></button></div>
     <div class="head two_"><div class="tabs">${Object.entries(STATE).map(([k, v]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${v[0]}<span>${S.orders.filter(o => o.status === k).length || ''}</span></button>`).join('')}</div><span class="grow"></span>
     <input id="oq" type="search" placeholder="Search" title="Order, buyer, part, or any number on a part" aria-label="Search orders" value="${esc(S.oq)}" autocomplete="off" spellcheck="false"><button class="btn sift" data-sift aria-expanded="${!!(S.sifting || hidden)}">${icon('filter')}Filter${hidden ? '<i aria-label="Some orders are hidden"></i>' : ''}</button></div>${S.sifting || hidden ? tools() : ''}${savedViews()}${joinHint()}</div>
@@ -227,7 +227,7 @@ Object.assign(A, {
   async slips(ids) { await call('slips', { ids: nums(ids) }); say('Printing.'); },
   async fast(v) { fresh(); await setting('fast', v); draw(); },
   async osort(k) { const { by, down } = sortNow(); await sortOrders(k, k === by[0] ? !down : SORTS.find(s => s[0] === k)[3] === 'down'); },
-  nofilter() { Object.assign(S, { store: '', service: '', dueBy: '', tag: '', parcel: '' }); draw(); },
+  nofilter() { Object.assign(S, { store: '', service: '', dueBy: '', tag: '', parcel: '', door: '' }); draw(); },
   async price() {
     const list = chosen().filter(o => !['bought', 'practice'].includes(o.label.state));
     if (new Set(list.map(o => o.key)).size === 1) {

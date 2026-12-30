@@ -4,7 +4,7 @@
 
 use crate::db::Db;
 use crate::ship::{self, Kind};
-use crate::{say, station, Out, St};
+use crate::{say, Out, St};
 use anyhow::{bail, ensure, Result};
 use chrono::{Days, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -20,22 +20,32 @@ pub struct Coming {
     /// What USPS calls it.
     pub code: String,
     pub boxes: usize,
+    /// The place that they come to, or nothing for the main address.
+    pub from: String,
     /// Shippo's numbers of the labels, so that no box is asked for twice.
     pub labels: Vec<String>,
 }
 
 #[derive(Serialize)]
 pub struct Waits {
-    /// Boxes that USPS comes for, and all the USPS boxes that are still here.
+    /// Where USPS boxes are still waiting.
+    pub places: Vec<Spot>,
+    pub coming: Vec<Coming>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Spot {
+    pub id: String,
+    /// Boxes that USPS comes for, and all the USPS boxes that are still there.
     pub good: usize,
     pub all: usize,
-    pub coming: Vec<Coming>,
 }
 
 struct Here {
     txn: String,
     rate: String,
     good: bool,
+    from: String,
 }
 
 impl Db {
@@ -51,11 +61,12 @@ impl Db {
         let since = (Local::now() - Days::new(5)).format("%Y-%m-%d").to_string();
         let asked: Vec<String> = self.pickups().into_iter().flat_map(|c| c.labels).collect();
         let mut q = self.conn.prepare(
-            "SELECT l_txn,l_rate,lower(l_service) FROM orders WHERE l_state='bought' AND l_carrier='USPS' AND joined=0 AND l_at>=? AND l_rate<>''
+            "SELECT l_txn,l_rate,lower(l_service),ship_from FROM orders WHERE l_state='bought' AND l_carrier='USPS' AND joined=0 AND l_at>=? AND l_rate<>''
              AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.ord=orders.id AND t.state NOT IN ('','label'))",
         )?;
-        let all = q.query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(all.into_iter().filter(|x| !asked.contains(&x.1)).map(|(txn, rate, s)| Here { good: s.contains("priority") || s.contains("international"), txn, rate }).collect())
+        let all = q.query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let places = self.places();
+        Ok(all.into_iter().filter(|x| !asked.contains(&x.1)).map(|(txn, rate, s, from)| Here { from: places.real(&from), good: s.contains("priority") || s.contains("international"), txn, rate }).collect())
     }
 }
 
@@ -72,13 +83,14 @@ fn may(day: &str, today: NaiveDate) -> Result<()> {
 pub fn pickup_now(s: St) -> Out<Waits> {
     say(s.with(|d| {
         let here = d.usps_here()?;
-        Ok(Waits { good: here.iter().filter(|h| h.good).count(), all: here.len(), coming: d.pickups() })
+        let places = d.places().iter().map(|p| Spot { good: here.iter().filter(|h| h.good && h.from == p.id).count(), all: here.iter().filter(|h| h.from == p.id).count(), id: p.id.clone() }).filter(|p| p.all > 0).collect();
+        Ok(Waits { places, coming: d.pickups() })
     }))
 }
 
-/// Asks for it. One at a time, because a second one for the same day is turned away.
+/// Asks for it. One at a time, because a second one for the same day and place is turned away.
 #[tauri::command(async)]
-pub fn pickup_ask(s: St, day: String, place: String, note: String) -> Out<Coming> {
+pub fn pickup_ask(s: St, from: String, day: String, place: String, note: String) -> Out<Coming> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     say((|| {
@@ -88,14 +100,16 @@ pub fn pickup_ask(s: St, day: String, place: String, note: String) -> Out<Coming
         ensure!(place == "Other" && !note.is_empty() || PLACES.contains(&place.as_str()), "Say where the boxes will be.");
         ensure!(note.chars().count() <= 100, "Make the note shorter.");
         ensure!(ship::kind() == Kind::Live, "Connect your postage account with a live key first, under Stores.");
-        let (mut had, here) = s.with(|d| Ok((d.pickups(), d.usps_here()?)))?;
-        ensure!(!had.iter().any(|c| c.day == day), "USPS comes on that day already. Put the new boxes beside the others.");
+        let (mut had, mut here) = s.with(|d| Ok((d.pickups(), d.usps_here()?)))?;
+        here.retain(|h| h.from == from);
+        ensure!(!had.iter().any(|c| c.day == day && c.from == from), "USPS comes on that day already. Put the new boxes beside the others.");
         let good: Vec<&Here> = here.iter().filter(|h| h.good).collect();
         ensure!(!good.is_empty(), "USPS only comes when at least one box goes with Priority Mail or abroad.");
-        let (from, email) = station::from(&s);
+        let places = crate::origins::all(&s);
+        let p = places.get(&from);
         let labels: Vec<(String, String)> = good.iter().map(|h| (h.txn.clone(), h.rate.clone())).collect();
-        let code = ship::pickup(&labels, &from, &email, &day, &place, note)?;
-        let c = Coming { day, code, boxes: here.len(), labels: here.iter().map(|h| h.rate.clone()).collect() };
+        let code = ship::pickup(&labels, &p.at, &p.email, &day, &place, note)?;
+        let c = Coming { day, code, from, boxes: here.len(), labels: here.iter().map(|h| h.rate.clone()).collect() };
         had.push(c.clone());
         s.with(|d| d.set("pickups", &serde_json::to_string(&had)?))?;
         Ok(c)

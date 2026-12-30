@@ -122,7 +122,7 @@ impl Db {
         self.conn.execute_batch("SAVEPOINT split")?;
         let done = (|| -> Result<i64> {
             self.conn.execute(
-                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,? FROM orders WHERE id=?",
+                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,ship_from,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,ship_from,? FROM orders WHERE id=?",
                 params![format!("{}{BOX}{n}", first.ext), format!("{}-{n}", first.no), paid, whole, id],
             )?;
             let new = self.conn.last_insert_rowid();

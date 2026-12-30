@@ -16,7 +16,7 @@ const mayJoin = o => o.status === 'ready' && ['', 'practice'].includes(o.label.s
 const doors = () => { const g = new Map(); for (const o of S.orders.filter(mayJoin)) g.set(doorOf(o), [...(g.get(doorOf(o)) || []), o]); return [...g.values()].filter(x => x.length > 1); };
 const sameDoor = list => list.length > 1 && list.every(mayJoin) && new Set(list.map(doorOf)).size === 1;
 const joinHint = () => {
-  if (S.tab !== 'ready' || S.oq || S.store || S.service || S.dueBy || S.tag) return '';
+  if (S.tab !== 'ready' || S.oq || S.store || S.service || S.dueBy || S.tag || S.door) return '';
   const d = doors(); if (!d.length) return '';
   return `<div class="hint1"><span>${d.length === 1 ? `<b>${esc(d[0][0].to.name)}</b> has ${d[0].length} orders to the same address.` : `${d.length} buyers have more than one order waiting.`}</span><button class="btn" data-joins>${d.length === 1 ? 'Put them in one box' : 'See them'}</button></div>`;
 };
@@ -55,11 +55,12 @@ D.newtag = d => `<h2>New tag</h2><div class="f"><label for="k-name">Name</label>
   <div class="acts"><button class="btn go" data-savetag>Add it</button><button class="btn" data-shut>Close</button></div>`;
 
 // Filters under a name. What is being searched for belongs to it too.
-const VIEWKEYS = ['tab', 'store', 'service', 'dueBy', 'tag', 'oq'];
+const VIEWKEYS = ['tab', 'store', 'service', 'dueBy', 'tag', 'oq', 'door'];
 const viewNow = () => JSON.stringify(VIEWKEYS.map(k => S[k] || ''));
-const inView = v => { const was = VIEWKEYS.map(k => S[k]); VIEWKEYS.forEach((k, i) => { S[k] = v.is[i]; }); const n = seen().length; VIEWKEYS.forEach((k, i) => { S[k] = was[i]; }); return n; };
-const savedViews = () => { const all = savedList('views'); return all.length ? `<div class="saved" role="group" aria-label="Saved filters">${all.map((v, i) => { const on = JSON.stringify(v.is) === viewNow(); return `<button data-saved="${i}" aria-pressed="${on}">${esc(v.name)}<span>${inView(v)}</span></button>${on ? `<button class="link" data-unsave="${i}">Remove</button>` : ''}`; }).join('')}</div>` : ''; };
-const maySave = () => (S.store || S.service || S.dueBy || S.tag || S.oq) && !savedList('views').some(v => JSON.stringify(v.is) === viewNow());
+const viewIs = v => JSON.stringify(VIEWKEYS.map((_, i) => v.is[i] || ''));
+const inView = v => { const was = VIEWKEYS.map(k => S[k]); VIEWKEYS.forEach((k, i) => { S[k] = v.is[i] || ''; }); const n = seen().length; VIEWKEYS.forEach((k, i) => { S[k] = was[i]; }); return n; };
+const savedViews = () => { const all = savedList('views'); return all.length ? `<div class="saved" role="group" aria-label="Saved filters">${all.map((v, i) => { const on = viewIs(v) === viewNow(); return `<button data-saved="${i}" aria-pressed="${on}">${esc(v.name)}<span>${inView(v)}</span></button>${on ? `<button class="link" data-unsave="${i}">Remove</button>` : ''}`; }).join('')}</div>` : ''; };
+const maySave = () => (S.store || S.service || S.dueBy || S.tag || S.door || S.oq) && !savedList('views').some(v => viewIs(v) === viewNow());
 D.saveview = d => `<h2>Save these filters</h2><p class="dim" style="margin-top:4px">They stand above the list, one press away.</p><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" value="${esc(d.typed.name || '')}" autocomplete="off"></div><div class="acts"><button class="btn go" data-dosave>Save</button><button class="btn" data-shut>Cancel</button></div>`;
 
 // Everything to fetch for these orders, in the order of the shelves.
@@ -105,7 +106,7 @@ Object.assign(A, {
   async taggone(t) { await call('tag_gone', { tag: t }); if (S.tag === t) S.tag = ''; await setting('tags', JSON.stringify(savedList('tags').filter(x => x[0] !== t))); await again(); },
   saveview() { S.dialog = { kind: 'saveview', typed: {} }; draw(); $('#k-name').focus(); },
   async dosave() { const name = (S.dialog.typed.name || '').trim(); if (!name) return $('#k-name').focus(); const is = JSON.parse(viewNow()); S.dialog = null; await setting('views', JSON.stringify([...savedList('views').filter(v => v.name !== name), { name, is }])); draw(); },
-  saved(i) { const v = savedList('views')[i], on = JSON.stringify(v.is) === viewNow(); VIEWKEYS.forEach((k, n) => { S[k] = on && k !== 'tab' ? '' : v.is[n]; }); S.picked.clear(); S.order = 0; fresh(); draw(); },
+  saved(i) { const v = savedList('views')[i], on = viewIs(v) === viewNow(); VIEWKEYS.forEach((k, n) => { S[k] = on && k !== 'tab' ? '' : v.is[n] || ''; }); S.picked.clear(); S.order = 0; fresh(); draw(); },
   async unsave(i) { await setting('views', JSON.stringify(savedList('views').filter((_, n) => n !== +i))); draw(); },
   picks(ids) { S.dialog = { kind: 'picks', ids: ids ? nums(ids) : seen().map(o => o.id) }; S.fetched = new Set(); draw(); },
   fetched(k) { S.fetched.delete(k) || S.fetched.add(k); draw(); },

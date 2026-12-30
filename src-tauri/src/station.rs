@@ -369,8 +369,7 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
         bail!(e);
     }
     crate::parcels::check_first(&s, &all).inspect_err(|_| _ = app.emit("orders", ()))?;
-    let (from, email) = from(&s);
-    let mut q = ship::quote(&all, &from, &email, &want(&s, fast, only))?;
+    let mut q = ship::quote(&all, &crate::origins::all(&s), &want(&s, fast, only))?;
     q.id = id;
     let get = |k: &str| setting(&s, k).parse::<i64>().unwrap_or(0);
     let (each, day) = (get("limitEach"), get("limitDay"));

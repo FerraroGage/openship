@@ -4,6 +4,7 @@
 use crate::customs;
 use crate::carriers::{self, Place, Rate, Sent, Service, Track, Want, NOBODY_SAYS};
 use crate::orders::{Address, Label, Order, Parcel};
+use crate::origins::Places;
 use crate::pack::Quote;
 use crate::web::{ask, ask_within, cents, cut, host, keys, Body};
 use anyhow::{bail, Context, Result};
@@ -192,11 +193,11 @@ fn price(body: Value, what: &str) -> Result<Vec<Rate>> {
 }
 
 /// Prices for a whole group, asked for side by side.
-pub fn quote(orders: &[Order], from: &Address, email: &str, want: &Want) -> Result<Quote> {
+pub fn quote(orders: &[Order], places: &Places, want: &Want) -> Result<Quote> {
     let mut found: Vec<(i64, Vec<Rate>)> = vec![];
     for some in orders.chunks(6) {
         let got: Vec<Result<(i64, Vec<Rate>)>> = std::thread::scope(|s| {
-            let all: Vec<_> = some.iter().map(|o| s.spawn(move || Ok((o.id, rates(o, from, email)?)))).collect();
+            let all: Vec<_> = some.iter().map(|o| { let p = places.of(o); s.spawn(move || Ok((o.id, rates(o, &p.at, &p.email)?))) }).collect();
             all.into_iter().map(|t| t.join().unwrap_or_else(|_| bail!("Couldn't get a price. Try again."))).collect()
         });
         for g in got {

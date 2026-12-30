@@ -66,11 +66,11 @@ V.home = () => {
     <section class="panel span5"><div class="top"><h2>Newest orders</h2><button class="link" data-view="orders">All orders</button></div><div class="rows" style="margin:0">${S.orders.slice(0, 5).map(o => `<button data-open="${o.id}"><span class="at">${logo(shopOf(o))}<span>${esc(o.to.name) || esc(o.no)}<br><span class="dim sm">${esc(o.lines[0] ? thing(o.lines[0]) : '')}</span></span></span><span class="num">${money(o.total)}</span></button>`).join('')}</div></section></div></div>`;
 };
 Object.assign(A, {
-  go(t) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', parcel: '' }); A.tab(t); },
+  go(t) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', parcel: '', door: '' }); A.tab(t); },
   toreorder() { A.view('reports'); const at = () => $('#to-order')?.scrollIntoView({ block: 'start' }); at(); setTimeout(at, 400); },
   lowparts() { S.q = ''; S.by = { brand: '', kind: '', stock: 'low' }; A.view('items'); },
-  open(id) { S.dialog = null; const o = S.orders.find(o => o.id === +id); Object.assign(S, { view: 'orders', tab: o.status, store: '', service: '', dueBy: '', parcel: '' }); A.o(id); },
-  due(k) { Object.assign(S, { view: 'orders', dueBy: k, store: '', service: '', oq: '' }); A.tab('ready'); },
+  open(id) { S.dialog = null; const o = S.orders.find(o => o.id === +id); Object.assign(S, { view: 'orders', tab: o.status, store: '', service: '', dueBy: '', parcel: '', door: '' }); A.o(id); },
+  due(k) { Object.assign(S, { view: 'orders', dueBy: k, store: '', service: '', oq: '', door: '' }); A.tab('ready'); },
 });
 document.addEventListener('mouseover', e => {
   const t = e.target.closest?.('[data-tip]'); let x = $('#tip');

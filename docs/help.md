@@ -194,6 +194,14 @@ Fill in where you ship from under **Settings** first.
 - **USPS pickup.** On the **Shipped** tab, under **Filter**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
 - **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
 
+## Shipping from more than one address
+
+Under **Settings, Shipping** press **Add another address**, for a second building or somebody who ships from home. A name, phone or email that you leave empty is the same as at the main address.
+
+From then on every order has **Ships from** beside it. Orders go from the main address until you pick another one there, for one order or for several at once, or a rule does it, like "When the store is eBay, ship it from Garage". The label, its price, return labels, the USPS form and the pickup all go by it. The Pack page and the filter on Orders can show the orders of one address by itself.
+
+If you remove an address, the orders that wait there go from the main one.
+
 ## Sending abroad
 
 An order for another country, a US base abroad or an island like Guam needs a customs form. Home and the order say so, and there is no label before the form is filled in.

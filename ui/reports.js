@@ -258,7 +258,7 @@ Object.assign(A, {
   behind(v) { const [what, k] = cutKey(v); S.dialog = { kind: 'behind', what, k }; draw(); },
   async openpart(id) { S.dialog = null; await A.big(+id); },
   openlist(v) { const [k, x] = cutKey(v); S.dialog = null; S.q = ''; S.by = { brand: '', kind: '', stock: '', [k]: x }; A.view('items'); },
-  openstore(k) { S.dialog = null; Object.assign(S, { store: k, service: '', dueBy: '', parcel: '', oq: '' }); S.view = 'orders'; A.tab('ready'); },
+  openstore(k) { S.dialog = null; Object.assign(S, { store: k, service: '', dueBy: '', parcel: '', oq: '', door: '' }); S.view = 'orders'; A.tab('ready'); },
   // Straight to the right place in Settings.
   feeset() { A.view('set'); $('#set-fee_ebay')?.scrollIntoView({ block: 'center' }); },
   async reorderfile() {

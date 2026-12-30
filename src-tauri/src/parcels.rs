@@ -250,10 +250,10 @@ pub fn usps_prices(s: St, ids: Vec<i64>) -> Out<Vec<Compared>> {
         return Ok(vec![]);
     }
     let all = crate::say(s.with(|d| d.orders(Some(&ids))))?;
-    let (from, _) = station::from(&s);
+    let places = crate::origins::all(&s);
     let mut found = vec![];
     for o in &all {
-        found.push(crate::say(Usps.rates(o, &from, ""))?);
+        found.push(crate::say(Usps.rates(o, &places.of(o).at, ""))?);
     }
     // Only a service that every one of them can go with.
     let sum = |name: &str| found.iter().map(|f| f.iter().find(|r| r.service == name).map(|r| r.cents)).sum::<Option<i64>>();
