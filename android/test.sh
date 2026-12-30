@@ -18,10 +18,12 @@ look() {
   fi
 }
 # Taps the middle of the thing on screen that has these words.
+# What isn't on the screen may stand further down.
 tap() {
-  for _ in $(seq 15); do
+  for n in $(seq 15); do
     look
     at=$(adb shell cat /sdcard/ui.xml | python3 "$here/find.py" "$1") && { adb shell input tap $at; sleep 2; return; }
+    [ "$n" -lt 4 ] || adb shell input swipe 540 1700 540 1000 400
     sleep 1
   done
   echo "Can't find $1"; shot missing; adb logcat -d -b crash | tail -20; adb logcat -d | grep -E 'ANR in|Killing' | tail -5; adb shell cat /sdcard/ui.xml | python3 "$here/find.py" || true; exit 1
@@ -77,7 +79,7 @@ adb shell am force-stop $app; adb shell am start -W -n $app/.Main
 tap 'Run my shop on this phone'; sees 'Welcome to OpenShip'; sleep 3; shot 6-alone
 tap 'Skip setup'; sees 'Connect a store'; shot 6-alone-home
 tap Products; tap 'Add item'; sees 'Part number'; shot 6-alone-add
-tap Name; adb shell input text Dryer%sbelt; adb shell input keyevent BACK; sleep 1; tap 'Add item'; sees 'Dryer belt'; shot 6-alone-item
+tap Name; adb shell input text Dryer%sbelt; adb shell input keyevent BACK; sleep 1; tap Save; sees 'Dryer belt'; shot 6-alone-item
 tap More; tap Settings; tap 'Updates and data Version, backups and exports';  tap 'Export products'; sees 'Saved in Downloads'; shot 6-alone-saved
 adb shell ls /sdcard/Download
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Connect a store'
