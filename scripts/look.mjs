@@ -68,7 +68,7 @@ export async function tour(p, out, tag, touch, far) {
   await view('reports'); await pic('reports'); if (small) await pic('reports', true);
   await view('stores'); await pic('stores');
   await view('set'); await pic('settings'); if (small) await pic('settings', true);
-  await click('[data-scheme]'); await pic('scheme'); await click('#dlg [data-shut]');
+  await click('[data-scheme="light own"]'); await click('[data-scheme="dark own"]'); await p.locator('#hue-dark').scrollIntoViewIfNeeded(); await pic('scheme'); await click('[data-scheme="light paper"]'); await click('[data-scheme="dark night"]');
   await view('pack'); await pic('ready');
   if (!await p.locator('[data-packthese]').count()) return bad;
   await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);

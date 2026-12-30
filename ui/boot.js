@@ -47,5 +47,5 @@ listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if 
 });
 listen('level', e => { const l = $('#lvl'); if (l) l.style.transform = `scaleX(${Math.min(1, e.payload * 1.7)})`; });
 listen('fetched', e => { S.got = e.payload; if (S.setup) return seeGot(); const b = $('#gotbar'); if (b) { b.style.width = `${e.payload[0] / e.payload[1] * 100}%`; $('#gottext').textContent = `${Math.round(e.payload[0] / 1e6)} of ${Math.round(e.payload[1] / 1e6)} MB`; } });
-listen('saved', e => say(`Saved as a PDF: ${e.payload}`));
+listen('saved', e => say(`Saved${e.payload.endsWith('.pdf') ? ' as a PDF' : ''}: ${e.payload}`));
 start();

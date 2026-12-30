@@ -33,6 +33,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/extras.rs`, `ui/labels.js` | Cover, signatures, return labels, cancelling a label, saved boxes, the price of a box, the USPS form. A return label is written down before it is asked for, like any other |
 | `src-tauri/src/etsy.rs` | Etsy: signing in with the seller's own app (the browser ends on an address that nothing answers, which gets pasted), orders, counts, tracking. Each pass for signing in works once, so the newest is always kept. Sold out listings are switched off, and `etsy-off` in the password store says which ones came from here |
 | `src-tauri/src/crew.rs`, `ui/crew.js` | People who share the app. `stops` stands before every command of the windows (`gate` in main.rs): with nobody in the list it lets all through, and otherwise only what is in its lists. A new command is closed to packers unless it is put in one. `packed` in orders.rs writes down who it was |
+| `src-tauri/src/books.rs`, `ui/books.js` | Sales as a file of journal entries for QuickBooks Online. The table `books` holds what went into which file, so nothing goes twice and refunds are put right |
 | `src-tauri/src/scale.rs`, `ui/scale.js` | A USB scale, read only while a box for the weight is on the screen. In a debug build `OPENSHIP_SCALE` names a file with the bytes of one |
 | `src-tauri/src/pickup.rs`, `ui/pickup.js` | Asks USPS through Shippo to come for the boxes |
 | `src-tauri/src/customs.rs`, `ui/customs.js` | The customs form for boxes that go abroad. `needs` says which ones, `goods` remembers each part, and `form_of` gives a form only when a person has signed it for the order as it is now. Labels for abroad are bought as PDF_4x6, because PNG would lose pages, and `hand_over` saves and opens them |
@@ -71,7 +72,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/voices.js` | The list of voices in Settings and the ways to add one |
 | `ui/sound.js` | Microphones, speakers and “Try it out”, in Settings and in the setup |
 | `ui/setup.js`, `setup.css` | The first setup. One entry in `STEPS` for each step. The setting `setup` keeps how far someone came. The preview shows it with `#setup` at the end of the address |
-| `ui/colors.js` | Color schemes. Five colors are picked, the shades are worked out |
+| `ui/colors.js` | Color schemes, seven for light and seven for dark, and one of somebody's own for each. The backgrounds are always gray. `--ch`, `--ch2` and `--cb` are for charts, and stores have fixed colors (`shopColor` in home.js) |
 | `ui/parts-art.js` | Drawings for parts without a photo |
 | `ui/remote.js` | Stands in for Tauri in a browser over the link, and takes away what only the PC does |
 | `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
@@ -125,7 +126,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
-**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
+**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 
 **The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
 `webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from

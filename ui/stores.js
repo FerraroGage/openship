@@ -117,16 +117,8 @@ async function typed(t) {
   const d = t.dataset;
   if (t.id === 'oq') { S.oq = t.value; $('#orows').innerHTML = orows(); }
   else if (d.w) S.quote = null;
-  else if ('sname' in d) S.dialog.s.name = t.value;
-  else if (d.use) S.dialog[d.use] = t.checked;
-  else if (d.color || d.hexof) {
-    const k = d.color || d.hexof, v = (t.value.startsWith('#') ? t.value : `#${t.value}`).toLowerCase();
-    if (!/^#[0-9a-f]{6}$/.test(v)) return true;
-    S.dialog.s[k] = v;
-    const other = document.querySelector(d.color ? `[data-hexof="${k}"]` : `[data-color="${k}"]`); other.value = v;
-    $('#samp').innerHTML = sample(S.dialog.s);
-    $('#hard').textContent = hard(S.dialog.s); $('#hard').hidden = !hard(S.dialog.s);
-  }
+  else if (d.hue) myColor(d.hue, ofHue(+t.value, d.hue));
+  else if (d.hexof) { const v = (t.value.startsWith('#') ? t.value : `#${t.value}`).toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v)) myColor(d.hexof, v); }
   else if (t.id === 'typed' || t.id === 'w') return true;
   else if (['store', 'service', 'dueBy', 'tag', 'parcel'].includes(t.id)) { S[t.id] = t.value; draw(); }
   else if (t.id === 'osort') await sortOrders(t.value, SORTS.find(s => s[0] === t.value)[3] === 'down');

@@ -317,6 +317,27 @@ Under **Stores**, new orders can come in like on a real day: one, five, a rush o
 
 Press a part, type, brand, store or carrier to see its orders.
 
+## QuickBooks
+
+Under **Reports, QuickBooks** you make a file with your sales for QuickBooks Online. You don't need a developer account or a link for it.
+
+1. Pick the first day, and one entry for each day or for each month.
+2. Type your accounts just as they're called in QuickBooks. QuickBooks can't make new ones from the file. The names already there are the ones a new company starts with.
+3. Press **Make the file**. It goes to Downloads.
+4. In QuickBooks, press the gear, then **Import data**, then **Journal entries**. Pick the file and MM/DD/YYYY.
+
+- An order counts on the day it ships, and goes in once that day or month is over.
+- OpenShip remembers what went into a file, so no order goes in twice. If one is refunded or changed later, the next file takes that back.
+- If you didn't use a file, press **I didn't use it** right after making it, and its orders go into the next one.
+- The amount is what the buyer paid, with any shipping and tax the store counts in it. What a store keeps as its fee shows in QuickBooks when you match its payout.
+- Postage and the cost of your parts are off until you tick them. Leave postage off if QuickBooks already gets it from your bank or card.
+
+QuickBooks Desktop doesn't take this file.
+
+## Colors
+
+Under **Settings, Look** you pick one color for light mode and one for dark mode. **Your own** has a slider, and a field for a code like #1b7044. The backgrounds stay gray. In the charts, every store keeps its own color.
+
 ## On a small computer
 
 OpenShip is made to run on a computer with 2 slow processor cores and half a GB of memory to spare, with the voice on. The voice files stay on the disk, and Windows lends the app only the parts it is using.

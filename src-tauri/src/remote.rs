@@ -37,7 +37,7 @@ pub const OPEN: &[&str] = &[
 #[cfg_attr(not(test), allow(dead_code))]
 pub const LEFT: &[&str] = &[
     // Money
-    "price", "buy", "pickup_now", "pickup_ask", "scale_now", "postage", "postage_link", "postage_unlink", "pick_rate", "usps_prices", "order_extra", "crew_now", "crew_in", "crew_out", "crew_keep", "crew_drop", "customs_start", "customs_keep", "label_cancel", "back_price", "back_buy", "back_out", "price_guess", "form_waits", "day_form",
+    "price", "buy", "books_now", "books_file", "books_undo", "pickup_now", "pickup_ask", "scale_now", "postage", "postage_link", "postage_unlink", "pick_rate", "usps_prices", "order_extra", "crew_now", "crew_in", "crew_out", "crew_keep", "crew_drop", "customs_start", "customs_keep", "label_cancel", "back_price", "back_buy", "back_out", "price_guess", "form_waits", "day_form",
     // Carriers and parcels
     "track_now", "track_page", "track_number", "address_decide", "carriers_now", "carrier_link", "carrier_unlink",
     // Stores, and what they are told

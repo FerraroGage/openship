@@ -38,3 +38,4 @@ body:has(#strip) #setup{top:var(--strip,35px)}
 }
 @media(max-width:1080px){.dev{grid-template-columns:20px minmax(0,1fr) 120px}.hello{gap:36px}.wiz{grid-template-columns:186px minmax(0,1fr);padding:16px;gap:14px}.sbody{padding:20px 24px}}
 @media(max-width:900px){.hello{grid-template-columns:1fr;gap:20px;padding:20px;align-content:center}.bigbox{padding-top:40px}.bigbox #logo{width:120px;height:128px}.wiz{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#rail,.gotline{display:none}.sbody{padding:18px 16px}.wiz footer{flex-wrap:wrap;padding:10px 12px}.dev{grid-template-columns:20px minmax(0,1fr) 80px}.tries li{grid-template-columns:minmax(0,1fr) auto}.tries li b{grid-column:1/-1}}
+@media(max-width:480px){.wiz footer .link{order:9;flex-basis:100%;margin:0;text-align:center}}

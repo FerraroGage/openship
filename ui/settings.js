@@ -186,43 +186,30 @@ Object.assign(A, {
 
 // Colors
 
-const small = s => `<span class="look" style="${inline(s)}"><span class="pl"><u></u><u></u><span class="rw"><i></i><i></i></span></span></span>`;
-const uses = (c, id) => [c.light === id && 'light', c.dark === id && 'dark'].filter(Boolean);
-const colorPanel = () => { const c = colors(); return `<div class="split"><h3>Colors</h3><div class="tabs">${[['', 'Match the computer'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div></div>
-  <p class="dim" style="margin-top:4px">Open one to change its colors, and pick which goes with light mode and which with dark.</p>
-  <div class="schemes">${schemes(c).map(s => { const u = uses(c, s.id); return `<button class="scheme" data-scheme="${s.id}" aria-pressed="${!!u.length}">${small(s)}<span class="cap"><b>${esc(s.name)}</b><small>${u.length ? `${u.length === 2 ? 'Light and dark' : u[0] === 'light' ? 'Light' : 'Dark'} mode` : ''}</small></span></button>`; }).join('')}</div>
-  <div class="acts"><button class="btn" data-newscheme>Make a new one</button></div>`; };
-const sample = s => `<div class="look" id="look" style="${inline(s)}"><div class="pl"><b>4 orders, all the same</b><p class="dim">Drain pump, WPW10348269</p><p class="hl">Shelf A2</p><span class="btn go">Print labels</span> <span class="btn">Skip</span></div></div>`;
-const hard = s => apart(s.ink, s.bg) < 4.5 ? 'The text is hard to read on the panels. Pick two that are further apart.' : apart(s.ink, s.ground) < 4.5 ? 'The text is hard to read on the background. Pick two that are further apart.' : apart(s.btn, s.bg) < 1.6 ? 'The buttons hardly show on the panels.' : '';
-D.scheme = d => { const s = d.s, c = colors(), made = !SCHEMES.some(x => x.id === s.id), kept = c.own.some(o => o.id === s.id); return `<h2>${made && !kept ? 'New color scheme' : esc(d.was)}</h2>
-  <div class="pick" style="grid-template-columns:110px minmax(0,1fr)"><label for="s-name">Name</label><input id="s-name" data-sname value="${esc(s.name)}" maxlength="24" autocomplete="off"></div>
-  ${PARTS.map(([k, t]) => `<div class="pick"><label for="s-${k}">${t}</label><input type="color" id="s-${k}" data-color="${k}" value="${s[k]}"><input data-hexof="${k}" aria-label="${t} as a code" value="${s[k]}" maxlength="7" spellcheck="false" autocomplete="off"></div>`).join('')}
-  <div id="samp">${sample(s)}</div><p class="sm warn" id="hard" style="margin-top:10px"${hard(s) ? '' : ' hidden'}>${hard(s)}</p>
-  <div class="ck"><input type="checkbox" id="u-light" data-use="light"${d.light ? ' checked' : ''}${c.light === s.id ? ' disabled' : ''}><label for="u-light">Use it for light mode</label></div><div class="ck"><input type="checkbox" id="u-dark" data-use="dark"${d.dark ? ' checked' : ''}${c.dark === s.id ? ' disabled' : ''}><label for="u-dark">Use it for dark mode</label></div>
-  <div class="acts"><button class="btn go" data-savescheme>Save</button><button class="btn" data-shut>Cancel</button><span class="grow"></span>${kept ? `<button class="btn" data-dropscheme>${made ? 'Delete' : 'Put the first colors back'}</button>` : ''}</div>`; };
+// A small picture of the app in a scheme: words, a button and a chart.
+const small = s => `<span class="look" style="${inline(s)}"><span class="pl"><span class="wd"><u></u><u></u><b></b></span><span class="ct"><i></i><i></i><i></i><i></i></span></span></span>`;
+const lookTile = (c, s) => `<button class="scheme" data-scheme="${s.mode} ${s.id}" aria-pressed="${c[s.mode] === s.id}">${small(s)}<span class="cap">${esc(s.name)}</span></button>`;
+const HUES = 24;
+const ownRow = (c, mode) => c[mode] !== 'own' ? '' : `<div class="ownc"><label for="hue-${mode}">Color</label><input type="range" class="hue" id="hue-${mode}" data-hue="${mode}" min="0" max="359" value="${hueOf(c.mine[mode])}" style="--hues:${Array.from({ length: HUES }, (_, i) => { const x = ofHue(i * 360 / HUES, mode); return `${x} ${i * 100 / HUES}% ${(i + 1) * 100 / HUES}%`; }).join(',')};--now:${c.mine[mode]}"><input data-hexof="${mode}" aria-label="The color as a code" value="${c.mine[mode]}" maxlength="7" spellcheck="false" autocomplete="off"></div>`;
+const colorPanel = () => { const c = colors(); return `<div class="split wrap"><h3>Colors</h3><div class="tabs">${[['', 'Match the computer'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div></div>
+  ${[['light', 'Light mode'], ['dark', 'Dark mode']].map(([m, t]) => `<h4 class="mode">${t}</h4><div class="schemes">${schemesOf(c, m).map(s => lookTile(c, s)).join('')}</div><div id="own-${m}">${ownRow(c, m)}</div>`).join('')}`; };
 // Kept with the other settings, so that backups hold it, and close at hand for the big screen and for the next start.
 async function keepColors(c) { localStorage.colors = JSON.stringify(c); paint(); await setting('colors', localStorage.colors); }
-const editScheme = s => { const c = colors(); S.dialog = { kind: 'scheme', s: { ...s }, was: s.name, light: c.light === s.id, dark: c.dark === s.id }; draw(); };
+// One's own color shows while it is being moved, and is kept a moment after that.
+let keepSoon = 0;
+const myColor = (mode, v) => {
+  const c = colors(); c.mine[mode] = v; c[mode] = 'own';
+  localStorage.colors = JSON.stringify(c); paint();
+  const t = document.querySelector(`[data-scheme="${mode} own"] .look`), code = document.querySelector(`[data-hexof="${mode}"]`), hue = $(`#hue-${mode}`);
+  if (t) t.outerHTML = small(schemeOf(c, mode));
+  if (code !== document.activeElement) code.value = v;
+  if (hue !== document.activeElement) hue.value = hueOf(v);
+  hue.style.setProperty('--now', v);
+  clearTimeout(keepSoon); keepSoon = setTimeout(() => keepColors(c), 400);
+};
+document.addEventListener('change', e => { const m = e.target.dataset.hexof; if (m) e.target.value = colors().mine[m]; });
 Object.assign(A, {
   async look(k) { await keepColors({ ...colors(), look: k }); draw(); },
-  scheme: id => editScheme(schemes(colors()).find(s => s.id === id)),
-  newscheme() { const c = colors(), now = schemes(c).find(s => s.id === c[c.look || (night.matches ? 'dark' : 'light')]); editScheme({ ...now, id: `own-${Date.now()}`, name: 'My colors' }); $('#s-name').select(); },
-  async savescheme() {
-    const { s, light, dark } = S.dialog, c = colors(), first = SCHEMES.find(x => x.id === s.id);
-    s.name = s.name.trim() || 'My colors';
-    c.own = c.own.filter(o => o.id !== s.id);
-    if (!first || JSON.stringify(first) !== JSON.stringify(s)) c.own.push(s);
-    if (light) c.light = s.id;
-    if (dark) c.dark = s.id;
-    S.dialog = null;
-    await keepColors(c); draw();
-  },
-  async dropscheme() {
-    const { s } = S.dialog, c = colors();
-    c.own = c.own.filter(o => o.id !== s.id);
-    if (!SCHEMES.some(x => x.id === s.id)) { if (c.light === s.id) c.light = 'paper'; if (c.dark === s.id) c.dark = 'night'; }
-    S.dialog = null;
-    await keepColors(c); draw();
-  },
+  async scheme(v) { const [mode, id] = v.split(' '); await keepColors({ ...colors(), [mode]: id }); draw(); },
 });
 

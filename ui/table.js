@@ -63,7 +63,7 @@ const soon = () => { cancelAnimationFrame(due); due = requestAnimationFrame(show
 function paintMe() {
   // Its own light or dark, when it has one. Otherwise it goes along with the app.
   if (!me.look) return paint();
-  const c = colors(), l = schemes(c), s = l.find(s => s.id === c[me.look]) || l.find(s => s.id === (me.look === 'dark' ? 'night' : 'paper'));
+  const s = schemeOf(colors(), me.look);
   document.documentElement.style.colorScheme = me.look;
   for (const [k, v] of Object.entries(shades(s))) document.documentElement.style.setProperty(`--${k}`, v);
 }

@@ -88,9 +88,9 @@ const feePart = (k, shop) => { const v = parseFloat(pref(`${k}_${shop}`)); retur
 const feeOf = (shop, total = 0) => { const p = feePart('fee', shop), each = feePart('each', shop) || null; return p == null && each == null ? null : total * (p || 0) / 100 + (each || 0); };
 const figuresOf = list => {
   const ok = list.filter(f => f.sold), known = ok.filter(f => f.cost != null);
-  const s = { orders: ok.length, sales: 0, cost: 0, post: 0, left: 0, fees: 0, known: known.length };
+  const s = { orders: ok.length, sales: 0, cost: 0, post: 0, left: 0, fees: 0, known: known.length, all: 0, sent: 0 };
   for (const f of ok) { s.sales += f.o.total; s.post += f.post; }
-  for (const f of known) { s.cost += f.cost; s.left += f.o.total - f.cost - f.post; s.fees += feeOf(f.shop, f.o.total) || 0; }
+  for (const f of known) { s.all += f.o.total; s.sent += f.post; s.cost += f.cost; s.left += f.o.total - f.cost - f.post; s.fees += feeOf(f.shop, f.o.total) || 0; }
   s.average = ok.length ? s.sales / ok.length : 0; s.after = s.left - s.fees;
   return s;
 };
@@ -124,6 +124,17 @@ const backs = list => {
   return [...m.values()].filter(r => r.gone + r.back).sort((a, b) => b.gone + b.back - a.gone - a.back || (b.gone + b.back) / b.orders - (a.gone + a.back) / a.orders);
 };
 
+// Where a dollar goes, for the orders whose costs are all known. Nothing is drawn when they came to a loss.
+const whereTo = (now, fees) => {
+  const v = [['Parts', now.cost, 'm1'], ['Postage', now.sent, 'm2'], ['Store fees', fees ? now.fees : 0, 'm3'], ['Left', fees ? now.after : now.left, 'm4']].filter(x => x[1] > 0);
+  if (!now.known || (fees ? now.after : now.left) <= 0 || v.length < 2) return '';
+  // Whole cents that come to 100: the ones that lose the most by rounding down get what is left over.
+  const all = sum(v.map(x => x[1])), share = v.map(x => Math.floor(x[1] / all * 100)), rest = v.map((x, n) => [x[1] / all * 100 - share[n], n]).sort((a, b) => b[0] - a[0]);
+  for (let n = 100 - sum(share); n > 0; n--) share[rest[n - 1][1]]++;
+  v.forEach((x, n) => { x[3] = share[n]; });
+  return `<h3 style="margin-top:16px">Where each dollar goes</h3><div class="dollar" role="img" aria-label="${v.map(x => `${x[0]} ${x[3]} cents`).join(', ')}">${v.map(([k, x, c, n]) => `<i style="flex-grow:${x};background:var(--${c})" data-tip="${k}: ${whole(x)}, ${n} cents of each dollar"></i>`).join('')}</div><ul class="key row">${v.map(([k, x, c, n]) => `<li><i style="--c:var(--${c})"></i><span>${k}</span> <b>${n}¢</b></li>`).join('')}</ul>`;
+};
+
 // The few sentences on top. Plain rules, in this order, and only what the numbers bear out.
 const standsOut = (list, now, was, p, r) => {
   const out = [], up = s => s[0].toUpperCase() + s.slice(1), kinds = tally(list, x => x.i?.kind || '').filter(x => x.k), best = kinds.filter(x => x.gain > 0).sort((a, b) => b.gain - a.gain)[0], most = kinds.sort((a, b) => b.n - a.n)[0];
@@ -147,11 +158,11 @@ const unknown = '<span class="dim">No cost</span>';
 
 // Sales over time: a bar for each day, or for each week when there are too many days to tell apart.
 const salesBars = (list, p) => {
-  const week = p.days > 92, step = week ? 7 : 1, n = Math.ceil(p.days / step), v = Array.from({ length: n }, (_, i) => ({ d: addDays(dayStart(p.from), i * step), t: 0, n: 0 })), from = +dayStart(p.from);
-  for (const f of list) if (f.sold) { const x = v[Math.min(n - 1, Math.floor(Math.round((dayStart(f.t) - from) / 864e5) / step))]; if (x) { x.t += f.o.total; x.n++; } }
+  const week = p.days > 92, step = week ? 7 : 1, n = Math.ceil(p.days / step), v = Array.from({ length: n }, (_, i) => ({ d: addDays(dayStart(p.from), i * step), t: 0, n: 0, by: {} })), from = +dayStart(p.from);
+  for (const f of list) if (f.sold) { const x = v[Math.min(n - 1, Math.floor(Math.round((dayStart(f.t) - from) / 864e5) / step))]; if (x) { x.t += f.o.total; x.n++; x.by[f.shop] = (x.by[f.shop] || 0) + f.o.total; } }
   const top = Math.max(...v.map(x => x.t)), best = v.find(x => x.t === top);
   if (!top) return none('Nothing sold in these days.');
-  return `<p class="dim sm most">${week ? `Each bar is a week. The best one, from ${nice(best.d)}, came to` : `The best day was ${best.d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}, with`} ${whole(top)}.</p><div class="days${n > 60 ? ' thin' : ''}" role="img" aria-label="Sales for each ${week ? 'week' : 'day'}, ${whole(sum(v.map(x => x.t)))} in all">${v.map(x => `<i${x === best ? ' class="best"' : ''} data-tip="${week ? 'Week from ' : ''}${nice(x.d)}: ${whole(x.t)}, ${many(x.n, 'order')}" style="height:${Math.max(x.t / top * 100, x.t ? 1.5 : 0)}%"></i>`).join('')}</div><div class="ends"><span>${nice(v[0].d)}</span>${n > 20 ? `<span>${nice(v[n >> 1].d)}</span>` : ''}<span>${day(new Date(p.to)) === day(new Date()) ? week ? 'This week' : 'Today' : nice(new Date(p.to))}</span></div>`;
+  return `<p class="dim sm most">${week ? `Each bar is a week. The best one, from ${nice(best.d)}, came to` : `The best day was ${best.d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}, with`} ${whole(top)}.</p>${barsKey(v)}<div class="days${n > 60 ? ' thin' : ''}${storesIn(v).length > 1 ? ' shops' : ''}" role="img" aria-label="Sales for each ${week ? 'week' : 'day'}, ${whole(sum(v.map(x => x.t)))} in all">${stackBars(v, x => `${week ? 'Week from ' : ''}${nice(x.d)}: ${whole(x.t)}, ${many(x.n, 'order')}`)}</div><div class="ends"><span>${nice(v[0].d)}</span>${n > 20 ? `<span>${nice(v[n >> 1].d)}</span>` : ''}<span>${day(new Date(p.to)) === day(new Date()) ? week ? 'This week' : 'Today' : nice(new Date(p.to))}</span></div>`;
 };
 // When orders come in. Seven days across twelve times of two hours.
 const clockAt = h => new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', ...hours() });
@@ -162,12 +173,12 @@ const heat = list => {
   const top = Math.max(...v.flat()), busy = v.map(sum), d = busy.indexOf(Math.max(...busy)), tied = busy.filter(x => x === busy[d]).length > 1, slot = v[0].map((_, h) => sum(v.map(r => r[h]))), h = slot.indexOf(Math.max(...slot));
   return `<p class="dim sm most">${tied ? '' : `Most orders come in on ${name(d, 'long')}s. `}The busiest time is between ${clockAt(h * 2)} and ${clockAt(h * 2 + 2)}.</p><div class="heat" role="img" aria-label="Orders for each weekday and time of day">${v.map((r, d) => `<span>${name(d, 'short')}</span>${r.map((n, h) => `<i data-tip="${name(d, 'long')}, ${clockAt(h * 2)} to ${clockAt(h * 2 + 2)}: ${many(n, 'order')}"><u style="opacity:${n ? .16 + .84 * n / top : 0}"></u></i>`).join('')}`).join('')}<span></span>${v[0].map((_, h) => `<em>${h % 3 ? '' : clockAt(h * 2)}</em>`).join('')}</div>`;
 };
-const barList = (rows, what) => { const v = rows.filter(x => x.k).sort((a, b) => b.t - a.t).slice(0, 7), top = Math.max(...v.map(x => x.t), 1); return v.length ? `<ul class="hb">${v.map(x => `<li><button data-behind="${what}|${esc(x.k)}"><span class="split"><span>${esc(x.k)}</span><b>${whole(x.t)}</b></span><u style="width:${x.t / top * 100}%"></u><span class="split dim sm"><span>${x.n.toLocaleString()} sold</span><span>${x.gain == null ? 'Some have no cost' : `${whole(x.gain)} after cost`}</span></span></button></li>`).join('')}</ul>` : none(`Fill in the ${what === 'brand' ? 'brand' : 'type of part'} under Products to see this.`); };
+const barList = (rows, what) => { const v = rows.filter(x => x.k).sort((a, b) => b.t - a.t).slice(0, 7), top = Math.max(...v.map(x => x.t), 1); return v.length ? `<ul class="hb${what === 'brand' ? ' b2' : ''}">${v.map(x => `<li><button data-behind="${what}|${esc(x.k)}"><span class="split"><span>${esc(x.k)}</span><b>${whole(x.t)}</b></span><u style="width:${x.t / top * 100}%"></u><span class="split dim sm"><span>${x.n.toLocaleString()} sold</span><span>${x.gain == null ? 'Some have no cost' : `${whole(x.gain)} after cost`}</span></span></button></li>`).join('')}</ul>` : none(`Fill in the ${what === 'brand' ? 'brand' : 'type of part'} under Products to see this.`); };
 const tabs = (key, list, now) => `<div class="tabs small">${list.map(([k, t]) => `<button data-${key}="${k}" aria-pressed="${now === k}">${t}</button>`).join('')}</div>`;
 
 V.reports = () => {
   const spans = [[7, '7 days'], [30, '30 days'], [90, '90 days'], ['year', 'This year'], ['own', 'Own dates']];
-  const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}</div>`;
+  const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}${S.far || limited() ? '' : '<span class="grow"></span><button class="btn" data-books>QuickBooks</button>'}</div>`;
   if (!S.orders.length) return `<div class="page">${head}<div class="panel empty" style="margin-top:12px"><h2>Nothing to report yet</h2><p>Reports fill in once orders come in.</p></div></div>`;
   const p = period(), F = FACTS(), list = within(p.from, p.to), now = figuresOf(list), was = F.first <= p.was[0] ? figuresOf(within(...p.was)) : null, r = reorder(), out = standsOut(list, now, was, p, r);
 
@@ -178,7 +189,7 @@ V.reports = () => {
   const notes = [was ? `Compared with ${p.than}.` : `Orders here go back to ${nice(new Date(F.first))}, so there is nothing to compare with yet.`,
     now.known === now.orders ? '' : now.known ? `Costs and what is left count the ${now.known.toLocaleString()} of ${many(now.orders, 'order')} where every part has a cost.` : now.orders ? 'Fill in what parts cost under Products to see what is left.' : '',
     fees.length && bare.length ? `No fee is filled in for ${bare.join(', ')}, so nothing is taken off for ${bare.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' ');
-  const money1 = `<div class="tiles">${tiles.map(([a, b, c]) => `<div><strong${/[a-z]/.test(a) ? ' class="txt"' : ''}>${a}</strong><span>${b}</span>${c ? `<small>${c}</small>` : ''}</div>`).join('')}</div><p class="dim sm" style="margin-top:12px">${notes}${fees.length || S.far ? '' : ' <button class="link" data-feeset>Fill in what your stores charge</button> to see it after fees.'}</p>`;
+  const money1 = `<div class="tiles">${tiles.map(([a, b, c]) => `<div><strong${/[a-z]/.test(a) ? ' class="txt"' : ''}>${a}</strong><span>${b}</span>${c ? `<small>${c}</small>` : ''}</div>`).join('')}</div>${whereTo(now, fees.length && !bare.length)}<p class="dim sm" style="margin-top:12px">${notes}${fees.length || S.far ? '' : ' <button class="link" data-feeset>Fill in what your stores charge</button> to see it after fees.'}</p>`;
 
   // What to order
   const suppliers = [...new Set(r.rows.map(x => x.i.supplier).filter(Boolean))].sort(); if (!suppliers.includes(S.supplier)) S.supplier = '';

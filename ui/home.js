@@ -1,13 +1,22 @@
 'use strict';
 // Home: everything at a glance, worked out from the orders on this computer. Reports are in reports.js.
 const sold = n => { const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - n + 1); return FACTS().all.filter(f => f.sold && f.t >= from).map(f => f.o); };
-const perDay = n => { const v = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - n + 1 + i); return { d, k: day(d), t: 0 }; }); const at = new Map(v.map(x => [x.k, x])); for (const o of sold(n)) { const x = at.get(day(new Date(o.placed))); if (x) x.t += o.total; } return v; };
-const chart = v => { const top = Math.max(...v.map(x => x.t), 1); return `<div class="days" role="img" aria-label="Sales for each of ${v.length} days, ${whole(sum(v.map(x => x.t)))} in all">${v.map(x => `<i${x.t === top ? ' class="best"' : ''} data-tip="${nice(x.d)}: ${whole(x.t)}" style="height:${x.t / top * 100}%"></i>`).join('')}</div><div class="ends"><span>${nice(v[0].d)}</span><span>Today</span></div>`; };
+const perDay = n => { const v = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - n + 1 + i); return { d, k: day(d), t: 0, by: {} }; }); const at = new Map(v.map(x => [x.k, x])); for (const o of sold(n)) { const x = at.get(day(new Date(o.placed))); if (x) { x.t += o.total; x.by[shopOf(o)] = (x.by[shopOf(o)] || 0) + o.total; } } return v; };
+// Bars over time, each made up of its stores, in the colors that they have everywhere. With one store the best one
+// stands out instead.
+const storesIn = v => Object.keys(STORE).filter(s => v.some(x => x.by[s]));
+const shopColor = s => `var(--${s},var(--k1))`;
+const stackBars = (v, tip) => {
+  const top = Math.max(...v.map(x => x.t), 1), shops = storesIn(v), many = shops.length > 1;
+  return v.map(x => `<i${x.t === top && !many ? ' class="best"' : ''} data-tip="${tip(x)}${many ? shops.filter(s => x.by[s]).map((s, n) => `${n ? ',' : '.'} ${STORE[s]} ${whole(x.by[s])}`).join('') : ''}" style="height:${x.t ? Math.max(x.t / top * 100, 1.5) : 0}%">${many ? shops.filter(s => x.by[s]).map(s => `<u style="flex-grow:${x.by[s]};background:${shopColor(s)}"></u>`).join('') : ''}</i>`).join('');
+};
+const barsKey = v => { const s = storesIn(v); return s.length > 1 ? `<ul class="key row">${s.map(k => `<li><i style="--c:${shopColor(k)}"></i><span>${STORE[k]}</span></li>`).join('')}</ul>` : ''; };
+const chart = v => `<div class="days${storesIn(v).length > 1 ? ' shops' : ''}" role="img" aria-label="Sales for each of ${v.length} days, ${whole(sum(v.map(x => x.t)))} in all">${stackBars(v, x => `${nice(x.d)}: ${whole(x.t)}`)}</div><div class="ends"><span>${nice(v[0].d)}</span><span>Today</span></div>`;
 const byStore = list => Object.keys(STORE).map(s => [s, sum(list.filter(o => shopOf(o) === s).map(o => o.total))]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
 const ring = list => {
   const v = byStore(list), t = sum(v.map(x => x[1])), R = 42, L = 2 * Math.PI * R; let on = 0;
   if (!t) return '<p class="dim">Sales show up here once orders come in.</p>';
-  const col = s => `var(--${s},var(--k1))`;
+  const col = shopColor;
   return `<div class="pie"><svg class="ring" viewBox="0 0 110 110" role="img" aria-label="${v.map(([s, c]) => `${STORE[s]} ${pct(c, t)}%`).join(', ')}">${v.map(([s, c]) => { const w = c / t * L, a = on / L * 360 - 90; on += w; return `<circle data-tip="${STORE[s]}: ${whole(c)}, ${pct(c, t)}%" cx="55" cy="55" r="${R}" fill="none" stroke="${col(s)}" stroke-width="17" stroke-dasharray="${v.length > 1 ? Math.max(w - 2, .5) : L} ${L}" transform="rotate(${a} 55 55)"/>`; }).join('')}<text x="55" y="53" text-anchor="middle" font-size="16" font-weight="700" letter-spacing="-.6">${whole(t)}</text><text x="55" y="67" text-anchor="middle" font-size="9.5" class="d">in all</text></svg>
     <ul class="key">${v.map(([s, c]) => `<li><i style="--c:${col(s)}"></i><span>${STORE[s]}</span><b>${whole(c)}</b></li>`).join('')}</ul></div>`;
 };
