@@ -57,7 +57,8 @@ try:
     base = f"http://{short}"
 
     # The PC calls out, and the call doesn't hold the key
-    got = json.loads(ear.recvfrom(2000)[0])
+    # (another OpenShip on this computer may call too, so this one's own call is waited for)
+    got = wait("its own call", lambda: (lambda g: g if g["at"] == short else None)(json.loads(ear.recvfrom(2000)[0])))
     eq("phones hear where it is", (got["openship"], got["at"], len(got["mark"])), (1, short, 16))
     key = url.split("/")[3]
     eq("the key isn't in it", key in json.dumps(got), False)
