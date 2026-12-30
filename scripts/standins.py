@@ -14,6 +14,7 @@ DOOR = "door" in sys.argv
 # One order goes to Canada, and nobody gave a phone number.
 ABROAD = "abroad" in sys.argv
 log, bought, lock = [], {}, threading.Lock()
+etsy = {"turn": 0, "told": [], "state": {"501": "active", "502": "active"}, "counts": {"WPW10321304": 9, "BELT-S": 5, "BELT-L": 2}}
 at = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 BIN, KIT = ("WPW10321304", "Refrigerator Door Shelf Bin", 14.0), ("279838", "Dryer Heating Element Kit", 9.5)
 # Short name, company, service, price and days.
@@ -83,6 +84,8 @@ class Web(BaseHTTPRequestHandler):
             return self.give(left)
         if path == "/sites":
             return self.give(standins_sites.kept)
+        if path == "/etsys":
+            return self.give(etsy)
         if path == "/log":
             return self.give(log)
         with lock:
@@ -239,6 +242,45 @@ class Web(BaseHTTPRequestHandler):
                 bought[r] = {"object_id": f"t-{r}", "status": "SUCCESS", "rate": {"object_id": r, "provider": next(x[1] for x in RATES if x[0] == r[-1])}, "tracking_number": f"9400{len(bought):08d}", "label_url": f"{HERE}/shippo/" + ("pages.pdf" if b["label_file_type"] == "PDF_4x6" else "label.png"), "commercial_invoice_url": f"{HERE}/shippo/papers.pdf" if b["label_file_type"] == "PDF_4x6" else ""}
             return self.give(bought[r], 201)
         self.give({"results": []})
+
+    def etsy(self, how, path, q, b):
+        """A shop with one order, a knob, and a belt in two sizes. A pass for signing in works once, as at Etsy."""
+        e, key = etsy, self.headers.get("x-api-key")
+        if path == "/v3/public/oauth/token":
+            good = b.get("code") == "C0DE" and len(b.get("code_verifier", "")) >= 43 if b["grant_type"] == "authorization_code" else b.get("refresh_token") == f"next{e['turn']}"
+            if not good:
+                return self.give({"error": "invalid_grant"}, 400)
+            e["turn"] += 1
+            return self.give({"access_token": f"77.pass{e['turn']}", "refresh_token": f"next{e['turn']}", "expires_in": 121 if b["grant_type"] == "authorization_code" else 3600})
+        path = path.removeprefix("/v3/application")
+        if key != "keystring1:shared1" or self.headers.get("Authorization") != f"Bearer 77.pass{e['turn']}":
+            return self.give({"error": "Invalid API key or pass"}, 401)
+        product = lambda sku, n, more=(): {"product_id": 1, "sku": sku, "is_deleted": False, "property_values": list(more), "offerings": [{"offering_id": 2, "quantity": n, "is_enabled": True, "is_deleted": False, "readiness_state_id": 44, "price": {"amount": 1400, "divisor": 100, "currency_code": "USD"}}]}
+        size = lambda v: [{"property_id": 513, "property_name": "Size", "scale_id": None, "scale_name": None, "value_ids": [1], "values": [v]}]
+        inv = lambda i: {"products": [product(BIN[0], e["counts"][BIN[0]])] if i == 501 else [product("BELT-S", e["counts"]["BELT-S"], size("Small")), product("BELT-L", e["counts"]["BELT-L"], size("Large"))], "price_on_property": [], "quantity_on_property": [] if i == 501 else [513], "sku_on_property": [] if i == 501 else [513], "readiness_state_on_property": []}
+        listing = lambda i: {"listing_id": i, "state": e["state"][str(i)], "title": BIN[1] if i == 501 else "Dryer &quot;Drum&quot; Belt", "listing_type": "physical", "inventory": inv(i)}
+        if path == "/users/me":
+            return self.give({"user_id": 77, "shop_id": 88})
+        if path == "/shops/88/receipts":
+            money = lambda c: {"amount": c, "divisor": 100, "currency_code": "USD"}
+            return self.give({"count": 1, "results": [{"receipt_id": 3000000001, "status": "Completed" if e["told"] else "Paid", "is_paid": True, "is_shipped": bool(e["told"]), "name": "Etsy Shopper", "first_line": "9 Example St", "second_line": None, "city": "Boise", "state": "ID", "zip": "83702", "country_iso": "US", "buyer_email": None, "grandtotal": money(1400),
+                "created_timestamp": int(time.time()) - 7200, "transactions": [{"transaction_id": 9001, "listing_id": 501, "title": BIN[1], "sku": BIN[0], "quantity": 1, "is_digital": False, "price": money(1400), "expected_ship_date": int(time.time()) + 200000, "variations": []}]}]})
+        if path.endswith("/tracking"):
+            e["told"].append([path, b])
+            return self.give({"receipt_id": 3000000001, "is_shipped": True})
+        if path == "/shops/88/listings":
+            return self.give({"results": [listing(i) for i in (501, 502) if e["state"][str(i)] == "active"]})
+        i = int(path.split("/listings/")[1].split("/")[0])
+        if how == "PATCH":
+            e["state"][str(i)] = b["state"]
+            return self.give(listing(i))
+        if how == "PUT":
+            wrong = [k for p in b["products"] for k in ("product_id", "is_deleted") if k in p] + [k for p in b["products"] for o in p["offerings"] for k in ("offering_id",) if k in o]
+            if wrong or not all(o.get("readiness_state_id") and isinstance(o["price"], (int, float)) for p in b["products"] for o in p["offerings"]) or not sum(o["quantity"] for p in b["products"] for o in p["offerings"]):
+                return self.give({"error": f"That isn't how it's sent. {wrong}"}, 400)
+            e["counts"].update({p["sku"]: p["offerings"][0]["quantity"] for p in b["products"]})
+            return self.give(inv(i))
+        self.give(inv(i) if path.endswith("/inventory") else listing(i))
 
     def usps(self, how, path, q, b):
         """Prices, parcels and addresses. It knows 1003 Example St under another ZIP code, and everything else as it is."""

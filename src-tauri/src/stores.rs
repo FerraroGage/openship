@@ -3,7 +3,7 @@
 //!
 //! Every store lets an app in with keys that belong to the seller, so nothing is built in here.
 
-use crate::sites;
+use crate::{etsy, sites};
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
 use crate::web::{ask, basic, cents, cut, encode, host, keys, Body};
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const ALL: [(&str, &str); 9] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4]];
+pub const ALL: [(&str, &str); 10] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), ("etsy", "Etsy"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4]];
 
 pub fn name(store: &str) -> &str {
     ALL.iter().find(|s| s.0 == store).map_or(if store == "sample" { "Sample" } else { "File" }, |s| s.1)
@@ -49,6 +49,9 @@ fn shopify_base(k: &Value) -> String {
 impl Passes {
     pub fn forget(&self, store: &str) {
         self.0.lock().unwrap().remove(store);
+        if store == "etsy" {
+            etsy::forget();
+        }
     }
 
     fn get(&self, store: &str, k: &Value) -> Result<String> {
@@ -119,6 +122,7 @@ impl Passes {
     fn orders_with(&self, store: &str, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
         match store {
             x if sites::is(x) => sites::orders(x, k, since, one),
+            "etsy" => etsy::orders(since),
             "shopify" => self.shopify(k, since, one),
             "walmart" => self.walmart(k, since, one),
             "amazon" => self.amazon(k, since, one),
@@ -325,6 +329,7 @@ impl Passes {
                 }
             }
             x if sites::is(x) => out = sites::listings(x, &k)?,
+            "etsy" => out = etsy::listings()?,
             _ => bail!("No such store."),
         }
         out.iter_mut().for_each(|l| l.store = store.into());
@@ -339,6 +344,7 @@ impl Passes {
         }
         match store {
             x if sites::is(x) => sites::put(x, &k, l),
+            "etsy" => etsy::put(l),
             "shopify" => {
                 let (item, place) = l.more.split_once(' ').context("Look at the store again first.")?;
                 let v = self.graph(
@@ -382,6 +388,7 @@ impl Passes {
         let l = &o.label;
         match o.store.as_str() {
             x if sites::is(x) => sites::tell(x, &k, o, quiet),
+            "etsy" => etsy::tell(o),
             "shopify" => {
                 let v = self.graph(&k, "query($id:ID!){order(id:$id){fulfillmentOrders(first:20){nodes{id status lineItems(first:100){nodes{id remainingQuantity lineItem{id}}}}}}}", json!({ "id": o.ext }))?;
                 let open: Vec<Value> = list(&v["order"]["fulfillmentOrders"]["nodes"]).filter(|f| matches!(f["status"].as_str(), Some("OPEN" | "IN_PROGRESS"))).filter_map(|f| in_this_box(o, f)).collect();

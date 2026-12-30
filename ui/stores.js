@@ -10,6 +10,8 @@ const KEYS = {
   ebay: { what: 'Orders come in, tracking numbers go back, and drafts go out.', fields: [['id', 'App ID'], ['secret', 'Cert ID'], ['ru', 'RuName']],
     steps: ['Open eBay’s developer page, signed in as the seller. <button class="link" data-page="keys">Open it</button>', 'Under <b>Production</b>, make a keyset and copy the App ID and Cert ID.', 'Under <b>User Tokens</b>, add a redirect URL and copy the RuName. <button class="link" data-page="help">Show me how</button>'] },
 };
+KEYS.etsy = { what: 'Orders come in, and tracking numbers go back.', fields: [['id', 'Keystring'], ['secret', 'Shared secret']],
+  steps: ['Open Etsy’s page for apps, signed in as the owner of the shop, and make one for your own shop. <button class="link" data-page="etsy">Open it</button>', 'Give it this callback URL, letter for letter: <code>https://localhost/openship</code> <button class="link" data-copyback>Copy it</button>', 'Copy the <b>Keystring</b> and the <b>Shared secret</b> here.'] };
 KEYS.usps = { what: 'Shows USPS’s own prices next to the others, and follows parcels sent with your own USPS account. It sells no labels here.', fields: [['id', 'Consumer key'], ['secret', 'Consumer secret']],
   steps: ['Make a USPS Business Account, or sign in to yours, in the USPS Business Portal. <button class="link" data-page="usps">Show me how</button>', 'Open <b>My Apps</b>, add an app, and accept its terms.', 'Open the app, and copy the Consumer Key and Consumer Secret under <b>Credentials</b> here.', 'USPS only shows parcels that were sent with your own USPS account. Labels from Shippo are followed through Shippo. <button class="link" data-page="shipping">Read more</button>'] };
 // A company's own website. Each kind is a store of its own, and the Stores page shows only the ones that are linked.
@@ -43,7 +45,6 @@ V.stores = () => {
   return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button><button class="btn go" data-linkall>Link accounts</button></div><div class="accs">
     ${S.stores.filter(s => s.linked || !SITES.includes(s.id)).sort((a, b) => b.linked - a.linked).map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) + stockSays(s.id) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<span class="two">${ABLE.includes(s.id) ? `<button class="btn" data-frontmany="${s.id}">Add parts</button>` : ''}${stockLine(s.id)}<button class="btn" data-disconnect="${s.id}">Disconnect</button></span>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
     <section class="panel acc">${logo('site', true)}<div><h2>${S.stores.some(s => s.linked && SITES.includes(s.id)) ? 'Another website' : 'Your own website'}</h2><p class="dim">Wix, GoDaddy, WordPress, Squarespace and most others. ${BACK}</p></div><button class="btn" data-website>Connect</button></section>
-    <section class="panel acc">${logo('etsy', true)}<div><h2>Etsy</h2><p class="dim">Can’t be connected directly yet. Get your orders as a file from Etsy, and open it here.</p></div><button class="btn" data-ordersfile>Open an order file</button></section>
     <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
     ${mockup() ? mockupPanel() : ''}
@@ -52,9 +53,9 @@ V.stores = () => {
 D.connect = d => {
   const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];
   const name = post ? 'postage' : CARRIERS[d.id] || STORE[d.id];
-  if (d.step === 2) return `<h2>Connect eBay</h2><p style="margin-top:6px">eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
+  if (d.step === 2) return `<h2>Connect ${STORE[d.id]}</h2><p style="margin-top:6px">${d.id === 'etsy' ? 'Etsy is open in your browser. Sign in and allow it. Then comes a page that can’t be opened, and that’s how it should be. Copy its whole address from the top of the browser and paste it here.' : 'eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.'}</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
   return `<h2>Connect ${SITENAME[d.id] && d.id !== 'site' ? SITENAME[d.id] : name}</h2>${d.found ? `<p style="margin-top:6px">${esc(d.found)}</p>` : ''}<ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
-    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : d.id === 'ebay' ? 'Sign in to eBay' : 'Connect'}</button>${d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>'}</div>`;
+    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : ['ebay', 'etsy'].includes(d.id) ? `Sign in to ${STORE[d.id]}` : 'Connect'}</button>${d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>'}</div>`;
 };
 D.disconnect = d => `<h2>Disconnect ${d.id === 'shippo' ? 'Shippo' : CARRIERS[d.id] || STORE[d.id]}?</h2><p style="margin-top:6px">The app forgets your keys. Orders that are already here stay.</p><div class="acts"><button class="btn go" data-dodisconnect="${d.id}">Disconnect</button><button class="btn" data-shut>Cancel</button></div>`;
 D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">It answers the odd question that the app doesn’t understand by itself. It’s told what you’re packing, never who for, and it can’t print or buy anything.</p>
@@ -80,16 +81,17 @@ Object.assign(A, {
   async link() {
     const d = S.dialog; d.busy = true; d.bad = ''; draw();
     try {
-      if (d.id === 'ebay') { await invoke('ebay_begin', { id: d.typed.id || '', secret: d.typed.secret || '', ru: d.typed.ru || '' }); d.step = 2; d.busy = false; draw(); return $('#k-address').focus(); }
+      if (d.id === 'ebay' || d.id === 'etsy') { await invoke(`${d.id}_begin`, { id: d.typed.id || '', secret: d.typed.secret || '', ...(d.id === 'ebay' ? { ru: d.typed.ru || '' } : {}) }); d.step = 2; d.busy = false; draw(); return $('#k-address').focus(); }
       await (d.id === 'shippo' ? invoke('postage_link', { key: d.typed.key || '' }) : CARRIERS[d.id] ? invoke('carrier_link', { carrier: d.id, typed: d.typed }) : invoke('store_link', { store: d.id, typed: d.typed }));
     } catch (e) { d.busy = false; d.bad = String(e); return draw(); }
     await linkedNow(d.id);
   },
   async copyscopes() { await navigator.clipboard.writeText(document.querySelector('#dlg code').textContent); say('Copied. Paste them into Shopify.'); },
+  async copyback() { await navigator.clipboard.writeText('https://localhost/openship'); say('Copied. Paste it at Etsy.'); },
   async finish() {
     const d = S.dialog;
-    try { await invoke('ebay_finish', { address: d.typed.address || '' }); } catch (e) { d.bad = String(e); return draw(); }
-    await linkedNow('ebay');
+    try { await invoke(`${d.id}_finish`, { address: d.typed.address || '' }); } catch (e) { d.bad = String(e); return draw(); }
+    await linkedNow(d.id);
   },
   sethelper() { S.dialog = { kind: 'helper', which: 'grok', typed: {}, bad: '' }; draw(); },
   helperkind(k) { Object.assign(S.dialog, { which: k, bad: '' }); draw(); },

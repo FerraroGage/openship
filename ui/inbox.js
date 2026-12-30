@@ -5,7 +5,7 @@ const seeInbox = async () => { if (!S.far) S.inbox = mockup() ? madeUp() : await
 const inboxShown = () => !S.far && (mockup() || mailOn());
 // In the made-up shop there are a few letters to look around in, about its made-up orders.
 const madeUp = () => {
-  const own = S.orders.filter(o => !['ebay', 'amazon', 'walmart'].includes(shopOf(o))), sent = own.filter(o => o.status === 'shipped'), o = [sent[0], sent[1], own.find(o => o.status === 'ready')], ago = h => { const d = new Date(Date.now() - h * 36e5 - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 19).replace('T', ' '); };
+  const own = S.orders.filter(o => !['ebay', 'amazon', 'walmart', 'etsy'].includes(shopOf(o))), sent = own.filter(o => o.status === 'shipped'), o = [sent[0], sent[1], own.find(o => o.status === 'ready')], ago = h => { const d = new Date(Date.now() - h * 36e5 - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 19).replace('T', ' '); };
   const one = (id, o, h, subject, text, more = {}) => o && ({ id, who: o.mail || `buyer${id}@example.com`, name: o.to.name, subject, at: ago(h), text, files: [], seen: false, answered: false, out: false, order: o.id, ...more });
   return { on: true, woe: '', list: [
     one(1, o[0], .4, `Where is order ${o[0]?.no}?`, 'Hi,\n\nI was hoping this would be here by now. Can you tell me where it is? My washer is in pieces on the floor.\n\nThank you'),

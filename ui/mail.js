@@ -4,7 +4,7 @@ S.mail = null;
 const MAILS = { shipped: ['When it ships', 'With the tracking number, ten minutes after the label is bought.'], arrived: ['When it arrives', 'Once the shipping company says it was delivered.'] };
 const MAILDID = { shipped: 'Told that it shipped', arrived: 'Told that it arrived', back: 'Sent the return label', note: 'You wrote' };
 // These write to their buyers themselves, and don't let anybody else.
-const mailable = o => !!o.mail && !['ebay', 'walmart', 'amazon'].includes(o.store) && !/@([\w-]+\.)*(marketplace\.amazon\.com|members\.ebay\.com|relay\.walmart\.com)$/i.test(o.mail);
+const mailable = o => !!o.mail && !['ebay', 'walmart', 'amazon', 'etsy'].includes(o.store) && !/@([\w-]+\.)*(marketplace\.amazon\.com|members\.ebay\.com|relay\.walmart\.com)$/i.test(o.mail);
 const seeMail = async () => { if (!S.far) S.mail = await invoke('mail_now'); };
 const mailOn = () => !!S.mail?.address;
 S.mailTyped = { address: '', pass: '', host: '', port: '' }; S.mailWoe = ''; S.mailBusy = '';

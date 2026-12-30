@@ -47,6 +47,19 @@ Amazon has to approve you first, and that can take a while. You need a Professio
 
 Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
 
+## Etsy
+
+You need an app of your own at Etsy. One for your own shop is enough.
+
+1. Open [Your apps](https://www.etsy.com/developers/your-apps) at Etsy, signed in as the owner of the shop, and make a new one.
+2. Give it this callback URL, letter for letter: `https://localhost/openship`
+3. In OpenShip, press **Connect** beside Etsy and paste the keystring and the shared secret.
+4. Your browser opens Etsy. Allow it. The page after that can't be opened, and that's how it should be: copy its whole address and paste it in OpenShip.
+
+- Etsy only takes tracking numbers from apps that it has let in for that. If yours isn't, write to developers@etsy.com and ask. Until then, fill in the numbers on Etsy.
+- Etsy won't show a listing with none left. With stock counts on, OpenShip takes a sold out one off, and brings it back when there are more. One that you took off yourself stays off.
+- When a listing has one count for all of its kinds, change that one on Etsy.
+
 ## Your own website
 
 Under **Stores**, press **Connect** next to **Your own website** and type its address. OpenShip finds out what it is made with and shows the steps. Orders come in from it like from any other store, and tracking numbers go back.

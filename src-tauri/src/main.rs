@@ -9,6 +9,7 @@ mod boxes;
 mod db;
 mod extras;
 mod ebay;
+mod etsy;
 mod files;
 mod front;
 mod imap;
@@ -278,6 +279,16 @@ fn ebay_finish(s: St, address: String) -> Out<()> {
     say(s.ebay.finish(&address))?;
     s.photos.nudge();
     Ok(())
+}
+
+#[tauri::command(async)]
+fn etsy_begin(id: String, secret: String) -> Out<()> {
+    browse(&say(etsy::begin(&id, &secret))?)
+}
+
+#[tauri::command(async)]
+fn etsy_finish(address: String) -> Out<()> {
+    say(etsy::finish(&address))
 }
 
 /// The product photo, ready for the screen.
@@ -888,6 +899,7 @@ fn open_page(page: String) -> Out<()> {
         "keys" => "https://developer.ebay.com/my/keys".into(),
         "shopify" => "https://dev.shopify.com/dashboard".into(),
         "walmart" => "https://developer.walmart.com/generateKey".into(),
+        "etsy" => "https://www.etsy.com/developers/your-apps".into(),
         "amazon" => "https://sellercentral.amazon.com/sellingpartner/developerconsole".into(),
         "usps" => "https://developers.usps.com/getting-started".into(),
         "shipping" => format!("https://github.com/{}/blob/main/docs/shipping.md", update::REPO),
@@ -1071,7 +1083,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
+            start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,

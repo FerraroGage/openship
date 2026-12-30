@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const TABLES: &str = "CREATE TABLE IF NOT EXISTS mails(ord INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, woe TEXT NOT NULL DEFAULT '', PRIMARY KEY(ord,kind));";
 
 /// Stores that write to their buyers themselves.
-const THEIRS: &str = "'sample','ebay','walmart','amazon'";
+const THEIRS: &str = "'sample','ebay','walmart','amazon','etsy'";
 /// Minutes between the label and the email, so that a label that is cancelled right away never announces itself.
 const LATER: i64 = 10;
 /// Where the tracking page is.

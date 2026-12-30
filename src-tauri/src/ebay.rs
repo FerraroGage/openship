@@ -93,7 +93,7 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-fn decode(s: &str) -> String {
+pub fn decode(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (vec![], 0);
     while i < b.len() {
