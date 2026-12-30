@@ -38,6 +38,61 @@ pub struct Screens {
     weight_unit: String,
 }
 
+/// How much there is to do, for a screen that shows nothing but that. Everything that waits to be packed counts, whether
+/// it is on the list that is being packed or not.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Left {
+    pub orders: usize,
+    pub today: usize,
+    pub late: usize,
+    pub hold: usize,
+    /// Packed since midnight.
+    pub done: usize,
+    /// Per store, the most first.
+    pub stores: Vec<(String, usize)>,
+}
+
+impl crate::db::Db {
+    pub fn orders_left(&self, today: &str) -> anyhow::Result<Left> {
+        let mine = if self.mockup() { "store='sample'" } else { "store<>'sample'" };
+        let one = |what: &str| -> anyhow::Result<usize> { Ok(self.conn.query_row(&format!("SELECT COUNT(*) FROM orders WHERE joined=0 AND {mine} AND {what}"), [], |r| r.get::<_, i64>(0))? as usize) };
+        let mut l = Left { hold: one("status='hold'")?, done: one(&format!("packed=1 AND substr(packed_at,1,10)='{}'", today.replace('\'', "")))?, ..Default::default() };
+        let mut q = self.conn.prepare(&format!("SELECT due,CASE WHEN store='sample' THEN via ELSE store END FROM orders WHERE status='ready' AND packed=0 AND joined=0 AND {mine}"))?;
+        for r in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (due, store) = r?;
+            l.orders += 1;
+            // Stores say it with a time zone, and the day that counts is the one here.
+            let day = chrono::DateTime::parse_from_rfc3339(&due).map_or_else(|_| due.chars().take(10).collect(), |d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string());
+            if day.len() == 10 && day.as_str() <= today {
+                if day == today { l.today += 1 } else { l.late += 1 }
+            }
+            let name = if store == "hand" { "Typed in" } else { crate::stores::name(&store) };
+            match l.stores.iter_mut().find(|s| s.0 == name) {
+                Some(s) => s.1 += 1,
+                None => l.stores.push((name.to_string(), 1)),
+            }
+        }
+        l.stores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        Ok(l)
+    }
+}
+
+/// Shows the panel for changing a screen on that screen.
+#[tauri::command(async)]
+pub fn screen_edit(app: AppHandle, id: u32) -> Out<()> {
+    if let Some(w) = app.get_webview_window(&label(id)) {
+        let _ = w.set_focus();
+        let _ = w.emit_to(label(id), "edit", ());
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn orders_left(s: St) -> Out<Left> {
+    crate::say(s.with(|d| d.orders_left(&chrono::Local::now().format("%Y-%m-%d").to_string())))
+}
+
 /// The setting as it stands. Before there were more than two monitors, it was one choice.
 fn conf(s: &App) -> String {
     let all = s.with(|d| d.settings()).unwrap_or_default();
@@ -239,5 +294,23 @@ mod tests {
         let v: Vec<One> = serde_json::from_str(r#"[{"id":2,"at":"\\\\.\\DISPLAY2","full":true,"shows":["board","next"],"big":120,"look":"dark"},{"id":3}]"#).unwrap();
         assert_eq!(v[0], One { id: 2, at: r"\\.\DISPLAY2".into(), full: true });
         assert_eq!((v[1].id, v[1].full), (3, false));
+    }
+}
+
+#[cfg(test)]
+mod left {
+    use super::*;
+    use crate::orders::{FromStore, Line};
+
+    #[test]
+    fn counts_what_waits() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = crate::db::Db::open(t.path()).unwrap();
+        let o = |n: &str, due: &str| FromStore { ext: n.into(), no: n.into(), due: due.into(), lines: vec![Line { name: "Belt".into(), count: 1, ..Default::default() }], ..Default::default() };
+        d.take_orders("ebay", &[o("1", "2026-05-04"), o("2", "2026-05-05"), o("3", "2026-05-09"), o("4", "")]).unwrap();
+        d.take_orders("shopify", &[o("5", ""), o("6", "")]).unwrap();
+        d.hold(&[6], true).unwrap();
+        d.conn.execute("UPDATE orders SET packed=1, packed_at='2026-05-05 09:00:00' WHERE id=4", []).unwrap();
+        assert_eq!(d.orders_left("2026-05-05").unwrap(), Left { orders: 4, today: 1, late: 1, hold: 1, done: 1, stores: vec![("eBay".into(), 3), ("Shopify".into(), 1)] });
     }
 }

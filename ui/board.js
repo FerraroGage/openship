@@ -42,5 +42,11 @@ const progress = (r, when) => {
   // is what came after the first moment.
   let from = t.length - 1; while (from > 0 && t[from] - t[from - 1] < 10 * 6e4) from--;
   const span = t.length ? (t[t.length - 1] - t[from]) / 6e4 : 0, rate = span >= 1 ? t.filter(x => x > t[from]).length / span : 0;
-  return { all, done, left: all - done, hour: Math.round(rate * 60), mins: rate ? Math.max(1, Math.round((all - done) / rate)) : 0 };
+  return { all, done, left: all - done, hour: Math.round(rate * 60), mins: rate ? Math.max(1, Math.round((all - done) / rate)) : 0, span, from: t[from], to: t[t.length - 1], since: t.length - from };
+};
+// How it went, for the end of a list: an hour's worth, what a label cost, how long it took and from when to when.
+const listWent = (r, orders, when) => {
+  const g = progress(r, when), ids = new Set(r.stops.flatMap(s => s.boxes.map(b => b.id))), paid = orders.filter(o => ids.has(o.id) && o.label.state === 'bought' && o.label.cost > 0), clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const long = g.span < 90 ? `${Math.round(g.span)} ${Math.round(g.span) === 1 ? 'minute' : 'minutes'}` : `${(g.span / 60).toFixed(1)} hours`;
+  return { n: g.done, hour: g.done > 1 ? g.hour : 0, label: paid.length ? `$${(paid.reduce((a, o) => a + o.label.cost, 0) / paid.length / 100).toFixed(2)}` : '', took: g.span >= 1 ? `${g.since} packed in ${long}` : `${g.done} packed`, when: g.span >= 1 ? `${clock(g.from)} to ${clock(g.to)}` : '' };
 };

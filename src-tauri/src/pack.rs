@@ -157,6 +157,8 @@ pub struct Run {
     /// Whether parts are said by their short names.
     #[serde(skip)]
     nicks: bool,
+    /// A group counts as packed the moment its labels are printed, and the next one comes by itself.
+    pub auto: bool,
     /// The company that was asked for by name, for this group and no other.
     #[serde(skip)]
     only: Option<Carrier>,
@@ -984,6 +986,14 @@ impl Run {
         if left.is_empty() {
             self.stops[n].labels = if q.practice { Labels::Practice } else { Labels::Printed };
             let paid = if q.practice { "practice ".into() } else { String::new() };
+            if self.auto && n == self.at && self.mode == Mode::Going {
+                let mut next = self.command(Cmd::Next);
+                let says = next.iter_mut().find_map(|d| if let Do::Say(t) = d { Some(t) } else { None });
+                if let Some(t) = says {
+                    *t = format!("Printing. {t}");
+                }
+                return next;
+            }
             return if n != self.at { vec![] } else if self.much() <= 2 { vec![self.say("Printing.")] } else { vec![self.say(format!("Printing {}.", if got == 1 { format!("one {paid}label") } else { format!("{} {paid}labels", count(got as i64)) }))] };
         }
         // The ones that worked become a group of their own, so that printing again only touches the rest.
@@ -1661,6 +1671,28 @@ mod tests {
         r.stops[0].things[1].count = 2;
         r.start();
         assert!(r.last.contains("One Washer Water Pump, and two Refrigerator Door Shelf Bins. Washer Water Pump in Aisle 2, bin C-01. Refrigerator Door Shelf Bins in Aisle 1"), "{}", r.last);
+    }
+
+    #[test]
+    fn after_the_label_the_next_one_comes_by_itself() {
+        let quote = |r: &Run| Quote { rates: r.stops[r.at].ids().into_iter().map(|id| (id, String::new(), 5)).collect(), ..Default::default() };
+        for auto in [false, true] {
+            let mut r = run();
+            r.auto = auto;
+            r.start();
+            let (key, q) = (r.stops[0].key.clone(), quote(&r));
+            r.stops[0].labels = Labels::Buying;
+            let says = said(&r.bought(&key, &q, &[], ""));
+            assert_eq!((r.at, r.stops[0].done, r.stops[0].turn), if auto { (1, true, 1) } else { (0, false, 0) });
+            assert!(says.starts_with("Printing"), "{says}");
+            assert_eq!(says.contains("Group 2"), auto, "{says}");
+            // One that didn't go through stays on the table.
+            let (key, q, id) = (r.stops[r.at].key.clone(), quote(&r), r.stops[r.at].ids()[0]);
+            let at = r.at;
+            r.stops[at].labels = Labels::Buying;
+            r.bought(&key, &q, &[id], "The address is wrong.");
+            assert_eq!((r.at, r.stops[at].done), (at, false));
+        }
     }
 
     #[test]

@@ -135,8 +135,39 @@ try:
     eq("both show two halves", [len(p) for p in pages], [2, 2])
     eq("with its short name under Just packed", all(first[0] in p[1] and "Just packed" in p[1] for p in pages), True)
     subprocess.run(["import", "-window", "root", str(out / "pair.png")], env=env, stdout=logs, stderr=logs)
+    # Everything that waits as one number, and changing a screen where it hangs
     js("A.monitors()")
     time.sleep(.5)
+    js("A.monitor(S.scr.monitors[arguments[0]].at)", others[0])
+    time.sleep(.3)
+    js("A.spot('ready:1')")
+    time.sleep(.6)
+    left, screen = js("return S.orders.filter(o=>o.status==='ready'&&!o.packed&&!o.joined).length"), None
+    js("A.screenedit()")
+    time.sleep(1)
+    for w in ask("GET", at + "/window/handles"):
+        if w != main:
+            ask("POST", at + "/window", {"handle": w})
+            if js("return !!document.querySelector('.total')"):
+                screen = w
+                break
+    eq("the total stands on it", wait("the number", lambda: js("return document.querySelector('.total').textContent")), str(left))
+    eq("the panel opened there", js("return !document.getElementById('side').hidden"), True)
+    js("document.querySelector('[data-spot=\"add:next\"]').click()")
+    js("const i=document.querySelector('[data-spothead=\"left:0\"]');i.value='Still to pack';i.dispatchEvent(new Event('change',{bubbles:true}))")
+    time.sleep(.6)
+    eq("its new heading", js("return document.querySelector('.s-left h3').textContent"), "Still to pack")
+    subprocess.run(["import", "-window", "root", str(out / "edit.png")], env=env, stdout=logs, stderr=logs)
+    js("document.querySelector('[data-done]').click()")
+    ask("POST", at + "/window", {"handle": main})
+    eq("the app knows it too", js("const o=picked();return [o.shows,o.opts.left.heads]"), [["left", "next"], ["Still to pack"]])
+    for _ in range(2):
+        js("invoke('pack_do',{what:'next'}).catch(()=>0)")
+        time.sleep(.5)
+    ask("POST", at + "/window", {"handle": screen})
+    now = js("return invoke('orders_left').then(l=>l.orders)")
+    eq("it goes down while packing", now < left and wait("the new number", lambda: js("return document.querySelector('.total').textContent") == str(now), 6), True)
+    ask("POST", at + "/window", {"handle": main})
     js("A.allscreens('')")
     wait("only the app", lambda: len(ask("GET", at + "/window/handles")) == 1)
     ask("DELETE", at)

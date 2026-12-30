@@ -122,6 +122,7 @@ pub fn tune(s: &App) {
         r.words = words;
         r.cm = cm;
         r.by_nick(nicks);
+        r.auto = setting(s, "autoNext") == "1";
     }
 }
 
@@ -627,6 +628,7 @@ pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     run.words = words(&s);
     run.cm = setting(&s, "sizeUnit") == "cm";
     run.by_nick(setting(&s, "sayParts") == "nick");
+    run.auto = setting(&s, "autoNext") == "1";
     let first = run.start();
     let hidden = secrets(&s);
     if let Some(v) = &*s.station.voice.lock().unwrap() {

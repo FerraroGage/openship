@@ -264,6 +264,7 @@
     else if (c === 'next' && was !== 'next' && ((n = left_(serialRows(s.boxes.map(b => order(b.id))))) || s.labels === 'no')) { sure = 'next'; const what = n === 1 ? 'a serial number is' : `${n} serial numbers are`; saying = s.labels !== 'no' ? `${what[0].toUpperCase()}${what.slice(1)} still missing. To go on without ${n === 1 ? 'it' : 'them'}, say next again.` : n ? `This one has no labels yet, and ${what} missing. To go on anyway, say next again.` : 'This one has no labels yet. To go on without them, say next again.'; }
     else if (c === 'next') { s.done = true; const at = second(); s.boxes.forEach(b => { Object.assign(order(b.id), { packed: true, packedAt: at }); }); onward(); }
     else if (c === 'print' && !s.parcel) saying = 'I don’t know what this box weighs. Type it in first.';
+    else if (c === 'print' && settings.autoNext === '1' && !left_(serialRows(s.boxes.map(b => order(b.id))))) { const at = second(); s.labels = 'practice'; s.done = true; s.boxes.forEach(b => { const o = order(b.id); Object.assign(o.label, { state: 'practice', at }); Object.assign(o, { packed: true, packedAt: at }); }); news('pretend-print', s.boxes.map(b => b.id)); onward(); saying = `Printing. ${saying}`; }
     else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}.`; news('pretend-print', s.boxes.map(b => b.id)); }
     send();
   };
@@ -429,8 +430,8 @@
       }
       const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
     test_page: () => new Promise(r => setTimeout(r, 700)),
-    helper_now: () => null, screens_now: () => ({ monitors: [['1', 0, 0, 1920, 1080, true], ['2', 1920, 0, 2560, 1440], ['3', 4480, -300, 1080, 1920]].map(([at, x, y, w, h, here = false]) => ({ at, x, y, w, h, here })), open: [], conf: settings.screens || '[{"id":1,"at":"2","full":true,"shows":["board"]},{"id":2,"at":"3","full":true,"shows":["group","next"]}]' }),
-    screen_open: ({ on }) => { if (on) real('opens a window on that monitor'); return []; }, screens_point: () => real('shows a number on each monitor'), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {}, phone_now: () => ({ on: false, seen: [], asks: [] }), phone_let: () => {},
+    helper_now: () => null, orders_left: () => ({ orders: 0, stores: [] }), screens_now: () => ({ monitors: [['1', 0, 0, 1920, 1080, true], ['2', 1920, 0, 2560, 1440], ['3', 4480, -300, 1080, 1920]].map(([at, x, y, w, h, here = false]) => ({ at, x, y, w, h, here })), open: [], conf: settings.screens || '[{"id":1,"at":"2","full":true,"shows":["board"]},{"id":2,"at":"3","full":true,"shows":["group","next"]}]' }),
+    screen_edit: () => real('opens the panel on that monitor'), screen_open: ({ on }) => { if (on) real('opens a window on that monitor'); return []; }, screens_point: () => real('shows a number on each monitor'), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {}, phone_now: () => ({ on: false, seen: [], asks: [] }), phone_let: () => {},
     ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },
     printers: () => ['Label printer', 'Office printer'],
     backups: () => [now().slice(0, 10)],
