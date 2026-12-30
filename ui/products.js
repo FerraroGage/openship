@@ -332,6 +332,7 @@ const D = {
   bin: () => `<h2>Trash</h2><p class="dim">Things stay here for 30 days.</p>${S.trash.length ? `<div class="rows">${S.trash.map(i => `<div><span>${esc(i.name)} <span class="dim sm">${esc(when(i.deleted))}</span></span><button class="btn" data-back="${i.id}">Put back</button></div>`).join('')}</div>` : '<p class="empty">The trash is empty.</p>'}<div class="acts"><button class="btn" data-shut>Close</button></div>`,
 };
 
+let drawnAt = '', drawnFor = '';
 function draw() {
   const a = document.activeElement?.id, at = a && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const from = document.body.dataset.view, tops = [...document.querySelectorAll('.pane,.page,.side,.pv-right')].map(p => p.scrollTop);
@@ -341,10 +342,15 @@ function draw() {
   $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ...(inboxShown() ? [['inbox', 'Inbox', 'mail']] : []), ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ...(devicesTab() ? [['devices', 'Devices', 'phone']] : []), ['set', 'Settings', 'gear'], ['more', 'More', 'more']].filter(x => !few || !CLOSED.includes(x[0]))
       .map(([k, t, i]) => `<button data-view="${k}"${own(S.view) === k || k === 'more' && ['reports', 'stores', 'devices', 'set'].includes(S.view) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span>${k === 'orders' && wait ? `<i aria-label="${wait} to ship">${wait}</i>` : k === 'inbox' && unread() ? `<i aria-label="${unread()} not read">${unread()}</i>` : k === 'stores' && bad ? `<i class="bad" aria-label="${bad} needs you">${bad}</i>` : ''}</button>`).join('') +
     crewButton() + (S.update ? `<div class="up"><p class="sm">Version ${esc(S.update)} is ready.</p><button class="btn" data-install>Restart now</button></div>` : ''));
-  $('#main').innerHTML = V[S.view]();
+  // What draw's helpers have added since goes first, because it isn't in the new page.
+  const same = placeKey() === drawnAt; drawnAt = placeKey();
+  if (same) { for (const x of $('#main').querySelectorAll('.grip,.backbar,.goback,.pickbar')) x.remove(); morph($('#main'), V[S.view]()); }
+  else $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  const inside = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  if (inside && S.dialog.kind === drawnFor) morph($('#dlg'), inside); else $('#dlg').innerHTML = inside;
+  drawnFor = S.dialog?.kind;
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {

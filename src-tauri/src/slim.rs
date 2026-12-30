@@ -158,10 +158,16 @@ pub fn folder(d: &Path) {
     }
 }
 
-/// Tells an engine to leave the numbers on the disk, and to give memory back as soon as it is done with it.
+/// Tells an engine to leave the numbers on the disk, to give memory back as soon as it is done with it, and to rest while
+/// it waits for its other half instead of asking again and again, which took more of the processor than the work itself.
 pub fn way(home: &Path) -> Option<String> {
     let f: PathBuf = home.join("light.config");
-    const HOW: &str = "SessionConfig.session.disable_prepacking=1\nEnableCpuMemArena=0\nEnableMemPattern=0\n";
+    const HOW: &str = "SessionConfig.session.disable_prepacking=1\nSessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n";
+    #[cfg(test)]
+    if let Ok(how) = std::env::var("ENGINE") {
+        std::fs::write(&f, how.replace(';', "\n")).unwrap();
+        return Some(format!("cpu:{}", f.to_string_lossy()));
+    }
     if std::fs::read_to_string(&f).ok().as_deref() != Some(HOW) && std::fs::write(&f, HOW).is_err() {
         return Some("cpu".into());
     }

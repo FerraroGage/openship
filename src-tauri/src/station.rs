@@ -45,6 +45,8 @@ pub struct Station {
     /// The last command word caught while talking, so that the sentence it came in isn't acted on again.
     caught: Mutex<Option<(Cmd, Instant)>>,
     pub phone: Mutex<Option<crate::phone::Link>>,
+    /// The number of the last news about the list, and the groups as they were then.
+    told: Mutex<(u64, Vec<crate::pack::Stop>)>,
     /// The voice was turned on from a phone, so it goes off again when that phone is gone.
     lent: AtomicBool,
     /// The microphone and the speakers in use, and what is wrong with them.
@@ -153,9 +155,17 @@ pub fn chime(s: &App) {
 
 /// What the packing screens show.
 pub fn view(s: &App) -> Value {
+    let no = s.station.told.lock().unwrap().0;
+    let run = json!(&*s.station.run.lock().unwrap());
+    around(s, no, run)
+}
+
+/// The list itself with what stands around it. `no` is the number of the news that it belongs to.
+fn around(s: &App, no: u64, run: Value) -> Value {
     let p = &s.station;
     json!({
-        "run": &*p.run.lock().unwrap(),
+        "no": no,
+        "run": run,
         "fresh": p.run.lock().unwrap().as_ref().map(Run::fresh),
         "saying": &*p.saying.lock().unwrap(),
         "heard": &*p.heard.lock().unwrap(),
@@ -184,8 +194,35 @@ pub fn phone_view(s: &App) -> Value {
     })
 }
 
+/// Tells the screens what is new. With thousands of orders the list is long, so only the groups that changed go along,
+/// in `some`. A screen that missed one before it asks for everything (`packNews` in ui/board.js).
 pub fn show(app: &AppHandle) {
-    let _ = app.emit("pack", view(&st(app)));
+    let s = st(app);
+    let mut told = s.station.told.lock().unwrap();
+    let (run, some) = match &*s.station.run.lock().unwrap() {
+        None => {
+            told.1 = vec![];
+            (Value::Null, None)
+        }
+        Some(r) => {
+            let new: Vec<usize> = if r.stops.len() == told.1.len() { (0..r.stops.len()).filter(|n| r.stops[*n] != told.1[*n]).collect() } else { vec![] };
+            if r.stops.len() != told.1.len() || new.len() > r.stops.len() / 4 + 2 {
+                told.1 = r.stops.clone();
+                (json!(r), None)
+            } else {
+                for n in &new {
+                    told.1[*n] = r.stops[*n].clone();
+                }
+                (json!({ "at": r.at, "mode": r.mode, "quote": r.quote, "fast": r.fast }), Some(new.iter().map(|n| json!([n, r.stops[*n]])).collect::<Vec<_>>()))
+            }
+        }
+    };
+    told.0 += 1;
+    let mut v = around(&s, told.0, run);
+    if let Some(l) = some {
+        v["some"] = json!(l);
+    }
+    let _ = app.emit("pack", v);
 }
 
 /// Carries out what the list decided, and shows the result.

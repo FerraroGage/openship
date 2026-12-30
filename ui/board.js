@@ -1,4 +1,14 @@
 'use strict';
+// News about the packing list holds only the groups that changed. Gives the whole list, or null when something in between
+// was missed and it has to be asked for.
+const packNews = (was, p) => {
+  if (!p?.some) return p;
+  if (!was?.run || p.no > was.no + 1) return null;
+  if (p.no <= was.no) return was;
+  const stops = was.run.stops.slice();
+  for (const [n, s] of p.some) stops[n] = s;
+  return { ...p, some: null, run: { ...p.run, stops } };
+};
 // The board: every group on the list, by how far it is. The Pack page and the second monitor both show it, so it only
 // uses what it is given: pic(stop, index of the thing) and mark(box) give their HTML.
 const boardParts = (p, { pic, mark = () => '' }) => {

@@ -38,13 +38,25 @@ listen('items', async () => { await reload(); await getBuys(); if (calm()) draw(
 let later = 0;
 const freshOrders = async () => { clearTimeout(later); later = 0; await getOrders(); if (calm()) draw(); };
 listen('orders', () => { if (S.view === 'pack' && S.pack?.run && S.orders.length > 1500) later ||= setTimeout(freshOrders, 30000); else return freshOrders(); });
-listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if (S.setup || S.view !== 'pack' || S.dialog) return;
+// Several of these come within one sentence, so the page is drawn once for all that came until the next picture.
+let packDue = 0;
+listen('pack', async e => {
+  const p = packNews(S.pack, e.payload);
+  S.pack = p || await invoke('pack_view');
+  seeSound(); sayNew(S.pack.saying);
+  if (!packDue) packDue = requestAnimationFrame(() => { packDue = 0; drawPack(); });
+  // A window that nobody can see gets no pictures.
+  if (document.hidden) { cancelAnimationFrame(packDue); packDue = 0; }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawPack(); });
+function drawPack() {
+  if (S.setup || S.view !== 'pack' || S.dialog) return;
   // What is half typed stays where it is.
   const a = document.activeElement, half = a?.id === 'typed' || a?.id === 'w' ? [a.id, a.value] : null;
   draw();
   const b = half && document.getElementById(half[0]);
   if (b && half[1]) b.value = half[1];
-});
+}
 listen('level', e => { const l = $('#lvl'); if (l) l.style.transform = `scaleX(${Math.min(1, e.payload * 1.7)})`; });
 listen('fetched', e => { S.got = e.payload; if (S.setup) return seeGot(); const b = $('#gotbar'); if (b) { b.style.width = `${e.payload[0] / e.payload[1] * 100}%`; $('#gottext').textContent = `${Math.round(e.payload[0] / 1e6)} of ${Math.round(e.payload[1] / 1e6)} MB`; } });
 listen('saved', e => say(`Saved${e.payload.endsWith('.pdf') ? ' as a PDF' : ''}: ${e.payload}`));

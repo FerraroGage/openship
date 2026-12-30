@@ -181,6 +181,10 @@ fn at(p: PathBuf) -> Option<String> {
     Some(p.to_string_lossy().into_owned())
 }
 pub fn threads(most: usize) -> i32 {
+    #[cfg(test)]
+    if let Ok(n) = std::env::var("THREADS") {
+        return n.parse().unwrap();
+    }
     std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, most) as i32
 }
 
@@ -197,6 +201,9 @@ pub struct Ears {
     /// The last while, and which sample it starts at.
     past: VecDeque<f32>,
     from: i64,
+    /// Nobody has talked for a while, and how many samples ago somebody did.
+    rest: bool,
+    still: usize,
 }
 
 impl Ears {
@@ -214,30 +221,45 @@ impl Ears {
         v.provider = crate::slim::way(home);
         let vad = VoiceActivityDetector::create(&v, 30.0).context("The listener couldn't start. Download the voice files again.")?;
         let stream = kws.create_stream();
-        Ok(Ears { vad, kws, stream, keys: vec![], left: vec![], past: VecDeque::new(), from: 0 })
+        Ok(Ears { vad, kws, stream, keys: vec![], left: vec![], past: VecDeque::new(), from: 0, rest: true, still: 0 })
     }
 
     /// Calls `key` for each command word at once, and gives back whole sentences as they end.
     pub fn hear(&mut self, sound: &[f32], mut key: impl FnMut(&str)) -> Vec<Said> {
         self.left.extend_from_slice(sound);
         let whole = self.left.len() / 512 * 512;
-        let now: Vec<f32> = self.left.drain(..whole).collect();
-        self.stream.accept_waveform(16000, &now);
-        while self.kws.is_ready(&self.stream) {
-            self.kws.decode(&self.stream);
-            if let Some(r) = self.kws.get_result(&self.stream).filter(|r| !r.keyword.is_empty()) {
-                self.kws.reset(&self.stream);
-                let word = r.keyword.replace('_', " ");
-                key(&word);
-                self.keys.push((word, Instant::now()));
-            }
-        }
+        let mut now: Vec<f32> = self.left.drain(..whole).collect();
         self.past.extend(&now);
         let drop = self.past.len().saturating_sub(16000 * 20);
         self.past.drain(..drop);
         self.from += drop as i64;
         for w in now.chunks(512) {
             self.vad.accept_waveform(w);
+        }
+        // The quick listener only works while somebody talks, and begins a little before that. In a quiet room it rests.
+        if self.vad.detected() {
+            if self.rest {
+                self.rest = false;
+                self.stream = self.kws.create_stream();
+                let from = self.past.len().saturating_sub(now.len() + 9600);
+                now = self.past.range(from..).copied().collect();
+            }
+            self.still = 0;
+        } else {
+            self.still += now.len();
+            self.rest |= self.still > 14400;
+        }
+        if !self.rest {
+            self.stream.accept_waveform(16000, &now);
+            while self.kws.is_ready(&self.stream) {
+                self.kws.decode(&self.stream);
+                if let Some(r) = self.kws.get_result(&self.stream).filter(|r| !r.keyword.is_empty()) {
+                    self.kws.reset(&self.stream);
+                    let word = r.keyword.replace('_', " ");
+                    key(&word);
+                    self.keys.push((word, Instant::now()));
+                }
+            }
         }
         let mut out = vec![];
         while let Some(s) = self.vad.front() {
@@ -320,7 +342,7 @@ impl Reader {
     }
     pub fn read(&self, text: &str, voice: i32, speed: f32) -> (Vec<f32>, i32) {
         let text: String = text.chars().filter(|c| *c != '\0').collect();
-        let g = GenerationConfig { sid: voice.clamp(0, 9), speed: speed.clamp(0.7, 1.6), num_steps: 5, extra: Some(HashMap::from([("lang".to_string(), serde_json::json!("en"))])), ..Default::default() };
+        let g = GenerationConfig { sid: voice.clamp(0, 9), speed: speed.clamp(0.7, 1.6), num_steps: if cfg!(test) { std::env::var("STEPS").ok().and_then(|n| n.parse().ok()).unwrap_or(5) } else { 5 }, extra: Some(HashMap::from([("lang".to_string(), serde_json::json!("en"))])), ..Default::default() };
         self.0.generate_with_config(&text, &g, None::<fn(&[f32], f32) -> bool>).map(|a| (a.samples().to_vec(), a.sample_rate())).unwrap_or((vec![], 44100))
     }
 }
@@ -615,6 +637,38 @@ mod tests {
     #[ignore]
     fn hears_what_it_says() {
         hears(&["supertonic:0", "supertonic:3", "supertonic:6", "supertonic:9"], &LINES);
+    }
+
+    /// What reading out and writing down cost. ENGINE is what slim.rs tells the engine, with ; between the lines, and THREADS how
+    /// many each may use.
+    #[test]
+    #[ignore]
+    fn costs() {
+        let home = home(Path::new("/nowhere"));
+        let used = || std::fs::read_to_string("/proc/self/stat").unwrap().rsplit(") ").next().unwrap().split(' ').skip(11).take(2).map(|n| n.parse::<f64>().unwrap()).sum::<f64>() / 100.0;
+        let held = || std::fs::read_to_string("/proc/self/smaps_rollup").unwrap().lines().find(|l| l.starts_with("Pss_Anon")).unwrap().split_whitespace().nth(1).unwrap().parse::<f64>().unwrap() / 1024.0;
+        let lines = ["Group 2 of 6.", "Four orders, all the same.", "In each box, one door shelf bin.", "It's all in Aisle 1, bin A-01.", "Next one please, and then print the labels."];
+        // The best of three, because this computer has other things to do too.
+        let best = |f: &mut dyn FnMut()| (0..3).map(|_| { let (c, t) = (used(), Instant::now()); f(); (used() - c, t.elapsed().as_secs_f64()) }).fold((99.0, 99.0), |a: (f64, f64), b| (a.0.min(b.0), a.1.min(b.1)));
+        let was = held();
+        let reader = Reader::new(&home).unwrap();
+        let mut made = vec![];
+        let (work, took) = best(&mut || made = lines.iter().map(|l| reader.read(l, 3, 1.05)).collect::<Vec<_>>());
+        let secs: f64 = made.iter().map(|(a, r)| a.len() as f64 / *r as f64).sum();
+        println!("COST reading {secs:.1} s: {work:.2} s of work, {took:.2} s, {:.0} MB", held() - was);
+        drop(reader);
+        let said: Vec<Vec<f32>> = made.iter().map(|(a, r)| resample(a, *r, 16000)).collect();
+        let was = held();
+        let scribe = Scribe::new(&home).unwrap();
+        let mut text = vec![];
+        let (work, took) = best(&mut || text = said.iter().map(|s| scribe.write(s, "door shelf bin")).collect::<Vec<_>>());
+        println!("COST writing: {work:.2} s of work, {took:.2} s, {:.0} MB. {text:?}", held() - was);
+        let was = held();
+        let mut ears = Ears::new(&home).unwrap();
+        let sound: Vec<f32> = said.concat();
+        let (work, _) = best(&mut || sound.chunks(1600).for_each(|c| _ = ears.hear(c, |_| {})));
+        let (rest, _) = best(&mut || vec![0.0001; sound.len()].chunks(1600).for_each(|c| _ = ears.hear(c, |_| {})));
+        println!("COST listening to {:.1} s: {work:.2} s of work, or {rest:.2} s when nobody talks, {:.0} MB", sound.len() as f64 / 16000.0, held() - was);
     }
 
     /// The many ways to stop for a moment and to go on.

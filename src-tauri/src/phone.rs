@@ -28,7 +28,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
     "remote.js" "text/javascript; charset=utf-8", "colors.js" "text/javascript; charset=utf-8", "logo.js" "text/javascript; charset=utf-8",
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
     "orders.js" "text/javascript; charset=utf-8", "shows.js" "text/javascript; charset=utf-8", "boxes.js" "text/javascript; charset=utf-8", "resends.js" "text/javascript; charset=utf-8", "labels.js" "text/javascript; charset=utf-8", "customs.js" "text/javascript; charset=utf-8", "rules.js" "text/javascript; charset=utf-8", "shelf.js" "text/javascript; charset=utf-8", "bars.js" "text/javascript; charset=utf-8", "mail.js" "text/javascript; charset=utf-8", "front.js" "text/javascript; charset=utf-8", "inbox.js" "text/javascript; charset=utf-8", "news.js" "text/javascript; charset=utf-8", "stock.js" "text/javascript; charset=utf-8", "link.js" "text/javascript; charset=utf-8", "screens.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "board.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
-    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "devices.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
+    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "morph.js" "text/javascript; charset=utf-8", "devices.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
     "cartons.js" "text/javascript; charset=utf-8", "looks.js" "text/javascript; charset=utf-8", "sizes.js" "text/javascript; charset=utf-8", "motion.js" "text/javascript; charset=utf-8", "looks.css" "text/css; charset=utf-8", "sizes.css" "text/css; charset=utf-8",
     "sound.js" "text/javascript; charset=utf-8", "crew.js" "text/javascript; charset=utf-8", "scale.js" "text/javascript; charset=utf-8", "books.js" "text/javascript; charset=utf-8", "origins.js" "text/javascript; charset=utf-8", "lexicon.js" "text/javascript; charset=utf-8", "serials.js" "text/javascript; charset=utf-8", "pickup.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "alone.js" "text/javascript; charset=utf-8", "moving.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
@@ -130,7 +130,8 @@ impl News {
                 let mut out: Vec<(&String, &Value)> = vec![];
                 for (_, n, v) in l.all.iter().rev().filter(|x| x.0 > at) {
                     // Of most things only the newest counts.
-                    if !out.iter().any(|(o, w)| *o == n && (n != "photo" && n != "saved" || *w == v)) {
+                    // What is only a part of the packing list needs the ones before it.
+                    if n == "pack" && v.get("some").is_some() || !out.iter().any(|(o, w)| *o == n && (n != "photo" && n != "saved" || *w == v)) {
                         out.push((n, v));
                     }
                 }

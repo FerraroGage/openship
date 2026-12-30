@@ -252,6 +252,7 @@ impl Desk for Here {
     }
     fn knocks(&self, asks: Value) {
         // Somebody stands there with a phone, so the button in the taskbar lights up too.
+        #[cfg(not(feature = "alone"))]
         if let Some(w) = self.0.get_webview_window("main").filter(|_| asks.as_array().is_some_and(|a| !a.is_empty())) {
             let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
         }

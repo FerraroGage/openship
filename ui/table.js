@@ -8,10 +8,12 @@ let now = null, all = [], me = wholeScreen({ id: ID, shows: ['board'] });
 // Photos and part numbers, by group and line. The list itself holds only what is read out, so each is looked up once.
 const pics = new Map(), numbers = new Map();
 let items = [], orders = [];
-const missing = p => p?.run?.stops.some(s => s.things.some((_, k) => !pics.has(`${s.key}|${k}`)));
+// Only the groups that are close by, because a long list would ask for thousands of pictures.
+const near = r => r.stops.slice(Math.max(0, r.at - 4), r.at + 40);
+const missing = p => p?.run && near(p.run).some(s => s.things.some((_, k) => !pics.has(`${s.key}|${k}`)));
 async function lookUp(p) {
   [items, orders] = await Promise.all([invoke('items'), invoke('orders_now')]);
-  for (const s of p.run.stops) {
+  for (const s of near(p.run)) {
     const o = orders.find(o => o.id === s.boxes[0]?.id);
     s.things.forEach(async (t, k) => {
       const key = `${s.key}|${k}`, n = o ? o.lines.findIndex(l => l.name === t.name && l.options === t.options && l.sku === t.sku) : -1, i = items.find(i => i.id === (t.item || o?.lines[n]?.item));
@@ -115,7 +117,7 @@ addEventListener('resize', soon);
 addEventListener('storage', () => paintMe());
 night.addEventListener('change', paintMe);
 document.fonts?.ready.then(soon);
-listen('pack', e => { now = e.payload; if (missing(now) || me.shows.includes('far')) lookUp(now).catch(() => {}); show(); });
+listen('pack', async e => { now = packNews(now, e.payload) || await invoke('pack_view'); if (missing(now) || me.shows.includes('far')) lookUp(now).catch(() => {}); show(); });
 listen('screens', e => take(e.payload));
 if (POINT) show();
 else Promise.all([invoke('screens_now'), invoke('pack_view')]).then(([s, p]) => { now = p; take(s.conf); if (p?.run) lookUp(p).catch(() => {}); });
