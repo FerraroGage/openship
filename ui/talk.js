@@ -20,7 +20,7 @@ const sayNew = t => { if (S.aloud && t !== spoken) speakOut(t); spoken = t; };
 const quietTalk = why => { const was = S.talk.on || S.talk.busy; S.talk = { on: false, busy: false, why: why || '', level: 0 }; if (was) invoke('phone_voice', { who, name: '', on: false }).catch(() => {}); if (calm() || S.view === 'pack') draw(); };
 // The app tells what became of it.
 window.phoneTalk = async t => {
-  if ('level' in t) { S.talk.level = t.level; const l = $('#lvl'); if (l) l.style.width = `${Math.min(100, t.level * 170)}%`; return; }
+  if ('level' in t) { S.talk.level = t.level; const l = $('#lvl'); if (l) l.style.transform = `scaleX(${Math.min(1, t.level * 1.7)})`; return; }
   if (t.mic === false || t.off) return quietTalk(t.why);
   if (!t.mic || !S.talk.busy) return;
   try {

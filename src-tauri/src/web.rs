@@ -56,6 +56,7 @@ pub fn ask(who: &str, how: &str, url: &str, headers: &[(&str, &str)], body: Opti
 pub enum Body {
     Json(Value),
     Form(Vec<(&'static str, String)>),
+    Xml(String),
 }
 
 pub fn ask_within(who: &str, how: &str, url: &str, headers: &[(&str, &str)], body: Option<&Body>, seconds: u64) -> Result<Answer> {
@@ -67,6 +68,7 @@ pub fn ask_within(who: &str, how: &str, url: &str, headers: &[(&str, &str)], bod
     let (kind, text) = match body {
         None => ("", String::new()),
         Some(Body::Json(v)) => ("application/json", v.to_string()),
+        Some(Body::Xml(t)) => ("text/xml", t.clone()),
         Some(Body::Form(f)) => ("application/x-www-form-urlencoded", f.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect::<Vec<_>>().join("&")),
     };
     if !kind.is_empty() {

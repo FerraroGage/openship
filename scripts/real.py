@@ -5,7 +5,8 @@ import base64, json, os, pathlib, shutil, signal, subprocess, sys, time, urllib.
 
 root = pathlib.Path(__file__).resolve().parent.parent
 # The screens are inside the program, so an old build would be tested without anyone noticing.
-built = (root / "src-tauri/target/debug/openship").stat().st_mtime
+program = pathlib.Path(os.environ.get("PROGRAM") or root / "src-tauri/target/debug/openship")
+built = program.stat().st_mtime
 if late := [f.name for d in ("ui", "src-tauri/src") for f in (root / d).rglob("*") if f.is_file() and f.stat().st_mtime > built]:
     raise SystemExit(f"Run cargo build first: {', '.join(late[:5])} changed since the last one.")
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/real")
@@ -57,7 +58,7 @@ def wait(what, f, seconds=15):
 
 class App:
     def __init__(self):
-        s = wait("the app", lambda: ask("POST", "http://127.0.0.1:4445/session", {"capabilities": {"alwaysMatch": {"webkitgtk:browserOptions": {"binary": str(root / "src-tauri/target/debug/openship")}}}}), 40)
+        s = wait("the app", lambda: ask("POST", "http://127.0.0.1:4445/session", {"capabilities": {"alwaysMatch": {"webkitgtk:browserOptions": {"binary": str(program)}}}}), 40)
         self.at = f"http://127.0.0.1:4445/session/{s['value']['sessionId']}"
         self.main = ask("GET", self.at + "/window")["value"]
     def js(self, code, *args): return ask("POST", self.at + "/execute/sync", {"script": code, "args": list(args)})["value"]
@@ -269,7 +270,7 @@ try:
     wait("the list", lambda: a.pack()["run"])
     eq("biggest group first", a.text(".now h2.x"), "4 orders, all the same")
     if clips and a.js("return S.voices.ready"):
-        a.click("[data-listen='1']")
+        # It turns on by itself.
         wait("the voice", lambda: a.pack()["listening"], 40)
         quiet = lambda: wait("quiet", lambda: not a.pack()["speaking"], 30)
 

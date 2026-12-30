@@ -26,7 +26,7 @@ import org.json.JSONObject;
 public class Main extends Activity {
     private static final String OWN = "file:///android_asset/";
     /** The stores' own icons, for the made-up shop. */
-    private static final java.util.List<String> ICONS = java.util.Arrays.asList("https://www.shopify.com/apple-touch-icon.png", "https://www.ebay.com/apple-touch-icon.png", "https://www.walmart.com/apple-touch-icon.png", "https://www.amazon.com/favicon.ico");
+    private static final java.util.List<String> ICONS = java.util.Arrays.asList("https://www.shopify.com/apple-touch-icon.png", "https://www.ebay.com/apple-touch-icon.png", "https://www.walmart.com/apple-touch-icon.png", "https://www.amazon.com/favicon.ico", "https://www.wix.com/favicon.ico", "https://www.godaddy.com/favicon.ico", "https://woocommerce.com/favicon.ico", "https://www.squarespace.com/favicon.ico");
     static volatile boolean open;
     private WebView web;
     /** Where the PC's pages are while they are on the screen, or null while the app shows its own. */

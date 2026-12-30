@@ -61,6 +61,8 @@ pub struct FromStore {
     pub ext: String,
     pub no: String,
     pub to: Address,
+    /// The buyer's email address, when the store gives it.
+    pub mail: String,
     pub total: i64,
     /// UTC, like 2026-12-28T23:00:00Z.
     pub placed: String,
@@ -99,6 +101,9 @@ pub struct Order {
     pub ext: String,
     pub no: String,
     pub to: Address,
+    pub mail: String,
+    /// What was written to the buyer from here.
+    pub mails: Vec<crate::mail::Sent>,
     pub total: i64,
     pub placed: String,
     pub due: String,
@@ -187,7 +192,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -215,6 +220,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         piece_of: r.get(27)?,
         extra: serde_json::from_str(&r.get::<_, String>(28)?).ok(),
         again: r.get(29)?,
+        mail: r.get(31)?,
         ..Default::default()
     })
 }
@@ -252,9 +258,10 @@ impl Db {
         }
         let mut q = self.conn.prepare("SELECT DISTINCT piece_of FROM orders WHERE piece_of<>0")?;
         let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let (mut tracks, mut doubts, mut backs) = (self.tracks()?, self.doubts()?, self.backs()?);
+        let (mut tracks, mut doubts, mut backs, mut mails) = (self.tracks()?, self.doubts()?, self.backs()?, self.mails()?);
         for o in &mut all {
             (o.track, o.check, o.back) = (tracks.remove(&o.id), doubts.remove(&o.id), backs.remove(&o.id));
+            o.mails = mails.remove(&o.id).unwrap_or_default();
             o.lines = lines.remove(&o.id).unwrap_or_default();
             o.pieces = split.contains(&o.id);
         }
@@ -305,8 +312,8 @@ impl Db {
                 let id = match was {
                     None => {
                         self.conn.execute(
-                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via],
+                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via,mail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via, o.mail.trim()],
                         )?;
                         new += usize::from(says == "ready");
                         let id = self.conn.last_insert_rowid();
@@ -334,6 +341,9 @@ impl Db {
                         }
                         if paid {
                             self.conn.execute("UPDATE orders SET note='' WHERE id=?", [id])?;
+                        }
+                        if !o.mail.trim().is_empty() && is != "shipped" {
+                            self.conn.execute("UPDATE orders SET mail=?1 WHERE id=?2 OR piece_of=?2", params![o.mail.trim(), id])?;
                         }
                         if !label.is_empty() || is == "shipped" {
                             continue;
@@ -490,7 +500,7 @@ impl Db {
         for (id, addr, file) in old {
             let a: Address = serde_json::from_str(&addr).unwrap_or_default();
             let kept = Address { name: a.name, city: a.city, state: a.state, country: a.country, ..Default::default() };
-            self.conn.execute("UPDATE orders SET addr=?, l_file='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
+            self.conn.execute("UPDATE orders SET addr=?, l_file='', mail='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
             if !file.is_empty() && !file.contains(['/', '\\']) {
                 let _ = std::fs::remove_file(self.dir.join("labels").join(file));
             }
@@ -499,7 +509,7 @@ impl Db {
     }
 
     pub fn drop_store(&self, store: &str) -> Result<()> {
-        for t in ["lines", "tracks", "checks", "backs"] {
+        for t in ["lines", "tracks", "checks", "backs", "mails"] {
             self.conn.execute(&format!("DELETE FROM {t} WHERE ord IN (SELECT id FROM orders WHERE store=?)"), [store])?;
         }
         self.conn.execute("DELETE FROM orders WHERE store=?", [store])?;
@@ -547,6 +557,7 @@ impl Db {
                 no: o.no.clone(),
                 to: Address { name: o.name.clone(), street1: o.street.clone(), city: o.city.clone(), state: o.state.clone(), zip: o.zip.clone(), country: "US".into(), ..Default::default() },
                 total: lines.iter().map(|l| l.price * l.count).sum(),
+                mail: String::new(),
                 placed: utc(o.hours),
                 due: utc(o.hours - 48),
                 service: o.service.clone(),
@@ -635,6 +646,7 @@ pub fn sample() -> Vec<FromStore> {
         .map(|(n, (name, city, state, zip, hours, things))| FromStore {
             ext: format!("sample-{n}"),
             no: format!("S-{}", 1041 + n),
+            mail: String::new(),
             to: Address { name: name.into(), street1: format!("{} Example Street", 100 + n * 12), city: city.into(), state: state.into(), zip: zip.into(), country: "US".into(), ..Default::default() },
             total: things.iter().map(|t| t.3 * t.4).sum(),
             placed: at(hours),

@@ -59,7 +59,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: voice
-          key: voice-files-1
+          key: voice-files-2
       - name: Get the voice files and listen to every command
         shell: bash
         env:

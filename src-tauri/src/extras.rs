@@ -85,6 +85,7 @@ impl Db {
                 "UPDATE orders SET status='ready', shipped='', packed=0, packed_at='', again=(l_told OR again), l_told=0, l_state='', l_rate='', l_file='', l_carrier='', l_service='', l_tracking='', l_cost=0, l_at='', l_txn='' WHERE id=?1 OR joined=?1",
                 [id],
             )?;
+            self.conn.execute("DELETE FROM mails WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             self.conn.execute("DELETE FROM tracks WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             for l in o.lines.iter().filter(|l| l.item != 0) {
                 self.shelve(l, true, o.store != "sample", &o.no)?;
@@ -218,7 +219,7 @@ pub fn back_buy(app: AppHandle, s: St, id: i64, way: Way) -> Out<()> {
     Ok(())
 }
 
-fn back_page(s: &App, id: i64) -> Result<Vec<labels::Op>> {
+pub fn back_page(s: &App, id: i64) -> Result<Vec<labels::Op>> {
     let o = s.with(|d| d.order(id))?;
     let b = o.back.clone().context("This order has no return label.")?;
     let file: String = s.with(|d| Ok(d.conn.query_row("SELECT file FROM backs WHERE ord=?", [id], |r| r.get(0))?))?;

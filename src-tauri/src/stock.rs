@@ -6,6 +6,7 @@
 
 use crate::db::{Db, Finder, Item, MOCKUP};
 use crate::shelf::enough;
+use crate::sites::counts;
 use crate::{linked, look_at, stores, App, Out, St};
 use anyhow::{bail, Result};
 use rusqlite::params;
@@ -174,7 +175,7 @@ fn send(s: &App, store: &str) -> Result<usize> {
 pub fn keep(app: &AppHandle, fresh: bool) {
     let s = app.state::<App>();
     let _one = s.stocking.lock().unwrap_or_else(|e| e.into_inner());
-    for (store, _) in stores::ALL.iter().filter(|x| on(&s, x.0) && linked(&s, x.0)) {
+    for (store, _) in stores::ALL.iter().filter(|x| counts(x.0) && on(&s, x.0) && linked(&s, x.0)) {
         let done = (|| -> Result<bool> {
             if fresh {
                 look(&s, store)?;
@@ -231,14 +232,14 @@ pub struct Counts {
 #[tauri::command(async)]
 pub fn stock_now(s: St) -> Vec<Counts> {
     let woes = s.stock_woes.lock().unwrap().clone();
-    stores::ALL.iter().filter(|x| linked(&s, x.0)).map(|(store, name)| Counts { store, name, on: on(&s, store), woe: woes.get(*store).cloned().unwrap_or_default(), list: s.with(|d| d.listings(store)).unwrap_or_default() }).collect()
+    stores::ALL.iter().filter(|x| counts(x.0) && linked(&s, x.0)).map(|(store, name)| Counts { store, name, on: on(&s, store), woe: woes.get(*store).cloned().unwrap_or_default(), list: s.with(|d| d.listings(store)).unwrap_or_default() }).collect()
 }
 
 fn ready(s: &App, store: &str) -> Out<()> {
     if s.with(|d| Ok(d.mockup())).unwrap_or(false) {
         return Err(MOCKUP.into());
     }
-    if !stores::ALL.iter().any(|x| x.0 == store) || !linked(s, store) {
+    if !stores::ALL.iter().any(|x| x.0 == store && counts(x.0)) || !linked(s, store) {
         return Err("Connect that store first.".into());
     }
     Ok(())

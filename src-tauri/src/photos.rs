@@ -7,7 +7,7 @@ use crate::App;
 use anyhow::{bail, Context, Result};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
@@ -432,8 +432,17 @@ pub fn work(app: &AppHandle) {
     loop {
         // Those that couldn't be looked for now. They get another turn with the next news, or in an hour.
         let (mut later, mut bad) = (HashSet::new(), 0);
+        // Going through all parts takes a moment when there are thousands, so the list is made once and used up. News
+        // makes a new one, with a store's own pictures first again.
+        let mut todo = VecDeque::new();
         while on() {
-            let Some(id) = s.with(|d| wanting(d)).unwrap_or_default().into_iter().find(|id| !later.contains(id)) else { break };
+            if todo.is_empty() || s.photos.news.lock().unwrap().take().is_some() {
+                todo = s.with(|d| wanting(d)).unwrap_or_default().into_iter().filter(|id| !later.contains(id)).collect();
+            }
+            let Some(id) = todo.pop_front() else { break };
+            if !s.with(|d| Ok(d.get(id)?.is_some_and(|i| i.deleted.is_none() && i.photo != "none" && !there(&d.dir, &i)))).unwrap_or(false) {
+                continue;
+            }
             match find(app, id) {
                 Ok(yes) => {
                     bad = 0;
@@ -450,7 +459,7 @@ pub fn work(app: &AppHandle) {
                     }
                 }
             }
-            std::thread::sleep(Duration::from_millis(400));
+            std::thread::sleep(Duration::from_millis(if real { 1500 } else { 400 }));
         }
         s.photos.wait(Duration::from_secs(if real { 8 } else { 2 }));
     }

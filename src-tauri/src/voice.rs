@@ -31,8 +31,10 @@ const PARTS: [Part; 4] = [
     Part { file: "silero_vad.onnx", size: 643_854, sum: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", at: "asr-models" },
     Part { file: "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2", size: 17_626_723, sum: "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a", at: "kws-models" },
     Part { file: "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2", size: 128_774_318, sum: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427", at: "tts-models" },
-    Part { file: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", size: 482_423_982, sum: "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", at: "asr-models" },
+    Part { file: "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2", size: 108_035_095, sum: "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b", at: "asr-models" },
 ];
+/// The listener that came with OpenShip up to 0.7. It takes 700 MB of memory, so it goes once the small one is here.
+const HEAVY: &str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
 /// More voices, for those who want them.
 const EXTRA: [Part; 1] = [Part { file: "kokoro-multi-lang-v1_0.tar.bz2", size: 349_894_751, sum: "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c", at: "tts-models" }];
 
@@ -52,7 +54,18 @@ fn have(home: &Path, p: &Part) -> bool {
     if p.file.ends_with(".onnx") { home.join(p.file).is_file() } else { home.join(stem(p.file)).join("tokens.txt").is_file() || home.join(stem(p.file)).join("voice.bin").is_file() }
 }
 pub fn ready(home: &Path) -> bool {
-    PARTS.iter().all(|p| have(home, p))
+    PARTS[..3].iter().all(|p| have(home, p)) && (have(home, &PARTS[3]) || home.join(HEAVY).join("tokens.txt").is_file())
+}
+/// Swaps the old listener for the small one, without anyone having to ask for it.
+pub fn lighter(home: &Path) -> Result<()> {
+    let old = home.join(HEAVY);
+    if !old.is_dir() {
+        return Ok(());
+    }
+    if !have(home, &PARTS[3]) {
+        fetch_parts(&PARTS[3..], home, &AtomicBool::new(false), |_, _| {})?;
+    }
+    Ok(std::fs::remove_dir_all(old)?)
 }
 pub fn megabytes(home: &Path) -> u64 {
     PARTS.iter().filter(|p| !have(home, p)).map(|p| p.size).sum::<u64>() / 1_000_000
@@ -189,13 +202,16 @@ pub struct Ears {
 impl Ears {
     pub fn new(home: &Path) -> Result<Ears> {
         let d = home.join(stem(PARTS[1].file));
+        crate::slim::folder(&d);
         let one = |n: &str| at(d.join(format!("{n}-epoch-12-avg-2-chunk-16-left-64.onnx")));
         let mut k = KeywordSpotterConfig { keywords_buf: Some(KEYS.into()), ..Default::default() };
         k.model_config.transducer = OnlineTransducerModelConfig { encoder: one("encoder"), decoder: one("decoder"), joiner: one("joiner") };
         k.model_config.tokens = at(d.join("tokens.txt"));
+        k.model_config.provider = crate::slim::way(home);
         let kws = KeywordSpotter::create(&k).context("The listener couldn't start. Download the voice files again.")?;
         let mut v = VadModelConfig { sample_rate: 16000, num_threads: 1, ..Default::default() };
         v.silero_vad = SileroVadModelConfig { model: at(home.join(PARTS[0].file)), threshold: 0.5, min_silence_duration: 0.4, min_speech_duration: 0.12, window_size: 512, max_speech_duration: 12.0 };
+        v.provider = crate::slim::way(home);
         let vad = VoiceActivityDetector::create(&v, 30.0).context("The listener couldn't start. Download the voice files again.")?;
         let stream = kws.create_stream();
         Ok(Ears { vad, kws, stream, keys: vec![], left: vec![], past: VecDeque::new(), from: 0 })
@@ -240,12 +256,28 @@ impl Ears {
     }
 }
 
+/// The list that cuts words to expect into the pieces that the listener knows. The small one comes without it, but its
+/// pieces stand in the order in which they were learned, and that is all the list says.
+fn pieces(d: &Path) -> Result<PathBuf> {
+    let f = d.join("bpe.vocab");
+    if !f.is_file() {
+        let all = std::fs::read_to_string(d.join("tokens.txt"))?;
+        let list: String = all.lines().filter_map(|l| l.rsplit_once(' ')).filter(|(_, n)| n.parse::<u32>().is_ok()).map(|(w, n)| format!("{w}\t-{n}\n")).collect();
+        std::fs::write(&f, list)?;
+    }
+    Ok(f)
+}
+
 /// Writes down what was said.
 pub struct Scribe(OfflineRecognizer);
 
 impl Scribe {
     pub fn new(home: &Path) -> Result<Scribe> {
-        let d = home.join(stem(PARTS[3].file));
+        let mut d = home.join(stem(PARTS[3].file));
+        if !have(home, &PARTS[3]) {
+            d = home.join(HEAVY);
+        }
+        crate::slim::folder(&d);
         let mut c = OfflineRecognizerConfig { decoding_method: Some("modified_beam_search".into()), hotwords_score: 2.0, ..Default::default() };
         let hot = home.join("words.txt");
         std::fs::write(&hot, "Skip\nPause\nHold on\nContinue\nKeep going\nGo back\nNext\nPacked\nPrint labels\nSay that again\nRepeat\nPay for the labels\nBuy the labels\nCancel\n")?;
@@ -254,8 +286,9 @@ impl Scribe {
         c.model_config.tokens = at(d.join("tokens.txt"));
         c.model_config.model_type = Some("nemo_transducer".into());
         c.model_config.modeling_unit = Some("bpe".into());
-        c.model_config.bpe_vocab = at(d.join("bpe.vocab"));
-        c.model_config.num_threads = threads(4);
+        c.model_config.bpe_vocab = at(pieces(&d)?);
+        c.model_config.provider = crate::slim::way(home);
+        c.model_config.num_threads = threads(2);
         Ok(Scribe(OfflineRecognizer::create(&c).context("The listener couldn't start. Download the voice files again.")?))
     }
     /// `names` are words to expect, like the products on the list, with a slash between them.
@@ -280,7 +313,9 @@ impl Reader {
         let f = |n: &str| at(d.join(n));
         let mut c = OfflineTtsConfig::default();
         c.model.supertonic = OfflineTtsSupertonicModelConfig { duration_predictor: f("duration_predictor.int8.onnx"), text_encoder: f("text_encoder.int8.onnx"), vector_estimator: f("vector_estimator.int8.onnx"), vocoder: f("vocoder.int8.onnx"), tts_json: f("tts.json"), unicode_indexer: f("unicode_indexer.bin"), voice_style: f("voice.bin") };
-        c.model.num_threads = threads(4);
+        crate::slim::folder(&d);
+        c.model.provider = crate::slim::way(home);
+        c.model.num_threads = threads(2);
         Ok(Reader(OfflineTts::create(&c).context("The voice couldn't start. Download the voice files again.")?))
     }
     pub fn read(&self, text: &str, voice: i32, speed: f32) -> (Vec<f32>, i32) {
@@ -508,7 +543,8 @@ fn mouth(booth: &Arc<Booth>, todo: &Receiver<Job>, wishes: Receiver<(String, Ton
 
 fn listen_to(mut ears: Ears, parts: &Sender<(Said, String, Instant)>, air: &Air, off: &AtomicBool, tell: &Sender<Ev>, want: Arc<Mutex<Want>>) {
     let mut from = Listener::new(want);
-    let (mut loud, mut said, mut shown) = (0f32, Instant::now(), Shown::default());
+    // The bar on the screen moves only when there is something to see, so that a quiet room costs nothing.
+    let (mut loud, mut said, mut shown, mut bar) = (0f32, Instant::now(), Shown::default(), 0f32);
     while !off.load(SeqCst) {
         let s = from.next();
         let now = from.shown();
@@ -519,14 +555,20 @@ fn listen_to(mut ears: Ears, parts: &Sender<(Said, String, Instant)>, air: &Air,
         let Some(s) = s else {
             if said.elapsed() > Duration::from_millis(400) {
                 said = Instant::now();
-                let _ = tell.send(Ev::Level(0.0));
+                if bar > 0.0 {
+                    bar = 0.0;
+                    let _ = tell.send(Ev::Level(0.0));
+                }
             }
             continue;
         };
         let came = Instant::now();
         loud = s.iter().fold(loud, |m, x| m.max(x.abs()));
-        if said.elapsed() > Duration::from_millis(120) {
-            let _ = tell.send(Ev::Level(loud));
+        if said.elapsed() > Duration::from_millis(150) {
+            if (loud - bar).abs() > 0.02 || loud < 0.01 && bar > 0.0 {
+                bar = if loud < 0.01 { 0.0 } else { loud };
+                let _ = tell.send(Ev::Level(bar));
+            }
             (loud, said) = (0.0, Instant::now());
         }
         let talk = {

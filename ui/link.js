@@ -6,6 +6,10 @@ const ACCOUNTS = {
   ebay: { name: 'eBay', needs: { id: 'App ID', secret: 'Cert ID', ru: 'RuName' } },
   amazon: { name: 'Amazon', needs: { id: 'Client ID', secret: 'Client secret', refresh: 'refresh token' }, more: { seller: 'Merchant Token' } },
   walmart: { name: 'Walmart', needs: { id: 'Client ID', secret: 'Client secret' } },
+  wix: { name: 'Wix', needs: { key: 'API key', site: 'site ID' } },
+  godaddy: { name: 'GoDaddy', needs: { key: 'access token', site: 'store ID' } },
+  woo: { name: 'WordPress', needs: { url: 'website address', id: 'Consumer key', secret: 'Consumer secret' } },
+  squarespace: { name: 'Squarespace', needs: { key: 'API key' } },
   shippo: { name: 'Shippo', needs: { key: 'key' } },
   usps: { name: 'USPS', needs: { id: 'Consumer key', secret: 'Consumer secret' } },
   fish: { name: 'Fish Audio', needs: { key: 'key' } }, eleven: { name: 'ElevenLabs', needs: { key: 'key' } }, cartesia: { name: 'Cartesia', needs: { key: 'key' } },
@@ -17,7 +21,8 @@ const SHAPES = [
   [/^shpss_\w+$/, 'shopify.secret'],
   [/^amzn1\.application-oa2-client\.\w+$/, 'amazon.id'], [/^amzn1\.oa2-cs\.v\d\.\w+$/, 'amazon.secret'], [/^Atzr\|\S+$/, 'amazon.refresh'],
   [/^\w+-\w+-PRD-[\da-f]+-[\da-f]+$/i, 'ebay.id'], [/^PRD-[\da-f]{6,}-[\da-f-]+$/i, 'ebay.secret'], [/^\w+-\w+-\w+-[a-z]{5,10}$/, 'ebay.ru'],
-  [/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i, 'walmart.id'],
+  [/^ck_[\da-f]{40}$/, 'woo.id'], [/^cs_[\da-f]{40}$/, 'woo.secret'], [/^IST\.[\w-]+\.[\w-]+\.[\w-]+$/, 'wix.key'],
+  [/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i, 'walmart.id', 'wix.site', 'godaddy.site'],
   [/^xai-[\w-]{20,}$/, 'grok.key'], [/^AIza[\w-]{30,}$/, 'gemini.key'], [/^sk_car_\w+$/, 'cartesia.key'], [/^sk_[\da-f]{32,}$/, 'eleven.key'], [/^sk-(?!ant)[\w-]{20,}$/, 'openai.key'],
   [/^[\da-f]{32}$/, 'fish.key', 'shopify.id', 'shopify.secret'],
   [/^A[A-Z\d]{11,14}$/, 'amazon.seller'],
@@ -27,7 +32,7 @@ const SHAPES = [
 // The words that sites put in front of a key.
 const NAMED = [
   [/app id/i, 'ebay.id'], [/cert id/i, 'ebay.secret'], [/ru ?name/i, 'ebay.ru'], [/refresh token/i, 'amazon.refresh'], [/merchant token/i, 'amazon.seller'],
-  [/consumer key/i, 'usps.id'], [/consumer secret/i, 'usps.secret'], [/client id/i, '.id'], [/client secret/i, '.secret'],
+  [/consumer key/i, 'usps.id'], [/consumer secret/i, 'usps.secret'], [/site id/i, 'wix.site'], [/store id/i, 'godaddy.site'], [/client id/i, '.id'], [/client secret/i, '.secret'],
 ];
 // Keys that look right and don't work here, with what to get in place of them.
 const WRONG = [
@@ -48,6 +53,9 @@ function sortKeys(text, only = '', have = {}) {
     label = NAMED.find(n => n[0].test(line))?.[1] || '';
     for (const w of words) {
       const address = w.includes('ebay') && /[?&]code=/.test(w), shop = w.match(/([\w-]+)\.myshopify\.com/i)?.[1] || w.match(/admin\.shopify\.com\/store\/([\w-]+)/i)?.[1];
+      const wix = w.match(/manage\.wix\.com\/dashboard\/([\da-f-]{36})/i)?.[1], wp = w.match(/^(https?:\/\/[^/]+(?:\/[\w-]+)*?)\/wp-(?:admin|json|login)/i)?.[1];
+      if (wix) { put('wix.site', wix); continue; }
+      if (wp) { put('woo.url', wp); continue; }
       if (address) { put('ebay.address', w); label = ''; continue; }
       if (shop) { put('shopify.shop', `${shop.toLowerCase()}.myshopify.com`); continue; }
       const v = w.replace(/^(client|consumer|app|cert|api|id|key|secret|token)\w*[:=]/i, '').replace(/^[:=(]+|[).:]+$/g, '');
@@ -84,7 +92,7 @@ D.linkall = d => `<h2>Link your accounts</h2><p class="dim" style="margin-top:4p
   ${d.no.map(n => `<p class="warn" style="margin-top:10px">${esc(n)}</p>`).join('')}
   ${d.ask.map(([v, ...may], n) => `<div class="which"><p>What is the key that ends in <b>${esc(v.slice(-4))}</b> for?</p><div class="chips">${may.map(m => `<button class="btn" data-linkis="${n} ${m}">${partName(m)}</button>`).join('')}<button class="btn" data-linkis="${n} ">Leave it out</button></div></div>`).join('')}
   ${Object.keys(d.got).length ? `<ul class="links">${Object.keys(d.got).map(id => linkCard(id, d)).join('')}</ul>` : ''}
-  <h3 class="how2">Where do I get a key?</h3><div class="chips">${['shopify', 'ebay', 'amazon', 'walmart', 'shippo', 'usps'].map(id => `<button class="btn" data-linkhow="${id}"${isLinked(id) ? ' disabled' : ''}>${ACCOUNTS[id].name}${isLinked(id) ? ', linked' : ''}</button>`).join('')}</div>
+  <h3 class="how2">Where do I get a key?</h3><div class="chips">${['shopify', 'ebay', 'amazon', 'walmart', 'wix', 'godaddy', 'woo', 'squarespace', 'shippo', 'usps'].map(id => `<button class="btn" data-linkhow="${id}"${isLinked(id) ? ' disabled' : ''}>${ACCOUNTS[id].name}${isLinked(id) ? ', linked' : ''}</button>`).join('')}</div>
   <div class="acts"><button class="btn${Object.values(d.how).some(h => h.ok) ? ' go' : ''}" data-shut>${Object.values(d.how).some(h => h.ok) ? 'Done' : 'Close'}</button></div>`;
 
 // Sends one account's keys to be checked. The app keeps them only when the service takes them.

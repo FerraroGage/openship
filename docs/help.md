@@ -47,6 +47,33 @@ Amazon has to approve you first, and that can take a while. You need a Professio
 
 Until then, download the **unshipped orders** report in Seller Central and open it in OpenShip with **Open a file from a store**. The same button takes order files from eBay, Etsy, Shopify and Walmart.
 
+## Your own website
+
+Under **Stores**, press **Connect** next to **Your own website** and type its address. OpenShip finds out what it is made with and shows the steps. Orders come in from it like from any other store, and tracking numbers go back.
+
+- **Wix**: an API key and the ID of the site. Counts can be kept the same.
+- **GoDaddy**: an access key and the ID of the store, from GoDaddy's developer page. It works with stores that take payments through GoDaddy Payments. GoDaddy has no place for a tracking number, so it goes into the notes of the order. Counts stay as they are.
+- **WordPress**: a WooCommerce key with **Read/Write**. Counts can be kept the same.
+- **Squarespace**: an API key, which Squarespace gives with its Commerce Advanced plan. Counts can be kept the same.
+- **Shopify**: the same as above.
+- **Something else**: any site that can work with ShipStation as a custom store, or a page that your web person makes. [This page](website.md) has everything they need.
+
+Wix and WordPress can write to the buyer themselves when an order ships. Turn that off there, or leave OpenShip's own emails off, so that nobody gets two.
+
+## Emails to buyers
+
+Under **Settings**, **Emails**. They go out from your own address, and answers come back to you.
+
+1. Type your email address and its app password. **Make one** opens the page where Gmail, Outlook, Yahoo or iCloud makes it. A normal password doesn't work there.
+2. Pick which emails go out: when it ships, and when it arrives. Both start switched off, and only count for what ships after you switch them on.
+3. **Change the words** lets you write them your way, and **Send me a test** puts one in your own inbox.
+
+On an order, **Write to the buyer** sends an email of your own, and **Email the return label** sends the label as a PDF.
+
+**Link to a tracking page of your own** puts a page in the email with your shop's name, the tracking number, what's in the box, and a way to ask for a return. That request comes to you as an email. The page keeps nothing about the buyer, because it's all in the link.
+
+eBay, Walmart and Amazon write to their buyers themselves, so these emails are for your own website, Shopify and order files.
+
 ## Boxes, tags and filters
 
 - **One box for several orders.** When a buyer has more than one order waiting for the same address, a line above the list says so. In one box you pay for one label, and each store still gets the tracking number for its own order. **Take them apart** undoes it until the label is bought. If one of them is cancelled at the store, the other stands on its own again.
@@ -131,7 +158,7 @@ USPS can also check addresses before you buy a label. It asks for a paid licence
 
 ## Voice
 
-Press **Download** on the Pack page once. It gets about 630 MB, and after that everything you say stays on this computer.
+Press **Download** on the Pack page once. It gets about 260 MB, and after that everything you say stays on this computer.
 
 | Say | What happens |
 |---|---|
@@ -151,6 +178,8 @@ Press **Download** on the Pack page once. It gets about 630 MB, and after that e
 | Use USPS | Changes this group to that carrier and reads out the new price |
 
 A command only counts when it is all you say. "Skip this one" skips, and "did you skip lunch" does nothing. Two or three words are heard better than one.
+
+The voice and the microphone turn on when you start packing. **Settings**, **Voice** switches that off.
 
 A headset works best. With speakers, the app leaves its own voice out of what it hears.
 
@@ -215,6 +244,10 @@ Under **Stores**, new orders can come in like on a real day: one, five, a rush o
 - **Shipping** knows how long parcels take only for the ones it can follow.
 
 Press a part, type, brand, store or carrier to see its orders.
+
+## On a small computer
+
+OpenShip is made to run on a computer with 2 slow processor cores and half a GB of memory to spare, with the voice on. The voice files stay on the disk, and Windows lends the app only the parts it is using.
 
 ## Monitors and phone
 

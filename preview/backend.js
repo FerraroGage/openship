@@ -266,6 +266,8 @@
       return Object.assign(old, item, { place });
     },
     raise: ({ id, by }) => { keep(); const i = get(id); log(id, `Count changed from ${i.count} to ${i.count + by}`); i.count += by; },
+    mail_now: () => ({ address: '', name: '', host: '', port: 0, shipped: false, arrived: false, page: false, woe: '', words: {} }), mail_words: () => ({ subject: '', body: '' }),
+    site_kind: () => real('looks at your website'), mail_link: () => real('links your email'), mail_unlink: () => {}, mail_auto: () => {}, mail_page: () => {}, mail_send: () => real('sends the email'), mail_try: () => real('sends a test'),
     stock_in: ({ lines, buy }) => {
       keep(); const b = buys.find(b => b.id === buy);
       for (const l of lines) { const i = get(l.item); log(i.id, `${l.count} came in${b?.who ? ` from ${b.who}` : ''}`); i.count += l.count; const w = b?.lines.find(x => x.item === l.item); if (w) w.came += l.count; }
@@ -300,7 +302,7 @@
     mockup: ({ on }) => { settings.mockup = on ? '1' : '0'; clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
     // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
     // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
-    photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico' })[store] || null,
+    photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico' })[store] || null,
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
     hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
@@ -343,7 +345,7 @@
     track_now: ({ id }) => { order(id).track.looked = utc(0); }, track_page: () => real('opens the carrier’s own page'), track_number: () => {},
     buy: () => { for (const i of quoted) order(i).label.state = 'practice'; news('pretend-print', quoted); return { bought: quoted.length, why: '' }; },
     reprint: ({ ids }) => news('pretend-print', ids), slips: ({ ids }) => news('pretend-print', ids),
-    stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
+    stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon'], ['wix', 'Wix'], ['godaddy', 'GoDaddy'], ['woo', 'WooCommerce'], ['squarespace', 'Squarespace'], ['site', 'Your website']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     stock_now: () => [], stock_look: () => real('asks your store'), stock_send: () => real('changes the counts'), stock_off: () => {}, stock_parts: () => 0,
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),

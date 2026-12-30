@@ -153,6 +153,26 @@ $app = Open-App
 Press 'Products'
 $null = Find Button 'Headlight switch'
 'ok   keeps the list'
+$null = Get-Weight $app.Id
+$null = $app.CloseMainWindow()
+if (-not $app.WaitForExit(10000)) { throw 'The app does not close.' }
+
+# With the voice files there, packing turns the voice on by itself. It still has to fit on a small computer.
+New-Item -ItemType Directory -Force $env:OPENSHIP_DATA | Out-Null
+Copy-Item ./voice (Join-Path $env:OPENSHIP_DATA 'voice') -Recurse -Force
+$app = Open-App
+Press 'Settings'
+Press 'Run the setup again'
+Press 'Start'
+Press '*Start'
+Press 'Look around in a made-up shop'
+Press 'Home'
+Press 'Start packing'
+$null = Find Text '4 orders, all the same'
+Start-Sleep -Seconds 20
+$mb = Get-Weight $app.Id
+if ($mb -gt 512) { throw "It takes $mb MB with the voice on." }
+'ok   packs with the voice in half a gigabyte'
 $null = $app.CloseMainWindow()
 if (-not $app.WaitForExit(10000)) { throw 'The app does not close.' }
 'It works on Windows.'

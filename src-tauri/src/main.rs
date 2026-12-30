@@ -12,6 +12,7 @@ mod files;
 mod helper;
 mod icons;
 mod labels;
+mod mail;
 mod online;
 mod orders;
 mod pack;
@@ -23,6 +24,8 @@ mod printer;
 mod remote;
 mod rules;
 mod shelf;
+mod sites;
+mod slim;
 mod screens;
 mod ship;
 mod sound;
@@ -406,7 +409,7 @@ pub fn tell_stores(app: &AppHandle) {
         if o.label.tracking.is_empty() || !linked(&s, &o.store) {
             continue;
         }
-        let r = if o.store == "ebay" { s.ebay.tell(&o) } else { s.passes.tell(&o) };
+        let r = if o.store == "ebay" { s.ebay.tell(&o) } else { s.passes.tell(&o, mail::ours(&s, &o)) };
         match r {
             Ok(()) => _ = s.with(|d| d.told(o.id)),
             Err(e) => _ = s.woes.lock().unwrap().insert(o.store.clone(), format!("Order {}: {e}", o.no)),
@@ -884,6 +887,12 @@ fn open_page(page: String) -> Out<()> {
         "usps" => "https://developers.usps.com/getting-started".into(),
         "shipping" => format!("https://github.com/{}/blob/main/docs/shipping.md", update::REPO),
         "shippo" => "https://apps.goshippo.com/settings/api".into(),
+        "apppass" => "https://myaccount.google.com/apppasswords".into(),
+        "wix" => "https://manage.wix.com/account/api-keys".into(),
+        "wixsites" => "https://manage.wix.com/account/sites".into(),
+        "godaddy" => "https://developer.godaddy.com/en/personal-access-token".into(),
+        "godaddystore" => "https://developer.godaddy.com/docs/api-users/commerce#your-stores".into(),
+        "website" => format!("https://github.com/{}/blob/main/docs/website.md", update::REPO),
         "grok" => "https://console.x.ai".into(),
         "openai" => "https://platform.openai.com/api-keys".into(),
         "gemini" => "https://aistudio.google.com/apikey".into(),
@@ -990,7 +999,6 @@ fn main() {
                 .and_then(|mut d| {
                     d.empty_old_trash()?;
                     d.forget_addresses()?;
-                    d.daily_backup()?;
                     d.no_leftovers()?;
                     Ok(d)
                 })
@@ -1003,12 +1011,14 @@ fn main() {
                 std::thread::sleep(Duration::from_secs(8));
                 loop {
                     let s = app.state::<App>();
+                    // After the first screen is up, so that opening the app never waits for a copy.
+                    let _ = s.with(|d| d.daily_backup());
+                    let _ = voice::lighter(&voice::home(&s.dir));
                     if auto(&s) {
                         if let Ok(Some(v)) = look_for_update(&app) {
                             let _ = app.emit("update-ready", v);
                         }
                     }
-                    let _ = s.with(|d| d.daily_backup());
                     let _ = s.with(|d| d.forget_addresses());
                     std::thread::sleep(Duration::from_secs(3600));
                 }
@@ -1019,6 +1029,8 @@ fn main() {
             std::thread::spawn(move || parcels::work(&app5));
             let app6 = app.handle().clone();
             std::thread::spawn(move || stock::work(&app6));
+            let app7 = app.handle().clone();
+            std::thread::spawn(move || mail::work(&app7));
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(15));
                 let s = app2.state::<App>();
@@ -1048,7 +1060,7 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

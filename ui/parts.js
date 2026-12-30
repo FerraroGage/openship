@@ -25,7 +25,7 @@ const DRAW = {
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DRAW[n]}</svg>`;
-const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', sample: 'Sample', file: 'From a file' };
+const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', wix: 'Wix', godaddy: 'GoDaddy', woo: 'WooCommerce', squarespace: 'Squarespace', site: 'Your website', sample: 'Sample', file: 'From a file' };
 // Where an order really came from. Sample orders pretend to be from one of the stores.
 const shopOf = o => o.via || o.store;
 
@@ -48,7 +48,7 @@ new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if 
 
 // The company's own icon. Until it is here, or when there is none, two letters in the company's color. Shippo
 // and Shopify start the same, so Shippo gets a label.
-const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] || STORE[id] || id, own = id !== 'sample' && id !== 'file'; return `<span class="logo${big ? ' l' : ''}" style="--c:var(--${id}t,var(--dim))" role="img" aria-label="${esc(name)}" title="${esc(name)}"${own ? ` data-pic="icon:${esc(id)}"` : ''}>${own ? (id === 'shippo' ? icon('label') : esc(name.slice(0, 2))) : icon(id === 'file' ? 'file' : 'box')}</span>`; };
+const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] || STORE[id] || id, own = !['sample', 'file', 'site'].includes(id); return `<span class="logo${big ? ' l' : ''}" style="--c:var(--${id}t,var(--dim))" role="img" aria-label="${esc(name)}" title="${esc(name)}"${own ? ` data-pic="icon:${esc(id)}"` : ''}>${own ? (id === 'shippo' ? icon('label') : esc(name.slice(0, 2))) : icon(id === 'file' ? 'file' : id === 'site' ? 'link' : 'box')}</span>`; };
 // The photo of a part, or a plain drawing of that kind of part. `size` is '', 'm' or 'l'. In lists use listPhoto, which
 // is empty when pictures in lists are switched off.
 const photoOf = (i, size = '') => `<span class="pic ${size}"${i?.id ? ` data-item="${i.id}"` : ''}${i?.photo && i.photo !== 'none' ? ` data-pic="photo:${i.id}:${esc(i.photo)}"` : ''} aria-hidden="true">${partArt(i)}</span>`;
@@ -77,12 +77,12 @@ const cents = v => Math.round((parseFloat(String(v ?? '').replace(/[$,\s]/g, '')
 
 const STATE = { ready: ['To ship', 'box', 'ship'], hold: ['On hold', 'hold', 'sale'], shipped: ['Shipped', 'truck', 'done'], cancelled: ['Cancelled', 'back', 'back'] };
 const tile = k => `<span class="tile ${STATE[k][2]}">${icon(STATE[k][1])}</span>`;
-const money = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const whole = c => '$' + Math.round(c / 100).toLocaleString();
+const money = c => (c < 0 ? '-' : '') + '$' + wayOf(Intl.NumberFormat, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(c) / 100);
+const whole = c => '$' + count(Math.round(c / 100));
 const sum = a => a.reduce((x, y) => x + y, 0);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const nice = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const nice = d => dateText(d, { month: 'short', day: 'numeric' });
 // "2 hours", "3 days"
 const age = t => {
   const h = (Date.now() - new Date(t)) / 36e5;

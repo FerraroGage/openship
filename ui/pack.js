@@ -95,7 +95,7 @@ V.pack = () => {
   const onBoard = pref('packShows') === 'board';
   return `<div class="col"><div class="head"><h1>Pack</h1><div class="views wide" role="group" aria-label="What to show">${[['', 'Now'], ['board', 'Board']].map(([k, t]) => `<button data-packshows="${k}" aria-pressed="${onBoard === !!k}">${t}</button>`).join('')}</div><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${micChip(p)}${practiceBtn()}<button class="btn" data-packset aria-label="Set up this page">${icon('gear')}<span>Set up</span></button><button class="btn" data-monitors>${icon('screen')}Monitors</button><button class="btn" data-phone>${icon('phone')}Phone</button><button class="btn" data-endpack>Stop packing</button>${onPage('packFar') ? farBar(r) : ''}</div>
     <div class="packbox${innerHeight / (+pref('packSize') || 1) < 820 ? ' tight' : ''}" style="zoom:${+pref('packSize') || 1}"><div class="pack${onBoard || pref('packList') === 'none' ? ' boarded' : pref('packList') === 'left' ? ' left' : ''}"><div class="col" style="grid-template-rows:minmax(0,1fr) auto">${onBoard ? packBoard(p) : now}${onPage('packVoice') ? `<section class="panel">${talkBar()}<div class="voicebar"><span class="mic${p.listening ? ' on' : ''}" title="${esc(p.mic?.name || '')}">${icon('mic')}</span>${p.voice ? (p.listening ? '<div class="lvl" role="presentation"><i id="lvl"></i></div>' : '<span class="grow dim nw">Reading out loud, not listening</span>') : `<span class="grow dim nw">${p.starting ? 'Starting the voice…' : 'The voice is off'}</span>`}
-      ${S.voices && !S.voices.ready ? '<button class="btn" data-endpack>Set up voice</button>' : p.starting ? '' : p.listening ? '<button class="btn" data-quiet>Turn off</button>' : '<button class="btn" data-listen="1">Turn on voice</button>'}<button class="btn" data-guide>What to say</button><form id="type" style="flex:1 1 170px"><input id="typed" placeholder="Or type it" aria-label="Type a command or a question" autocomplete="off"></form></div>
+      ${S.voices && !S.voices.ready ? (S.got ? '<button class="btn" data-stopget>Stop the download</button>' : `<button class="btn go" data-getvoice>Get the voice, ${S.voices.megabytes} MB</button>`) : p.starting ? '' : p.listening ? '<button class="btn" data-quiet>Turn off</button>' : '<button class="btn" data-listen="1">Turn on voice</button>'}<button class="btn" data-guide>What to say</button><form id="type" style="flex:1 1 170px"><input id="typed" placeholder="Or type it" aria-label="Type a command or a question" autocomplete="off"></form></div>
       ${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}<p style="margin-top:8px;min-height:22px">${esc(p.saying)}</p>${heard(p)}</section>` : p.trouble || p.mic?.woe || p.speakers?.woe ? `<section class="panel">${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn">${esc(p.trouble)}</p>` : ''}</section>` : ''}</div>
     ${onBoard || pref('packList') === 'none' ? '' : `<aside class="pane stops">${r.stops.map((x, i) => `<button data-stop="${i}"${i === r.at && r.mode !== 'finished' ? ' aria-current="true"' : ''}><span class="n">${x.done ? `<span class="dn">${icon('check')}</span>` : x.boxes.length}</span><span>${x.things.map(t => `${t.count > 1 ? `${t.count} × ` : ''}${esc(t.name)}`).join(', ')}<small>${x.done ? 'Packed' : x.skipped ? 'Left for later' : x.boxes.length === 1 ? esc(x.boxes[0].name) : `${x.boxes.length} boxes`}</small></span></button>`).join('')}</aside>`}</div></div></div>`;
 };
@@ -107,15 +107,23 @@ D.packset = () => {
     <h3 style="margin-top:16px">Buttons</h3><p class="dim sm">Every command still works by voice, also without its button.</p><div class="chips">${CMDS.map(([k, n]) => `<button data-packbutton="${k}" aria-pressed="${on.includes(k)}">${n}</button>`).join('')}</div>
     <div class="acts"><button class="btn go" data-shut>Done</button><button class="btn" data-packplain>Put it back to normal</button></div>`;
 };
+// Packing starts with the sound on: the PC's own, or the phone's where the phone is what someone packs with.
+const soundOn = async () => {
+  if (!S.far) { S.voices ||= await invoke('voices'); if (S.voices.ready && !S.pack?.voice && !S.pack?.starting) await A.listen('1'); }
+  else if (talks()) { if (!S.talk.on && !S.talk.busy && !S.pack?.listening) A.talk('1'); }
+  else if (reads() && !S.aloud && !S.pack?.voice) { S.aloud = true; speakOut(S.pack?.saying); draw(); }
+};
 const PACKKEYS = ['packShows', 'packSize', 'packList', 'packFar', 'packPics', 'packWho', 'packWords', 'packVoice'];
 Object.assign(A, {
   do: what => invoke('pack_do', { what }),
-  async packthese(ids) { S.view = 'pack'; quiet(); draw(); await invoke('pack_start', { ids: ids === 'all' ? null : nums(ids) }); if (pref('bigScreen') === '1') invoke('screen_open', { id: null, on: true }).catch(e => say(String(e))); S.voices ||= await invoke('voices'); if (S.voices.ready && !S.pack?.voice && pref('autoVoice') === '1') await A.listen('1'); },
-  async endpack() { await invoke('pack_end'); await reload(); await again(); },
+  async packthese(ids) { S.view = 'pack'; quiet(); draw(); await invoke('pack_start', { ids: ids === 'all' ? null : nums(ids) }); if (pref('bigScreen') === '1') invoke('screen_open', { id: null, on: true }).catch(e => say(String(e))); if (pref('autoVoice') === '1') await soundOn(); },
+  // What turned on by itself turns off by itself, so that nothing keeps listening afterwards.
+  async endpack() { await invoke('pack_end'); if (!S.far && pref('autoVoice') === '1' && S.pack?.voice) await invoke('voice_off'); await reload(); await again(); },
   stop: i => invoke('pack_jump', { to: +i }),
   async getvoice() {
     S.got = [0, 1]; draw();
     try { await invoke('voice_fetch'); say('The voice is ready.'); } finally { S.got = null; S.voices = await invoke('voices'); draw(); }
+    if (S.pack?.run && S.view === 'pack' && pref('autoVoice') === '1') await soundOn();
   },
   stopget: () => invoke('voice_stop'),
   async listen(on) { try { await invoke('voice_on', { listen: !!on }); } finally { S.pack = await invoke('pack_view'); draw(); } if (S.pack.run) await invoke('pack_do', { what: 'repeat' }); },

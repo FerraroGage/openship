@@ -8,11 +8,11 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SITES: [(&str, &str); 7] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com")];
+const SITES: [(&str, &str); 11] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com"), ("wix", "www.wix.com"), ("godaddy", "www.godaddy.com"), ("woo", "woocommerce.com"), ("squarespace", "www.squarespace.com")];
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
 /// One look at a time for each of them.
-static BUSY: [Mutex<()>; 7] = [const { Mutex::new(()) }; 7];
+static BUSY: [Mutex<()>; SITES.len()] = [const { Mutex::new(()) }; SITES.len()];
 
 /// The part of a host's name that one owner has. All of these end in .com and the like.
 fn owner(url: &str) -> Option<String> {

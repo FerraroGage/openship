@@ -6,7 +6,7 @@ import json, re, struct, sys, threading, time, zlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
-import standins_voice
+import standins_sites, standins_voice
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9911
 # With "door", two of the orders at Shopify go to the same person.
@@ -25,7 +25,7 @@ HERE = f"http://127.0.0.1:{PORT}"
 def shopify(n, thing, count=1):
     sku, name, price = thing
     return {"id": f"gid://shopify/Order/{n}", "name": f"#{n}", "createdAt": at(n % 40), "cancelledAt": None, "displayFinancialStatus": "PAID", "displayFulfillmentStatus": "UNFULFILLED",
-            "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
+            "email": f"shopper{n}@example.com", "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
             "shippingAddress": {"name": f"Shopper {1001 if DOOR and n == 1002 else n}", "address1": f"{1001 if DOOR and n == 1002 else n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
             "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
 
@@ -78,13 +78,15 @@ class Web(BaseHTTPRequestHandler):
         body = {"xml": raw} if raw[:1] == "<" else json.loads(raw) if raw[:1] in "{[" and raw else {k: v[0] for k, v in parse_qs(raw).items()}
         if path == "/left":
             return self.give(left)
+        if path == "/sites":
+            return self.give(standins_sites.kept)
         if path == "/log":
             return self.give(log)
         with lock:
             log.append([how, path, u.query, body])
         if path.endswith(("/access_token", "/v3/token", "/o2/token", "/oauth2/token")):
             return self.give({"error": "invalid_client"}, 401) if body.get("client_secret") == "wrong" else self.give({"access_token": "pass", "expires_in": 3600})
-        who, path = path[1:].split("/", 1)
+        who, _, path = path[1:].partition("/")
         if who == "none":
             return self.give([])
         getattr(self, who)(how, "/" + path, q, body)
@@ -228,6 +230,13 @@ class Web(BaseHTTPRequestHandler):
             return self.give([{"trackingNumber": t["trackingNumber"], "statusCategory": "Out for Delivery", "status": "Out for Delivery", "deliveryDateExpectation": {"expectedDeliveryDate": at(0)[:10]}, "trackingEvents": [{"eventType": "Out for Delivery", "eventTimestamp": at(1), "eventCity": "BOISE", "eventState": "ID", "eventZIP": "83702"}]} for t in b])
         get = lambda k: q.get(k, [""])[0]
         self.give({"firm": None, "address": {"streetAddress": get("streetAddress").upper(), "secondaryAddress": get("secondaryAddress").upper() or None, "city": get("city").upper(), "state": get("state"), "ZIPCode": "83704" if get("streetAddress").startswith("1003 ") else get("ZIPCode"), "ZIPPlus4": "1234"}, "additionalInfo": {"DPVConfirmation": "Y"}, "corrections": [{"code": "", "text": ""}], "matches": [{"code": "31", "text": "Single Response - exact match"}]})
+    # Websites, in a file of their own.
+    def wix(self, *a): standins_sites.answer("wix", self, *a, BIN, at, HERE)
+    def godaddy(self, *a): standins_sites.answer("godaddy", self, *a, BIN, at, HERE)
+    def woo(self, *a): standins_sites.answer("woo", self, *a, BIN, at, HERE)
+    def squarespace(self, *a): standins_sites.answer("squarespace", self, *a, BIN, at, HERE)
+    def site(self, *a): standins_sites.answer("site", self, *a, BIN, at, HERE)
+    def page(self, *a): standins_sites.answer("page", self, *a, BIN, at, HERE)
     # Voices, in a file of their own.
     def fish(self, how, path, q, b): standins_voice.answer("fish", self, how, path, q, b)
     def eleven(self, how, path, q, b): standins_voice.answer("eleven", self, how, path, q, b)

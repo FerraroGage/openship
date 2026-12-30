@@ -23,7 +23,8 @@ draw = (plain => () => {
   const open = opened_(), pick = picking();
   document.body.classList.toggle('open', open);
   document.body.classList.toggle('picking', pick);
-  $('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--ground').trim());
+  // Asking for the color makes the browser lay everything out, so it waits until that is done anyway.
+  if (SMALL.matches) requestAnimationFrame(() => $('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()));
   if (SMALL.matches) {
     const back = '<button class="btn sq goback" data-goback aria-label="Back">' + icon('left') + '</button>';
     if (open) $(S.view === 'places' ? '.two>.pane:last-child' : '.two>:last-child')?.insertAdjacentHTML('afterbegin', `<div class="backbar"><button class="btn" data-goback>${icon('left')}Back</button></div>`);

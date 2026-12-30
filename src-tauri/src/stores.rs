@@ -3,6 +3,7 @@
 //!
 //! Every store lets an app in with keys that belong to the seller, so nothing is built in here.
 
+use crate::sites;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
 use crate::web::{ask, basic, cents, cut, encode, host, keys, Body};
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const ALL: [(&str, &str); 4] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon")];
+pub const ALL: [(&str, &str); 9] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4]];
 
 pub fn name(store: &str) -> &str {
     ALL.iter().find(|s| s.0 == store).map_or(if store == "sample" { "Sample" } else { "File" }, |s| s.1)
@@ -22,10 +23,10 @@ pub fn name(store: &str) -> &str {
 #[derive(Default)]
 pub struct Passes(Mutex<HashMap<String, (String, Instant)>>);
 
-fn s(v: &Value) -> String {
+pub fn s(v: &Value) -> String {
     v.as_str().unwrap_or("").trim().to_string()
 }
-fn list(v: &Value) -> impl Iterator<Item = &Value> {
+pub fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
 
@@ -82,6 +83,9 @@ impl Passes {
 
     /// Checks the keys by using them, and keeps them if they work.
     pub fn link(&self, store: &str, typed: &HashMap<String, String>) -> Result<()> {
+        if sites::is(store) {
+            return keys::put(store, &sites::link(store, typed)?);
+        }
         let get = |k: &str| typed.get(k).map(|v| v.trim().to_string()).unwrap_or_default();
         let mut k = json!({ "id": get("id"), "secret": get("secret") });
         match store {
@@ -114,6 +118,7 @@ impl Passes {
 
     fn orders_with(&self, store: &str, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
         match store {
+            x if sites::is(x) => sites::orders(x, k, since, one),
             "shopify" => self.shopify(k, since, one),
             "walmart" => self.walmart(k, since, one),
             "amazon" => self.amazon(k, since, one),
@@ -147,17 +152,18 @@ impl Passes {
     }
 
     fn shopify(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
-        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
+        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
         let (mut out, mut after) = (vec![], Value::Null);
-        let (full, plain) = (Q.replace("PICTURE", "image{url}"), Q.replace("PICTURE ", ""));
-        let mut query = &full;
+        // A shop that keeps its pictures or its buyers' emails from the app still gives its orders.
+        let asks = [("image{url} ", "email "), ("image{url} ", ""), ("", "")].map(|(p, e)| Q.replace("PICTURE ", p).replace("EMAIL ", e));
+        let mut asked = 0;
         for _ in 0..100 {
             let with = json!({ "n": if one { 1 } else { 20 }, "after": after, "q": format!("updated_at:>='{since}'") });
-            // A shop that keeps its pictures from the app still gives its orders.
-            let v = match self.graph(k, query, with.clone()) {
-                Err(e) if query == &full => {
-                    query = &plain;
-                    self.graph(k, query, with).map_err(|_| e)?
+            let v = match self.graph(k, &asks[asked], with.clone()) {
+                Err(e) if asked == 0 => {
+                    let (n, v) = (1..asks.len()).find_map(|n| Some((n, self.graph(k, &asks[n], with.clone()).ok()?))).ok_or(e)?;
+                    asked = n;
+                    v
                 }
                 v => v?,
             };
@@ -318,6 +324,7 @@ impl Passes {
                     }
                 }
             }
+            x if sites::is(x) => out = sites::listings(x, &k)?,
             _ => bail!("No such store."),
         }
         out.iter_mut().for_each(|l| l.store = store.into());
@@ -331,6 +338,7 @@ impl Passes {
             bail!("{} keeps this one in more than one place. Change it there.", name(store));
         }
         match store {
+            x if sites::is(x) => sites::put(x, &k, l),
             "shopify" => {
                 let (item, place) = l.more.split_once(' ').context("Look at the store again first.")?;
                 let v = self.graph(
@@ -369,10 +377,11 @@ impl Passes {
     }
 
     /// Gives the store the tracking number, which marks the order as shipped there.
-    pub fn tell(&self, o: &Order) -> Result<()> {
+    pub fn tell(&self, o: &Order, quiet: bool) -> Result<()> {
         let k = keys::get(&o.store)?.with_context(|| format!("Connect {} first.", name(&o.store)))?;
         let l = &o.label;
         match o.store.as_str() {
+            x if sites::is(x) => sites::tell(x, &k, o, quiet),
             "shopify" => {
                 let v = self.graph(&k, "query($id:ID!){order(id:$id){fulfillmentOrders(first:20){nodes{id status lineItems(first:100){nodes{id remainingQuantity lineItem{id}}}}}}}", json!({ "id": o.ext }))?;
                 let open: Vec<Value> = list(&v["order"]["fulfillmentOrders"]["nodes"]).filter(|f| matches!(f["status"].as_str(), Some("OPEN" | "IN_PROGRESS"))).filter_map(|f| in_this_box(o, f)).collect();
@@ -382,7 +391,7 @@ impl Passes {
                 let v = self.graph(
                     &k,
                     "mutation($f:FulfillmentInput!){fulfillmentCreate(fulfillment:$f){fulfillment{id} userErrors{message}}}",
-                    json!({ "f": { "lineItemsByFulfillmentOrder": open, "notifyCustomer": true, "trackingInfo": { "company": l.carrier, "number": l.tracking } } }),
+                    json!({ "f": { "lineItemsByFulfillmentOrder": open, "notifyCustomer": !quiet, "trackingInfo": { "company": l.carrier, "number": l.tracking } } }),
                 )?;
                 let says = list(&v["fulfillmentCreate"]["userErrors"]).map(|e| s(&e["message"])).next();
                 if let Some(e) = says {
@@ -431,7 +440,7 @@ fn in_this_box(o: &Order, job: &Value) -> Option<Value> {
 
 const AMAZON_US: &str = "ATVPDKIKX0DER";
 /// Stands in `more` when a store keeps something in several places, where one number isn't enough.
-const MANY: &str = "many";
+pub const MANY: &str = "many";
 
 fn amazon_reason(v: &Value) -> String {
     list(&v["errors"]).chain(list(&v["issues"])).map(|e| cut(&s(&e["message"]))).next().unwrap_or_default()
@@ -484,10 +493,10 @@ fn listed_amazon(v: &Value) -> Option<Listing> {
 pub fn ago(days: i64) -> String {
     (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
-fn now_utc() -> String {
+pub fn now_utc() -> String {
     ago(0)
 }
-fn once() -> String {
+pub fn once() -> String {
     let mut b = [0u8; 16];
     let _ = getrandom::fill(&mut b);
     b.iter().map(|b| format!("{b:02x}")).collect()
@@ -517,6 +526,7 @@ fn from_shopify(o: &Value) -> Option<FromStore> {
     Some(FromStore {
         ext: o["id"].as_str()?.into(),
         no: s(&o["name"]),
+        mail: s(&o["email"]),
         to: Address { name: s(&a["name"]), company: s(&a["company"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["provinceCode"]), zip: s(&a["zip"]), country: s(&a["countryCodeV2"]), phone: s(&a["phone"]) },
         total: cents(&o["totalPriceSet"]["shopMoney"]["amount"]),
         placed: s(&o["createdAt"]),
@@ -558,6 +568,7 @@ fn from_walmart(o: &Value) -> Option<FromStore> {
     Some(FromStore {
         ext: o["purchaseOrderId"].as_str()?.into(),
         no: s(&o["customerOrderId"]),
+        mail: String::new(),
         to: Address { name: s(&a["name"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["state"]), zip: s(&a["postalCode"]), country: match s(&a["country"]).as_str() { "USA" | "" => "US".into(), c => c.into() }, phone: s(&o["shippingInfo"]["phone"]), ..Default::default() },
         total: all.iter().map(|l| price(l, "PRODUCT") + price(l, "SHIPPING")).sum(),
         placed: from_ms(&o["orderDate"]),
@@ -573,14 +584,19 @@ fn walmart_reason(v: &Value) -> String {
     list(&v["errors"]["error"]).chain(list(&v["errors"])).chain(list(&v["error"])).map(|e| cut(&s(&e["description"]))).find(|d| !d.is_empty()).unwrap_or_default()
 }
 
-fn walmart_shipped(o: &Order) -> Value {
-    let l = &o.label;
-    let track = match l.carrier.as_str() {
+/// Where the carrier shows this parcel, or nothing.
+pub fn page(l: &crate::orders::Label) -> String {
+    match l.carrier.as_str() {
         "USPS" => format!("https://tools.usps.com/go/TrackConfirmAction?tLabels={}", l.tracking),
         "UPS" => format!("https://www.ups.com/track?tracknum={}", l.tracking),
         "FedEx" => format!("https://www.fedex.com/fedextrack/?trknbr={}", l.tracking),
         _ => String::new(),
-    };
+    }
+}
+
+fn walmart_shipped(o: &Order) -> Value {
+    let l = &o.label;
+    let track = page(l);
     let mut lines = vec![];
     for line in &o.lines {
         let nums: Vec<&str> = line.ext.split(',').collect();
@@ -607,6 +623,7 @@ fn from_amazon(o: &Value) -> Option<FromStore> {
     Some(FromStore {
         ext: o["orderId"].as_str()?.into(),
         no: s(&o["orderId"]),
+        mail: String::new(),
         to: Address { name: s(&a["name"]), company: s(&a["companyName"]), street1: s(&a["addressLine1"]), street2: two, city: s(&a["city"]), state: s(&a["stateOrRegion"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&a["phone"]) },
         total: cents(&o["proceeds"]["grandTotal"]["amount"]),
         placed: s(&o["createdTime"]),
@@ -636,6 +653,7 @@ pub fn from_ebay(o: &Value) -> Option<FromStore> {
     Some(FromStore {
         ext: o["orderId"].as_str()?.into(),
         no: s(&o["orderId"]),
+        mail: String::new(),
         to: Address { name: s(&to["shipTo"]["fullName"]), company: s(&to["shipTo"]["companyName"]), street1: s(&a["addressLine1"]), street2: s(&a["addressLine2"]), city: s(&a["city"]), state: s(&a["stateOrProvince"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&to["shipTo"]["primaryPhone"]["phoneNumber"]) },
         total: cents(&o["pricingSummary"]["total"]["value"]),
         placed: s(&o["creationDate"]),

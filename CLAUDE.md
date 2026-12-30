@@ -10,7 +10,8 @@ no build step for the screens.
    rules don't understand, and nothing ever waits for it.
 2. **No wrong move.** A command counts only when it is everything that was said. Buying needs its own
    words, right after a price was read out. Neither the quick word spotter, the helper nor a phone can buy, whatever limits are set.
-3. **Easy to understand.** Short, plain words. No gradients, no glass, no emoji icons, no invented numbers.
+3. **Small.** Half a GB of memory and 10% of a processor with two slow cores, with the voice on. `scripts/weight.py` measures it, and `scripts/speed.py` how fast every page opens with 10,000 orders.
+4. **Easy to understand.** Short, plain words. No gradients, no glass, no emoji icons, no invented numbers.
 
 No keys, no real orders and no real addresses go into this repository. The signing key of the Android app stays outside it.
 
@@ -36,6 +37,9 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/stock.rs`, `ui/stock.js` | How many the stores show as left, kept the same as the shelf. Off until someone has seen the list for a store and turned it on |
 | `ui/link.js`, `scripts/keys.mjs` | Knows whose key was pasted, by its shape and by the words around it. The script checks it |
 | `src-tauri/src/stores.rs`, `ebay.rs` | Shopify, Walmart, Amazon, and eBay |
+| `src-tauri/src/sites.rs` | The shop's own website: Wix, GoDaddy, WooCommerce, Squarespace, and any site that speaks ShipStation's custom store. `made_with` tells them apart. GoDaddy is asked only for fields that its list of fields has. `docs/website.md` is for whoever builds a site |
+| `src-tauri/src/mail.rs`, `ui/mail.js` | Emails to buyers over SMTP. Each goes out once, and only for what happens after it was switched on. `docs/track.html` and `docs/returns.html` get everything from the part of the link after `#`, which never reaches a server |
+| `src-tauri/src/slim.rs` | Moves the numbers of a model into a file beside it, so the engine doesn't need them in memory of its own |
 | `src-tauri/src/carriers.rs` | USPS, UPS, FedEx and DHL: the rule that picks a price, the choices, tracking pages, and the `Service` trait. No I/O |
 | `src-tauri/src/ship.rs`, `usps.rs` | Prices, labels and tracking through Shippo. USPS itself: prices to compare, tracking, address check |
 | `src-tauri/src/parcels.rs` | Keeps where parcels are and which addresses are in doubt, and looks for parcels in the background |
@@ -81,7 +85,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 10: `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 12: `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -101,7 +105,7 @@ On Linux you need Tauri's packages and `libasound2-dev`.
 The voice tests need the voice files:
 
 ```sh
-OPENSHIP_VOICE=/some/folder cargo test gets_the_voice -- --ignored       # downloads them there, 630 MB
+OPENSHIP_VOICE=/some/folder cargo test gets_the_voice -- --ignored       # downloads them there, 260 MB
 OPENSHIP_VOICE=/some/folder cargo test gets_more_voices -- --ignored     # the extra ones, 350 MB
 OPENSHIP_VOICE=/some/folder cargo test hears_what -- --ignored --nocapture
 OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   # each voice, written down again and timed
@@ -111,7 +115,7 @@ OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   
 The full Kokoro is faster than its smaller int8 version, which took about three times as long here.
 OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
-**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, and `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits.
+**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 
 **The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
 `webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from

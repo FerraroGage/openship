@@ -6,7 +6,8 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 
 ## What it does
 
-- Brings in orders from Shopify, eBay, Walmart and Amazon, or from an order file.
+- Brings in orders from Shopify, eBay, Walmart, Amazon and your own website (Wix, GoDaddy, WordPress, Squarespace and others), or from an order file.
+- Emails your buyers when an order ships and when it arrives, from your own address, with a tracking page and a way to ask for a return.
 - Puts orders with the same things in them into one group, so you pack them together.
 - Puts several orders for one buyer in one box, or one order in several boxes, and tells every store. Tags, saved filters and a pick list, shelf by shelf, keep a long list short.
 - Scans deliveries in and counts shelves, with a scanner or the phone’s camera, and lists what to order from each supplier.
@@ -17,7 +18,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels. Return labels, cover for loss and damage, signatures, and the USPS end-of-day form too.
 - Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too.
 - Works from a phone on the same Wi-Fi: scan a code, and it opens in the browser. With the Android app, the phone is also the microphone and the speaker.
-- Keeps the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf, if you turn that on.
+- Keeps the number for sale in your stores and on your website the same as what is on your shelf, if you turn that on.
 - Keeps parts with their part numbers, places, counts and costs, and shows what to reorder and from whom.
 
 ![The board](docs/board.png)
@@ -34,7 +35,7 @@ Listening and reading aloud run on your PC. An AI helper is optional and only ge
 
 Download `OpenShip-Setup.exe` from the [releases page](../../releases/latest). Windows warns about an unknown publisher, because the app isn't signed. If you trust it, press **More info**, then **Run anyway**.
 
-The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 630 MB download. At its end you can connect a store, or look around in a made-up shop first. Settings, Advanced has a switch for that shop, called Mockup mode.
+The first time, a short setup helps you find your microphone and pick a voice. The voice files are a 260 MB download. At its end you can connect a store, or look around in a made-up shop first. Settings, Advanced has a switch for that shop, called Mockup mode.
 
 `OpenShip-Preview.html` on the same page shows the screens in any browser, without installing anything.
 
@@ -45,6 +46,7 @@ The first time, a short setup helps you find your microphone and pick a voice. T
 ## Known problems
 
 - This is an early version. It has been tested with pretend stores, pretend postage and recorded voices, and not yet with a real shop.
+- Websites have only been tried with pretend ones.
 - Amazon has to approve you before it can be connected. Etsy works with order files only.
 - Windows only. Phones show the screens of your PC.
 

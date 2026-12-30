@@ -20,6 +20,7 @@ encoding_rs = "0.8"
 flate2 = "1"
 getrandom = "0.3"
 image = { version = "0.25", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "ring", "rustls", "rustls-platform-verifier", "smtp-transport"] }
 png = "0.18"
 qrcode = { version = "0.14", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
@@ -35,6 +36,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tiny_http = { version = "0.12", default-features = false }
 ureq = { version = "3", features = ["json", "platform-verifier"] }
+roxmltree = "0.21.3"
 
 [target.'cfg(not(windows))'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }

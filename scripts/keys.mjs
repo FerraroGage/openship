@@ -15,6 +15,8 @@ const all = [
   [`Client ID: ${uuid}\nClient Secret: AI-${al(70)}_-x`, { walmart: ['id', 'secret'] }],
   [`Consumer Key ${al(48)}\nConsumer Secret ${al(64)}`, { usps: ['id', 'secret'] }], [`${al(48)}\n${al(64)}`, { usps: ['id', 'secret'] }],
   [`xai-${al(80)}`, { grok: ['key'] }], [`AIza${al(35)}`, { gemini: ['key'] }], [`sk-proj-${al(60)}`, { openai: ['key'] }], [`sk_${hex(48)}`, { eleven: ['key'] }], [`sk_car_${al(22)}`, { cartesia: ['key'] }],
+  [`https://myshop.com/wp-admin/admin.php?page=wc-settings\nck_${hex(40)}\ncs_${hex(40)}`, { woo: ['id', 'secret', 'url'] }],
+  [`https://manage.wix.com/dashboard/${uuid}/home\nIST.eyJ${al(30)}.eyJ${al(90)}.${al(80)}`, { wix: ['key', 'site'] }], [`Store ID ${uuid}`, { godaddy: ['site'] }],
   ['Hello, this is a sentence about appliances-and-parts for you.', {}],
 ];
 let bad = 0;

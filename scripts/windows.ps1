@@ -44,3 +44,19 @@ function Get-Rows {
         ($_.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join '|'
     }) -join ' / '
 }
+
+# How much memory the app has for itself, together with the browser parts that show its screens, and how busy it is.
+function Get-Weight($id, $seconds = 10) {
+    $all = Get-CimInstance Win32_Process
+    $own = @($id)
+    do { $n = $own.Count; $own = @($own + ($all | Where-Object { $own -contains $_.ParentProcessId }).ProcessId | Select-Object -Unique) } while ($own.Count -gt $n)
+    $a = Get-Process -Id $own -ErrorAction SilentlyContinue
+    $used = ($a | Measure-Object -Property CPU -Sum).Sum
+    Start-Sleep -Seconds $seconds
+    $a = Get-Process -Id $own -ErrorAction SilentlyContinue
+    $cpu = (($a | Measure-Object -Property CPU -Sum).Sum - $used) / $seconds / 2 * 100
+    $mine = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $own -contains $_.IDProcess } | Measure-Object -Property WorkingSetPrivate -Sum).Sum / 1MB
+    foreach ($p in $a) { Write-Host ('     {0,-18} {1,5:n0} MB' -f $p.ProcessName, ($p.PrivateMemorySize64 / 1MB)) }
+    Write-Host ('     {0:n0} MB of its own in use, {1:n1}% of two cores' -f $mine, $cpu)
+    return [math]::Round($mine)
+}

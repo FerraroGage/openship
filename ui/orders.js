@@ -70,7 +70,7 @@ const due = o => {
 };
 const lab = o => o.label.state === 'practice' ? '<span class="sale"><span class="say">Practice label</span></span>' : o.label.state === 'bought' ? `<span class="done"><span class="say">${esc(o.label.carrier || 'Label')}</span></span>` : o.label.state === 'buying' ? '<span class="ship"><span class="say">Check label</span></span>' : '';
 const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><small>${[partOf(l) && `<b>${esc(partOf(l))}</b>`, `<span>${esc(placeOf(l)) || 'No place yet'}</span>`].filter(Boolean).join('')}</small></span>`;
-const clockTime = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
+const clockTime = t => dateText(new Date(t), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
 // The list comes in three views. Simple has a line for each order, Medium adds a second line of details, and Most has a
 // picture of every part and everything else about the order.
 const VIEWS = [['', 'Simple', 'plain'], ['full', 'Medium', 'detail'], ['most', 'Most', 'pics']];
@@ -100,8 +100,13 @@ const orow = (o, odd) => {
 };
 // The thin line on top of a group. Pressing it picks the whole group.
 const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
+// Only the first rows are drawn until someone scrolls down to the rest, so that the page opens at once.
+let whole_ = '';
+const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel].join('|');
+const moreOrders = l => { if (S.view !== 'orders' || whole_ === nowList() || !$('#orows') || l.scrollTop + l.clientHeight * 2 < l.scrollHeight) return; whole_ = nowList(); $('#orows').innerHTML = orows(); };
+document.addEventListener('scroll', e => { const l = e.target; if (l.classList?.contains('olist') || l.id === 'main') moreOrders(l); }, true);
 const orows = () => {
-  const list = seen(), shown = list.slice(0, 400);
+  const list = seen(), all = list.slice(0, 400), few = whole_ !== nowList() && all.length > 80, shown = few ? all.slice(0, 80) : all;
   if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
   // Matching orders stand where their first one would.
   const groups = new Map();
@@ -110,7 +115,7 @@ const orows = () => {
   let n = 0;
   const rows = g => g.map(o => orow(o, n++ % 2)).join('');
   const body = pref('groupOrders') === '1' && S.tab === 'ready' ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + rows(g)).join('') : rows(shown);
-  return body + (list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
+  return body + (!few && list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
 };
 // Each heading sorts. A second press turns the order around.
 const ohead = (cls, ...cols) => { const { by, down } = sortNow(), on = cols.some(([k]) => k === by[0]); return `<th class="${cls}"${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${cols.map(([k, t]) => `<button data-osort="${k}"${k === by[0] ? ' class="on"' : ''}>${t}${k === by[0] ? (down ? ' ↓' : ' ↑') : ''}</button>`).join('')}</th>`; };
@@ -181,7 +186,7 @@ function shipPanel(list) {
     ${one ? `<div class="sec"><h3>Ship to</h3><p class="text">${[a.name, a.company, a.street1, a.street2, [[a.city, a.state].filter(Boolean).join(', '), a.zip].filter(Boolean).join(' '), a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).map(esc).join('<br>')}</p>${a.street1 ? '' : S.far ? '<p class="dim sm">The street and the phone number stay on the PC.</p>' : one.status === 'shipped' ? `<p class="dim sm">No address any more. It is removed ${many(+pref('keepDays'), 'day')} after shipping.</p>` : ''}${toShip && !S.far && !(a.street1 && a.city && a.zip) ? `<p class="warn sm" style="margin-top:8px">The ${a.street1 ? a.city ? 'ZIP code' : 'city' : 'street'} is missing. Ask the buyer before you ship it.</p>` : ''}</div>` : ''}
     <div class="sec"><div class="acts" style="margin:0">${waiting ? `<button class="btn" data-packthese="${ids}">Pack ${one ? 'this' : 'these'}</button>` : ''}${labelled.length ? `<button class="btn" data-again="${labelled.map(o => o.id)}">Print again</button>` : ''}<button class="btn" data-slips="${ids}">Packing slip${one ? '' : 's'}</button><button class="btn" data-picks="${ids}">Pick list</button>${maySplit(one) ? `<button class="btn" data-split="${one.id}">Split into boxes</button>` : ''}
       ${waiting ? `<button class="btn" data-hold="${ids}">Put on hold</button><button class="btn" data-sent="${ids}">Mark as shipped</button>` : list.every(o => o.status === 'hold') ? `<button class="btn" data-unhold="${ids}">Take off hold</button>` : ''}</div></div>
-    ${tagPart(list)}<div class="sec">
+    ${mailPart(one)}${tagPart(list)}<div class="sec">
       ${one && (one.refunded || ['shipped', 'cancelled'].includes(one.status)) ? `<div style="margin-top:14px"><label for="why" class="dim sm">${one.refunded ? 'Why it was refunded' : one.status === 'cancelled' ? 'Why it was cancelled' : 'If it came back, why'}</label><select id="why" data-why="${one.id}"><option value="">${one.refunded || one.status === 'cancelled' ? 'Not filled in' : 'It didn’t'}</option>${Object.entries(WHY).map(([k, t]) => `<option value="${k}"${k === one.why ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
       ${one ? `<div style="margin-top:14px"><label for="note" class="dim sm">Note to yourself</label><input id="note" data-note="${one.id}" value="${esc(one.note)}" autocomplete="off"></div>` : ''}</div>`;
 }

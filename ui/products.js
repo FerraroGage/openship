@@ -4,7 +4,11 @@ const { listen } = window.__TAURI__.event;
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const squash = s => String(s).toLowerCase().replace(/[-.\s]/g, '');
-const many = (n, one, more = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+// Setting up how a date or a number is written takes the browser longer than writing it, so each way is set up once.
+const ways = new Map();
+const wayOf = (kind, o) => { const k = kind.name + JSON.stringify(o); return ways.get(k) || ways.set(k, new kind(undefined, o)).get(k); };
+const dateText = (d, o) => isNaN(d) ? String(d) : wayOf(Intl.DateTimeFormat, o).format(d), count = n => wayOf(Intl.NumberFormat, {}).format(n);
+const many = (n, one, more = one + 's') => `${count(n)} ${n === 1 ? one : more}`;
 
 const S = {
   view: 'home', q: '', item: 0, place: '', adding: false, draft: null, by: { brand: '', kind: '', stock: '' }, came: 'items', models: '', editing: false, looking: 0, more: false,
@@ -23,7 +27,7 @@ const when = (t, clock) => {
   const d = new Date(t.replace(' ', 'T'));
   const o = { month: 'short', day: 'numeric' };
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
-  return d.toLocaleString(undefined, clock ? { ...o, hour: 'numeric', minute: '2-digit', ...hours() } : o);
+  return dateText(d, clock ? { ...o, hour: 'numeric', minute: '2-digit', ...hours() } : o);
 };
 
 // Calls run one after another, so quick typing can never be saved in the wrong order.
@@ -338,7 +342,7 @@ function draw() {
   $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {
@@ -421,7 +425,7 @@ const A = {
     await reload(); draw();
     say(`${find(+id).name}: you now have ${find(+id).count.toLocaleString()}.`, { undo: true });
   },
-  async view(v) { S.view = v; quiet(); draw(); $('#main').scrollTop = 0; await entered(v); },
+  async view(v) { S.view = v; quiet(); draw(); $('#main').scrollTop = 0; if (later) freshOrders(); await entered(v); },
   i: id => open(+id),
   close() { S.item = 0; draw(); },
   async sort(k) {

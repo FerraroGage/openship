@@ -125,6 +125,7 @@ pub fn make(parts: &[Item], have: &[Vec<Line>], n: usize, from: i64, dice: &mut 
             FromStore {
                 ext: format!("practice-{no}"),
                 no: order_no(via, no),
+                mail: String::new(),
                 to,
                 total: lines.iter().map(|l| l.price * l.count).sum(),
                 placed: at(0),
@@ -183,7 +184,7 @@ impl Db {
     pub fn practice_cancel(&mut self, ext: &str) -> Result<bool> {
         let Some(o) = self.on_table(&[])?.into_iter().find(|o| o.store == "sample" && o.ext == ext) else { return Ok(false) };
         let Order { ext, no, to, total, placed, due, service, lines, via, .. } = o;
-        self.take_orders("sample", &[FromStore { ext, no, to, total, placed, due, service, is: Is::Cancelled, lines, via }])?;
+        self.take_orders("sample", &[FromStore { ext, no, to, total, placed, due, service, is: Is::Cancelled, lines, via, mail: String::new() }])?;
         Ok(true)
     }
 }

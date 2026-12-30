@@ -12,6 +12,27 @@ const KEYS = {
 };
 KEYS.usps = { what: 'Shows USPS’s own prices next to the others, and follows parcels sent with your own USPS account. It sells no labels here.', fields: [['id', 'Consumer key'], ['secret', 'Consumer secret']],
   steps: ['Make a USPS Business Account, or sign in to yours, in the USPS Business Portal. <button class="link" data-page="usps">Show me how</button>', 'Open <b>My Apps</b>, add an app, and accept its terms.', 'Open the app, and copy the Consumer Key and Consumer Secret under <b>Credentials</b> here.', 'USPS only shows parcels that were sent with your own USPS account. Labels from Shippo are followed through Shippo. <button class="link" data-page="shipping">Read more</button>'] };
+// A company's own website. Each kind is a store of its own, and the Stores page shows only the ones that are linked.
+const BACK = 'Orders come in, and tracking numbers go back.';
+Object.assign(KEYS, {
+  wix: { what: BACK, fields: [['key', 'API key'], ['site', 'Site ID', 'Or the address of your dashboard']],
+    steps: ['Open Wix’s API keys, signed in as the owner of the site. <button class="link" data-page="wix">Open it</button>', 'Press <b>Generate API Key</b>. Give it your site, and the permissions for <b>Wix Stores</b> and <b>Wix eCommerce</b>. Copy the key.', 'Open your site’s dashboard and copy its address from the top of the browser. The site ID is in it. <button class="link" data-page="wixsites">Open your sites</button>'] },
+  godaddy: { what: BACK, fields: [['key', 'Access token'], ['site', 'Store ID']],
+    steps: ['Your store has to use GoDaddy Payments. If your site is WordPress at GoDaddy, link it as <button class="link" data-connect="woo">WordPress</button>.', 'Make a personal access token with the scopes <b>commerce.order:read</b> and <b>commerce.order:update</b>, and copy it. <button class="link" data-page="godaddy">Open it</button>', 'Copy the ID of your store, under <b>Your stores</b>. <button class="link" data-page="godaddystore">Open it</button>'] },
+  woo: { what: BACK, fields: [['url', 'Website address', 'myshop.com'], ['id', 'Consumer key', 'ck_…'], ['secret', 'Consumer secret', 'cs_…']],
+    steps: ['Sign in to WordPress as an administrator.', 'Open <b>WooCommerce</b>, <b>Settings</b>, <b>Advanced</b>, then <b>REST API</b>, and press <b>Add key</b>.', 'Pick <b>Read/Write</b>, press <b>Generate API key</b>, and copy both parts. WordPress shows them only once.'] },
+  squarespace: { what: BACK, fields: [['key', 'API key']],
+    steps: ['Squarespace gives keys only with its Commerce Advanced plan.', 'In your site, open <b>Settings</b>, <b>Advanced</b>, then <b>Developer API Keys</b>, and press <b>Generate Key</b>.', 'Give it <b>Orders</b> and <b>Inventory</b>, both with <b>Read and Write</b>, and copy the key.'] },
+  site: { what: BACK, fields: [['url', 'Address', 'https://myshop.com/shipstation'], ['id', 'Name'], ['secret', 'Password']],
+    steps: ['Look in your cart’s plugins for one that links to <b>ShipStation</b>, and switch it on. OpenShip reads the same list of orders.', 'Copy the address, name and password that it shows, or make them up there.', 'No such plugin, or a site that was made for you? Send this page to whoever made it. <button class="link" data-page="website">Open it</button>'] },
+});
+const SITES = ['wix', 'godaddy', 'woo', 'squarespace', 'site'];
+const SITENAME = { woo: 'WordPress', shopify: 'Shopify', site: 'Something else' };
+D.website = d => `<h2>Connect your website</h2><p class="dim" style="margin-top:4px">Type its address, and OpenShip finds out what it’s made with.</p>
+  <form id="siteis" class="f"><label for="k-url">Website address</label><div class="split"><input id="k-url" data-key="url" value="${esc(d.typed.url || '')}" placeholder="myshop.com" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn go"${d.busy ? ' disabled' : ''}>${d.busy ? 'Looking…' : 'Find out'}</button></div></form>
+  ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}
+  <h3 class="how2">Or pick it yourself</h3><div class="sitepick">${[...SITES.slice(0, 4), 'shopify', 'site'].map(id => `<button class="btn" data-siteis="${id}">${logo(id)}${SITENAME[id] || STORE[id]}</button>`).join('')}</div>
+  <div class="acts"><button class="btn" data-shut>Cancel</button></div>`;
 const POSTS = { none: 'Buys and prints shipping labels. Shippo is free for your first 30 labels a month, and you only pay the postage.', test: 'A test key is in. Labels are for practice and cost nothing.', live: 'Ready to buy postage.' };
 const HELPERS = { grok: 'Grok', openai: 'ChatGPT', gemini: 'Gemini', local: 'A model on this computer' };
 const ok = t => `<span class="done"><span class="sayi">${icon('check')}${t}</span></span>`;
@@ -20,7 +41,8 @@ V.stores = () => {
   if (mockup() && !window.SAMPLE) return `<div class="page"><div class="head"><h1>Stores</h1></div><div class="accs">${mockupPanel()}<p class="dim sm" style="padding:0 4px">Your own stores stay connected, and their orders are back when you turn Mockup mode off.</p></div></div>`;
   const count = id => { const k = S.orders.filter(o => o.store === id).length; return k ? `, ${many(k, 'order')} here` : ''; };
   return `<div class="page"><div class="head"><h1>Stores</h1><span class="grow"></span><button class="btn" data-ordersfile>Open a file from a store</button><button class="btn go" data-linkall>Link accounts</button></div><div class="accs">
-    ${S.stores.map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) + stockSays(s.id) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<span class="two">${stockLine(s.id)}<button class="btn" data-disconnect="${s.id}">Disconnect</button></span>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
+    ${S.stores.filter(s => s.linked || !SITES.includes(s.id)).sort((a, b) => b.linked - a.linked).map(s => `<section class="panel acc">${logo(s.id, true)}<div><h2>${s.name}</h2>${s.linked ? ok(`Connected${count(s.id)}`) + stockSays(s.id) : `<p class="dim">${KEYS[s.id].what}</p>`}</div>${s.linked ? `<span class="two">${stockLine(s.id)}<button class="btn" data-disconnect="${s.id}">Disconnect</button></span>` : `<button class="btn" data-connect="${s.id}">Connect</button>`}${s.woe ? `<p class="warn woe">${esc(s.woe)}</p>` : ''}</section>`).join('')}
+    <section class="panel acc">${logo('site', true)}<div><h2>${S.stores.some(s => s.linked && SITES.includes(s.id)) ? 'Another website' : 'Your own website'}</h2><p class="dim">Wix, GoDaddy, WordPress, Squarespace and most others. ${BACK}</p></div><button class="btn" data-website>Connect</button></section>
     <section class="panel acc">${logo('etsy', true)}<div><h2>Etsy</h2><p class="dim">Can’t be connected directly yet. Get your orders as a file from Etsy, and open it here.</p></div><button class="btn" data-ordersfile>Open an order file</button></section>
     <section class="panel acc">${logo('shippo', true)}<div><h2>Postage, through Shippo</h2>${S.postage === 'live' ? ok(POSTS.live) : `<p class="dim">${POSTS[S.postage]}</p>`}</div>${S.postage === 'none' ? '<button class="btn" data-connect="shippo">Connect</button>' : '<button class="btn" data-disconnect="shippo">Disconnect</button>'}</section>
     ${carrierRows()}
@@ -31,7 +53,7 @@ D.connect = d => {
   const post = d.id === 'shippo', k = post ? { fields: [['key', 'Key', 'shippo_live_… or shippo_test_…']], steps: ['Make a free account at Shippo and add a way to pay for postage.', 'Open <b>Settings</b>, then <b>API</b>, and copy a key. <button class="link" data-page="shippo">Open it</button>', 'Start with the <b>test</b> key if you like. Its labels cost nothing and can’t be mailed.'] } : KEYS[d.id];
   const name = post ? 'postage' : CARRIERS[d.id] || STORE[d.id];
   if (d.step === 2) return `<h2>Connect eBay</h2><p style="margin-top:6px">eBay is open in your browser. Sign in and press Agree. When it says you’re done, copy the whole address of that page and paste it here.</p><div class="f"><label for="k-address">Address</label><input id="k-address" data-key="address" value="${esc(d.typed.address || '')}" autocomplete="off" spellcheck="false"></div>${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-finish>Finish</button><button class="btn" data-shut>Cancel</button></div>`;
-  return `<h2>Connect ${name}</h2><ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
+  return `<h2>Connect ${SITENAME[d.id] && d.id !== 'site' ? SITENAME[d.id] : name}</h2>${d.found ? `<p style="margin-top:6px">${esc(d.found)}</p>` : ''}<ol class="how">${k.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>${k.fields.length > 1 ? '<p class="dim sm" style="margin-top:12px">Paste them in any order, or the whole page at once. Each one goes in its own box.</p>' : ''}${k.fields.map(([f, t, hint]) => `<div class="f"><label for="k-${f}">${t}</label><input id="k-${f}" data-key="${f}" type="${/secret|refresh|key/.test(f) ? 'password' : 'text'}" placeholder="${hint || ''}" value="${esc(d.typed[f] || '')}" autocomplete="off" spellcheck="false"></div>`).join('')}
     ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-link${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : d.id === 'ebay' ? 'Sign in to eBay' : 'Connect'}</button>${d.back ? '<button class="btn" data-linkback>Back</button>' : '<button class="btn" data-shut>Cancel</button>'}</div>`;
 };
 D.disconnect = d => `<h2>Disconnect ${d.id === 'shippo' ? 'Shippo' : CARRIERS[d.id] || STORE[d.id]}?</h2><p style="margin-top:6px">The app forgets your keys. Orders that are already here stay.</p><div class="acts"><button class="btn go" data-dodisconnect="${d.id}">Disconnect</button><button class="btn" data-shut>Cancel</button></div>`;
@@ -43,13 +65,15 @@ D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">I
 async function entered(v) {
   if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
   else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
-  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
+  else if (v === 'stores') { [S.flow] = await Promise.all([invoke('practice_now'), relink()]); }
   else if (v === 'orders' || v === 'home' || v === 'reports') await getOrders();
   else return;
   if (S.view === v && !S.dialog) draw();
 }
-const relink = async () => { S.stores = await call('stores_now'); await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; };
+const relink = () => Promise.all([invoke('stores_now').then(x => { S.stores = x; }), seeStock(), invoke('carriers_now').then(x => { S.carriers = x; }), invoke('postage').then(x => { S.postage = x.kind; })]);
 Object.assign(A, {
+  website() { S.dialog = { kind: 'website', typed: {}, bad: '', busy: false }; draw(); $('#k-url').focus(); },
+  siteis(id, more) { const url = S.dialog.typed.url; A.connect(id); if (url && KEYS[id].fields.some(f => f[0] === 'url')) S.dialog.typed.url = url; if (id === 'shopify' && /myshopify/.test(url)) S.dialog.typed.shop = url; S.dialog.found = more || ''; draw(); $([...document.querySelectorAll('#dlg [data-key]')].map(x => '#' + x.id).find(q => !$(q).value) || '#dlg input').focus(); },
   connect(id) { S.dialog = { kind: 'connect', id, step: 1, typed: {}, bad: '' }; draw(); $('#dlg input').focus(); },
   disconnect(id) { S.dialog = { kind: 'disconnect', id }; draw(); },
   async dodisconnect(id) { await (id === 'shippo' ? call('postage_unlink') : CARRIERS[id] ? call('carrier_unlink', { carrier: id }) : call('store_unlink', { store: id })); S.dialog = null; await relink(); draw(); },
@@ -122,4 +146,13 @@ document.addEventListener('change', guard(async e => {
   if (t.dataset.why) { await call('order_why', { id: +t.dataset.why, why: t.value }); await again(); }
   if (t.dataset.note) { await call('order_note', { id: +t.dataset.note, note: t.value }); await again(); }
   if (t.dataset.weigh && parseFloat(t.value) > 0) { const s = S.pack.run.stops.find(s => s.key === t.dataset.weigh), p = s.parcel || { long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') }; await call('parcel', { key: s.key, parcel: { ...p, ounces: weightTyped(t.value) } }); await getOrders(); }
+}));
+document.addEventListener('submit', guard(async e => {
+  if (e.target.id !== 'siteis') return; e.preventDefault();
+  const d = S.dialog; if (d.busy || !d.typed.url?.trim()) return;
+  d.busy = true; d.bad = ''; draw();
+  try {
+    const [id, url] = await invoke('site_kind', { typed: d.typed.url }); if (S.dialog !== d) return;
+    d.typed.url = url; A.siteis(id, id === 'site' ? 'OpenShip doesn’t know what your website is made with, but most can be linked like this.' : `Your website is made with ${SITENAME[id] || STORE[id]}.`);
+  } catch (x) { d.busy = false; d.bad = `${x} Or pick what it’s made with below.`; if (S.dialog === d) draw(); }
 }));

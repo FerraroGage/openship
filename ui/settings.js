@@ -8,7 +8,7 @@
 //   block  the title of the block that shows it, when it doesn't stand in the plain list.
 //   when   show it only when this is true.   after  do this once it has changed.   id  for the box, when a script needs it.
 // Anything bigger than one box, like the address, goes in BLOCKS.
-const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'Products', 'Stores', 'Look', 'Updates and data', 'Advanced'];
+const GROUPS = ['Shipping', 'Packing', 'Voice', 'Phone', 'Products', 'Stores', 'Emails', 'Look', 'Updates and data', 'Advanced'];
 const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
 // Only the stores that someone really sells at.
 const packAgain = () => { if (S.view === 'pack') draw(); };
@@ -45,7 +45,7 @@ const SETTINGS = [
     .map(([key, label, words]) => ({ key, group: 'Packing', sub: 'The Pack page', label, type: 'switch', start: '1', words, after: () => packAgain() })),
 
   { key: 'words', group: 'Voice', block: 'How much it says', label: 'How much it says', type: 'choice', start: '3', options: () => WORDS.map(([k, t]) => [k, t]), words: 'talk less more quiet short simple detailed read out places part numbers' },
-  { key: 'autoVoice', group: 'Voice', label: 'Turn the voice on when packing starts', type: 'switch', start: '0' },
+  { key: 'autoVoice', group: 'Voice', label: 'Turn the voice and microphone on when packing starts', type: 'switch', start: '1' },
   { key: 'sounds', group: 'Voice', label: 'Short tone when a command is understood', type: 'switch', start: '1', words: 'beep sound' },
   // Which voice is picked in voices.js.
   { key: 'speed', group: 'Voice', label: 'Speed', type: 'range', min: .8, max: 1.5, step: .05, start: '1.05', when: voiceReady },
@@ -58,6 +58,7 @@ const SETTINGS = [
   { key: 'showImages', group: 'Products', sub: 'Pictures', label: 'Pictures in lists', type: 'switch', start: '1', words: 'photos images' },
   { key: 'itemSort', group: 'Products', sub: 'Stock', label: 'Sort products by', type: 'choice', start: '', words: 'list order', options: () => ITEMSORTS() },
   { key: 'lowAt', group: 'Products', sub: 'Stock', label: 'Running low at', help: 'A part shows up as running low when this many or fewer are left.', type: 'number', min: 0, max: 9999, start: '2', words: 'stock count warning' },
+  { key: 'mailShop', group: 'Emails', label: 'Your shop’s name', help: 'How emails sign off. Empty means the name you ship from.', type: 'text', start: '', words: 'signature name' },
   { key: 'scanBeep', group: 'Products', sub: 'Stock', label: 'Beep when something is scanned', help: 'High for a part it knows, low for one it doesn’t.', type: 'switch', start: '1', words: 'scanner sound delivery count bar code' },
   { key: 'coverDays', group: 'Products', sub: 'Stock', label: 'Order enough parts for', help: 'Reports work out how many of each part to order for this long.', unit: 'days', type: 'number', min: 7, max: 365, start: '30', words: 'reorder restock buy report', after: () => { if (S.view === 'reports') draw(); } },
   { key: 'printer', group: 'Products', sub: 'Product labels', label: 'Product label printer', type: 'choice', start: '', options: () => heardOf(S.printers, 'The usual printer') },
@@ -66,8 +67,8 @@ const SETTINGS = [
   { key: 'syncMinutes', group: 'Advanced', sub: 'Stores', label: 'Look for new orders every', unit: 'minutes', type: 'number', min: 2, max: 1440, start: '10', words: 'sync' },
   { key: 'stockKeep', group: 'Stores', label: 'Keep back from the stores', help: 'So the last ones of a part are never sold twice.', type: 'number', min: 0, max: 999, unit: 'of each part', start: '0', words: 'stock counts quantity buffer oversell' },
   { key: 'tell', group: 'Stores', label: 'Give stores the tracking number', help: 'As soon as a label is bought.', type: 'switch', start: '1' },
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', sub: 'Fees, for the reports', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
   { key: 'keepDays', group: 'Advanced', sub: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
 
   { key: 'phoneStay', group: 'Phone', label: 'Keep the phone link on', help: 'It comes back by itself when OpenShip starts, until you turn the link off.', type: 'switch', start: '1', words: 'web app android tablet wifi' },
@@ -106,6 +107,7 @@ const BLOCKS = [
   { group: 'Voice', title: 'Voice files', top: true, words: 'download microphone speakers speed', when: () => !voiceReady(), html: () => S.voices ? '<div class="split"><p class="dim">Get the voice files on the Pack page to pick a voice, microphone and speakers.</p><button class="btn" data-view="pack">Open Pack</button></div>' : '<p class="dim">Looking for the voice files…</p>' },
   { group: 'Voice', title: 'How much it says', top: true, words: 'talk less more quiet short simple detailed maximum minimum read out places part numbers', html: () => wordsPanel() },
   { group: 'Voice', title: 'What you can say', top: true, words: 'commands words guide help terms list', html: () => '<div class="split"><div><h3>What you can say</h3><p class="dim" style="margin-top:2px">Every command and question, and what each one does.</p></div><button class="btn" data-guide>Open</button></div>' },
+  { group: 'Emails', title: 'Emails to buyers', top: true, words: 'mail gmail smtp shipped delivered arrived notify customer message tracking page return', html: () => mailPanel() },
   { group: 'Look', title: 'Colors', words: 'color scheme dark light theme highlight', html: () => colorPanel() },
   { group: 'Advanced', title: 'Helper', words: 'ai grok chatgpt gemini local model ollama key', html: () => { const h = S.helper; return '<h3>Helper</h3>' + (h ? `<div class="setrow"><div><label for="model">${HELPERS[h.kind]}</label><small>Small, quick models are best here. Commands never wait for it.</small></div><select id="model">${[...new Set([h.model, ...h.models])].map(m => `<option${m === h.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div><div class="acts"><button class="btn" data-unhelper>Remove</button></div>` : '<p class="dim">The app understands commands and plain questions by itself. Grok, ChatGPT, Gemini or a small model on this computer can help with the rest.</p><div class="acts"><button class="btn" data-sethelper>Set up a helper</button></div>'); } },
   { group: 'Updates and data', title: 'Version', top: true, words: 'update new release', html: () => `<div class="split"><p>This is version ${esc(S.version)}. <span class="dim">${esc(S.checked)}</span>${/releases page/.test(S.checked) ? ' <button class="link" data-page="releases">Open the page</button>' : ''}</p>${S.update ? `<button class="btn go" data-install>Restart to version ${esc(S.update)}</button>` : `<button class="btn" data-check${S.checking ? ' disabled' : ''}>Check now</button>`}</div>` },

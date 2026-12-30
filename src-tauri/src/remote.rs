@@ -41,7 +41,7 @@ pub const LEFT: &[&str] = &[
     // Carriers and parcels
     "track_now", "track_page", "track_number", "address_decide", "carriers_now", "carrier_link", "carrier_unlink",
     // Stores, and what they are told
-    "store_link", "store_unlink", "stock_now", "stock_look", "stock_send", "stock_off", "stock_parts", "ebay_begin", "ebay_finish", "ebay_send", "sync", "mark_shipped",
+    "store_link", "store_unlink", "site_kind", "stock_now", "stock_look", "stock_send", "stock_off", "stock_parts", "ebay_begin", "ebay_finish", "ebay_send", "sync", "mark_shipped",
     // Practice orders
     "practice", "practice_flow", "practice_now",
     // Files and pictures from this computer
@@ -50,6 +50,8 @@ pub const LEFT: &[&str] = &[
     "tag_gone", "rule_try", "rules_run",
     // What was ordered, and what kits are made of
     "buy_add", "buy_end", "kit_set",
+    // Emails to buyers
+    "mail_now", "mail_link", "mail_unlink", "mail_auto", "mail_page", "mail_words", "mail_send", "mail_try",
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper
@@ -60,9 +62,9 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
-    "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
+    "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_site",
 ];
 
 fn looks(all: HashMap<String, String>) -> HashMap<String, String> {
@@ -73,7 +75,7 @@ fn looks(all: HashMap<String, String>) -> HashMap<String, String> {
 fn veiled(mut all: Vec<Order>, addresses: bool) -> Vec<Order> {
     if !addresses {
         for o in &mut all {
-            for part in [&mut o.to.street1, &mut o.to.street2, &mut o.to.zip, &mut o.to.phone] {
+            for part in [&mut o.to.street1, &mut o.to.street2, &mut o.to.zip, &mut o.to.phone, &mut o.mail] {
                 part.clear();
             }
         }

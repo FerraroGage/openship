@@ -12,10 +12,9 @@ async function start() {
     draw();
     appBar();
     news();
-    await relink();
-    await getBuys();
-    S.pack = await invoke('pack_view');
-    S.voices = await invoke('voices');
+    // The rest is asked for side by side, because some of it takes a moment.
+    const get = (what, how) => invoke(what).then(how);
+    await Promise.all([relink(), getBuys(), get('pack_view', x => { S.pack = x; }), get('voices', x => { S.voices = x; })]);
     if (!S.dialog) draw();
   } catch (e) {
     $('#app').innerHTML = `<div class="empty text" style="grid-column:1/-1">${esc(e)}</div>`;
@@ -31,7 +30,11 @@ A.later = () => { S.told = S.update; news(); };
 listen('update-ready', e => { S.update = e.payload; news(); if (calm()) draw(); });
 // A phone changed something in the list.
 listen('items', async () => { await reload(); await getBuys(); if (calm()) draw(); });
-listen('orders', async () => { await getOrders(); if (calm()) draw(); });
+// With thousands of orders, going through all of them after every box would keep a small computer busy. The Pack page
+// has its own list, so there it can wait a little.
+let later = 0;
+const freshOrders = async () => { clearTimeout(later); later = 0; await getOrders(); if (calm()) draw(); };
+listen('orders', () => { if (S.view === 'pack' && S.pack?.run && S.orders.length > 1500) later ||= setTimeout(freshOrders, 30000); else return freshOrders(); });
 listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if (S.setup || S.view !== 'pack' || S.dialog) return;
   // What is half typed stays where it is.
   const a = document.activeElement, half = a?.id === 'typed' || a?.id === 'w' ? [a.id, a.value] : null;
@@ -39,7 +42,7 @@ listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if 
   const b = half && document.getElementById(half[0]);
   if (b && half[1]) b.value = half[1];
 });
-listen('level', e => { const l = $('#lvl'); if (l) l.style.width = `${Math.min(100, e.payload * 170)}%`; });
+listen('level', e => { const l = $('#lvl'); if (l) l.style.transform = `scaleX(${Math.min(1, e.payload * 1.7)})`; });
 listen('fetched', e => { S.got = e.payload; if (S.setup) return seeGot(); const b = $('#gotbar'); if (b) { b.style.width = `${e.payload[0] / e.payload[1] * 100}%`; $('#gottext').textContent = `${Math.round(e.payload[0] / 1e6)} of ${Math.round(e.payload[1] / 1e6)} MB`; } });
 listen('saved', e => say(`Saved as a PDF: ${e.payload}`));
 start();

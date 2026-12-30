@@ -143,8 +143,10 @@ struct Kokoro(OfflineTts);
 impl Kokoro {
     fn new(files: &Path) -> Result<Kokoro> {
         let d = files.join(KOKORO);
+        crate::slim::folder(&d);
         let mut c = OfflineTtsConfig::default();
         c.model.kokoro = OfflineTtsKokoroModelConfig { model: at(d.join("model.onnx")), voices: at(d.join("voices.bin")), tokens: at(d.join("tokens.txt")), lexicon: at(d.join("lexicon-us-en.txt")), ..Default::default() };
+        c.model.provider = crate::slim::way(files);
         // It has more to work out than the others, so it gets more of the processor.
         c.model.num_threads = std::thread::available_parallelism().map_or(2, |n| n.get() * 3 / 4).clamp(2, 6) as i32;
         if !d.join("model.onnx").is_file() {
@@ -168,8 +170,10 @@ struct Filed(OfflineTts, bool);
 impl Filed {
     fn new(d: &Path) -> Result<Filed> {
         let list = d.join("lexicon.txt").is_file();
+        crate::slim::folder(d);
         let mut c = OfflineTtsConfig::default();
         c.model.vits = OfflineTtsVitsModelConfig { model: at(d.join("model.onnx")), tokens: at(d.join("tokens.txt")), lexicon: if list { at(d.join("lexicon.txt")) } else { None }, ..Default::default() };
+        c.model.provider = d.parent().and_then(crate::slim::way);
         c.model.num_threads = threads(4);
         Ok(Filed(OfflineTts::create(&c).context("This voice couldn't start. Remove it and add it again.")?, list))
     }
@@ -479,7 +483,7 @@ impl Drop for Doing {
 
 fn keep(fresh: &Mutex<VecDeque<(Key, Arc<Vec<f32>>)>>, key: Key, s: Arc<Vec<f32>>) {
     let mut f = fresh.lock().unwrap();
-    if f.len() > 60 {
+    if f.len() >= 20 {
         f.pop_front();
     }
     f.push_back((key, s));
@@ -512,7 +516,7 @@ impl Booth {
             all.push_back(e);
         } else {
             all.push_back((name.into(), load(&self.places, name)?));
-            // Each of them takes a few hundred megabytes of memory.
+            // Each of them takes room in memory.
             if all.len() > 2 {
                 all.pop_front();
             }
