@@ -1168,7 +1168,7 @@ mod tests {
             let all = online::search(s.id, "", "", 1).unwrap();
             let one = online::search(s.id, "calm", "", 1).unwrap();
             assert!(all.len() == 4 && one.len() == 1 && s.linked(), "{all:?}");
-            assert_eq!(online::name_of(s.id, &one[0].id).unwrap(), "Calm reader");
+            assert_eq!(online::name_of(s.id, &one[0].id).unwrap().0, "Calm reader");
             assert!(online::name_of(s.id, "0123456789abcdef0123").unwrap_err().to_string().contains("doesn't know"));
             // The free Fish voice has one speed, so the rest is made up for here.
             let t = Tone::new(&format!("{}:{}", s.id, one[0].id), 1.3, "3", "");
