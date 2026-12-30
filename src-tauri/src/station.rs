@@ -555,23 +555,9 @@ fn stack<T: Clone>(labels: Vec<T>, slips: Vec<T>, copies: usize) -> Vec<T> {
     labels.into_iter().flat_map(|l| std::iter::repeat_n(l, copies.clamp(1, 5)).chain(slips.next()).collect::<Vec<_>>()).collect()
 }
 
-/// What to listen for: somebody's own words, and what is on the table.
-fn expected_with(table: Vec<String>) -> Vec<String> {
-    let mut all = words::own_hot();
-    all.extend(table);
-    all
-}
-fn expected(run: Option<&Run>) -> Vec<String> {
-    expected_with(run.map(Run::hot).unwrap_or_default())
-}
-
-/// Takes in somebody's own words again, after they changed.
+/// Takes in again which words were switched off.
 pub fn learn(s: &App) {
-    words::learn(&setting(s, "ownWords"));
-    let all = expected(s.station.run.lock().unwrap().as_ref());
-    if let Some(v) = &*s.station.voice.lock().unwrap() {
-        v.names(&all);
-    }
+    words::silence(&setting(s, "wordsOff"));
 }
 
 /// Starts packing with these orders, or with everything that is ready.
@@ -586,7 +572,7 @@ pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     let first = run.start();
     let hidden = secrets(&s);
     if let Some(v) = &*s.station.voice.lock().unwrap() {
-        v.names(&expected(Some(&run)));
+        v.names(&run.hot());
         v.secrets(hidden);
     }
     *s.station.run.lock().unwrap() = Some(run);
@@ -611,7 +597,7 @@ pub fn arrived(app: &AppHandle) {
     if let (Some(v), Some(h)) = (&*s.station.voice.lock().unwrap(), hidden) {
         // New buyers are kept from online voices before anything is said about them.
         v.secrets(h);
-        v.names(&expected_with(hot));
+        v.names(&hot);
     }
     let said = next.iter().any(|d| matches!(d, Do::Say(_)));
     carry_out(app, next);
@@ -703,13 +689,7 @@ pub fn heard(app: &AppHandle, text: &str, keys: &[String], secs: f32, over: &str
             }
             obey(app, c);
         }
-        // Nothing happens while it waits, but short words stand on the page, so that they can be taught.
-        _ if paused => {
-            if !text.is_empty() && words::plain(&text).split(' ').count() <= 4 {
-                note(app, &text, "nothing");
-                show(app);
-            }
-        }
+        _ if paused => {}
         Heard::Ask(a) => {
             note(app, &text, "done");
             if over.is_empty() {
@@ -838,7 +818,9 @@ pub fn voice_on(app: &AppHandle, listen: bool) -> Result<()> {
         return Ok(());
     }
     v.secrets(secrets(&s));
-    v.names(&expected(s.station.run.lock().unwrap().as_ref()));
+    if let Some(r) = &*s.station.run.lock().unwrap() {
+        v.names(&r.hot());
+    }
     *s.station.voice.lock().unwrap() = Some(v);
     s.station.listening.store(listen, SeqCst);
     s.station.trouble.lock().unwrap().clear();

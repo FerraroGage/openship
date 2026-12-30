@@ -260,15 +260,6 @@ try:
         a.shot("bench")
         a.click("[data-bench='']")
         wait("the voice to go off", lambda: not a.pack()["voice"])
-        # The same for somebody's own words: what it hears goes into the box
-        a.js("A.mywords()")
-        a.click("[data-wordhear]")
-        wait("it to listen", lambda: a.js("return S.ears.bench"), 40)
-        play(f"{clips}/stray.wav")
-        eq("own words can be spoken in", wait("the words", lambda: a.js("return document.querySelector('#k-say').value"), 14), lambda t: len(t) > 5)
-        a.shot("words-heard")
-        a.click("[data-shut]")
-        wait("the voice to go off", lambda: not a.pack()["voice"])
         eq("no order was touched", a.js("return getOrders().then(()=>JSON.stringify(S.orders.map(o=>[o.status,o.packed,o.label.state])))"), before)
 
     # Packing by voice

@@ -265,12 +265,9 @@ A headset works best. With speakers, the app leaves its own voice out of what it
 
 **What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings**, **Voice**, and on a phone under **More**.
 
-### Your own words
+### Turning words off
 
-Under **Settings, Voice, Your own words** you add what you want to say, like "let's rock" for keep going or "paper time" for print labels. Type it, or press **Say it into the microphone instead** and it fills in what it heard. When something you say on the Pack page isn't understood, **Teach it** stands beside it.
-
-- The usual words keep working too, and yours can't replace one that means something else.
-- Printing needs at least two words, and paying keeps its own words, so that normal talk never sets them off.
+**Settings, Voice, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
 
 ### Microphone and speakers
 

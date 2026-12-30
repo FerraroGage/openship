@@ -53,7 +53,7 @@ const micChip = p => {
   if (S.far && !far || !S.far && !S.voices?.ready) return '';
   return `<button class="btn micchip${on ? ' on' : ''}" ${far ? `data-talk="${on ? '' : 1}"` : on ? 'data-quiet' : 'data-listen="1"'} aria-pressed="${on}"${busy ? ' disabled' : ''}>${icon('mic')}${busy ? 'Starting…' : on ? 'Listening' : 'Voice'}</button>`;
 };
-const heard = p => p.heard.length ? p.heard.slice(0, 3).map(h => `<p class="said ${h.did}"><b>“${esc(h.text)}”</b>${h.did === 'nothing' ? `<span class="dim sm">not for me</span> ${teachLink(h.text)}` : h.did === 'helper' ? `<span class="dim sm">${p.thinking && h === p.heard[0] ? 'asking the helper…' : 'helper'}</span>` : ''}</p>`).join('') : '';
+const heard = p => p.heard.length ? p.heard.slice(0, 3).map(h => `<p class="said ${h.did}"><b>“${esc(h.text)}”</b>${h.did === 'nothing' ? `<span class="dim sm">not for me</span>` : h.did === 'helper' ? `<span class="dim sm">${p.thinking && h === p.heard[0] ? 'asking the helper…' : 'helper'}</span>` : ''}</p>`).join('') : '';
 
 const voiceCard = () => {
   const v = S.voices, p = S.pack;

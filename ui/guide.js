@@ -56,16 +56,17 @@ S.wq = '';
 const guideRows = () => {
   const esc = s => String(s).replace(/'/g, '’').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const words = S.wq.toLowerCase().split(/\s+/).filter(Boolean), hit = (...t) => words.every(w => t.flat().join(' ').toLowerCase().includes(w));
+  const off = wordsOff();
   const low = l => esc(l.map(x => x[0].toLowerCase() + x.slice(1)).join(', ').replace(/\bi('m| )/g, 'I$1').replace(/\b(usps|ups|dhl)\b/gi, x => x.toUpperCase()));
   // A few stand there, and the rest is one press away. A search shows the ones that it found.
   const more = (c, words) => { const got = words.length ? c.filter(x => words.every(w => x.toLowerCase().includes(w))) : [], few = got.length ? got : c.slice(0, 6), rest = c.filter(x => !few.includes(x)); return `<small>Also: ${low(few)}</small>${rest.length ? `<details><summary>${rest.length} more</summary><small>${low(rest)}</small></details>` : ''}`; };
-  const say = GUIDE.map(([title, rows]) => { const r = rows.filter(([a, b, c]) => hit(title, a, b, c)); return r.length ? `<h3>${title}</h3><dl>${r.map(([a, b, c]) => `<div><dt>“${esc(a)}”</dt><dd>${esc(b)}${more(c, words)}</dd></div>`).join('')}</dl>` : ''; }).join('');
+  const say = GUIDE.map(([title, rows]) => { const r = rows.filter(([a, b, c]) => hit(title, a, b, c)); return r.length ? `<h3>${title}</h3><dl>${r.map(([a, b, c]) => { const on = [a, ...c].filter(w => !off.has(plainWords(w))); return on.length ? `<div><dt>“${esc(on[0])}”</dt><dd>${esc(b)}${on.length > 1 ? more(on.slice(1), words) : ''}</dd></div>` : `<div class="dim"><dt>“${esc(a)}”</dt><dd>${esc(b)}<small>Turned off</small></dd></div>`; }).join('')}</dl>` : ''; }).join('');
   const terms = TERMS.filter(t => hit('On the screen', t));
   return say + (terms.length ? `<h3>Words on the screen</h3><dl>${terms.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : '') || `<p class="empty">Nothing matches “${esc(S.wq)}”.</p>`;
 };
 D.guide = () => `<div class="split"><h2>What you can say</h2><button class="btn sq" data-shut aria-label="Close">${icon('close')}</button></div>
   <p class="dim" style="margin-top:4px">Say only the command and nothing else, so normal talk never sets it off. “Please” and “okay” are fine. You can type all of these too.</p>
-  <p class="sm" style="margin-top:8px"><button class="link" data-mywords>${ownWords().length ? 'Your own words' : 'Add your own words'}</button>${ownWords().length ? `<span class="dim">: ${esc(ownWords().map(w => `“${w.say}”`).join(', '))}</span>` : ''}</p>
+  ${S.far ? '' : `<p class="sm" style="margin-top:8px"><button class="link" data-wordsoff>Turn some off</button>${wordsOff().size ? `<span class="dim">. ${offSays()}</span>` : ''}</p>`}
   <input id="wq" type="search" placeholder="Search" aria-label="Search the words" value="${esc(S.wq)}" autocomplete="off" spellcheck="false"><div id="wrows">${guideRows()}</div>
   <p class="dim sm" style="margin-top:14px">For anything else, start with “computer”. That needs an AI helper, which you can connect in Settings.</p>`;
 A.guide = () => { S.wq = ''; S.dialog = { kind: 'guide' }; draw(); };

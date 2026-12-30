@@ -4,7 +4,6 @@
 //! does nothing. Anything that spends money has its own words, which only count right after a price was read out.
 
 use crate::carriers::Carrier;
-use serde::{Deserialize, Serialize};
 use std::sync::RwLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
@@ -103,73 +102,51 @@ fn once(s: &str) -> &str {
     s
 }
 
-/// Words that somebody picked for themselves. They mean the same as something that is known already.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Own {
-    pub say: String,
-    /// The first line of its row in ui/guide.js, like "Keep going".
-    #[serde(rename = "as")]
-    pub means: String,
+/// Phrases that were switched off in Settings, the way `plain` writes them.
+#[cfg(not(test))]
+static OFF: RwLock<Vec<String>> = RwLock::new(vec![]);
+// Tests run side by side, so each gets a list of its own.
+#[cfg(test)]
+thread_local!(static OFF: RwLock<Vec<String>> = const { RwLock::new(vec![]) });
+
+fn with_off<T>(f: impl FnOnce(&RwLock<Vec<String>>) -> T) -> T {
+    #[cfg(not(test))]
+    return f(&OFF);
+    #[cfg(test)]
+    OFF.with(f)
 }
 
-static OWN: RwLock<Vec<Own>> = RwLock::new(vec![]);
-
-fn own() -> std::sync::RwLockReadGuard<'static, Vec<Own>> {
-    OWN.read().unwrap_or_else(|e| e.into_inner())
+/// Takes the phrases to leave alone from the settings.
+pub fn silence(all: &str) {
+    let list: Vec<String> = serde_json::from_str(all).unwrap_or_default();
+    with_off(|o| *o.write().unwrap_or_else(|e| e.into_inner()) = list.iter().map(|s| plain(s)).collect());
 }
 
-/// What somebody's own words stand for.
-fn stands_for(s: &str) -> Option<String> {
-    own().iter().find(|o| plain(&o.say) == s).map(|o| o.means.clone())
+/// How the listener writes some phrases down, and what was said. Switching one off takes these along.
+fn meant(s: &str) -> String {
+    match s {
+        "paws" | "boss" => "pause".into(),
+        "cancels" | "canceled" | "cancelled" => "cancel".into(),
+        "nevermind" => "never mind".into(),
+        "pact" => "packed".into(),
+        "all pact" | "all pack" => "all packed".into(),
+        "un pause" | "unpaused" | "un paused" | "on pause" | "unpausing" => "unpause".into(),
+        "un pause it" => "unpause it".into(),
+        "started again" => "start again".into(),
+        "and break" => "end break".into(),
+        "and the break" => "end the break".into(),
+        "pick up where we leapt off" => "pick up where we left off".into(),
+        "i miss that" => "i missed that".into(),
+        "at it" | "at them" | "at all of them" | "at all of those" => s.replacen("at", "add", 1),
+        _ => s.split(' ').map(|w| match w { "by" | "bye" => "buy", "paid" => "pay", w => w }).collect::<Vec<_>>().join(" "),
+    }
 }
 
-/// Takes the list from the settings. Lines that wouldn't be let in today are left out.
-pub fn learn(all: &str) {
-    let mut good: Vec<Own> = vec![];
-    for o in serde_json::from_str::<Vec<Own>>(all).unwrap_or_default() {
-        if let Ok(o) = fits(&o.say, &o.means, &good) {
-            good.push(o);
-        }
-    }
-    *OWN.write().unwrap_or_else(|e| e.into_inner()) = good;
-}
-
-/// The words for the listener to expect. It only knows plain letters.
-pub fn own_hot() -> Vec<String> {
-    own().iter().filter(|o| o.say.chars().all(|c| c.is_ascii_alphabetic() || c == ' ' || c == '\'')).map(|o| { let mut c = o.say.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect()) }).collect()
-}
-
-/// Whether these words can stand for that. `had` are the ones that are there already.
-pub fn fits(typed: &str, means: &str, had: &[Own]) -> Result<Own, String> {
-    let say = plain(typed);
-    let n = say.split(' ').count();
-    if say.chars().filter(|c| c.is_alphabetic()).count() < 2 {
-        return Err("Type the words you want to say.".into());
-    }
-    if n > 8 || say.len() > 60 {
-        return Err("Keep it to eight words, so that it is heard right.".into());
-    }
-    let is = known(&plain(means));
-    match is {
-        Heard::Nothing | Heard::Free(_) => return Err("Pick what it should do.".into()),
-        Heard::Do(Cmd::Buy) => return Err("Paying keeps its own words, so that nothing is bought by accident.".into()),
-        Heard::Do(Cmd::Print) if n < 2 => return Err("Use at least two words for printing, so that talk doesn't set it off.".into()),
-        _ => {}
-    }
-    let now = known(&say);
-    if now == is {
-        return Err(format!("“{say}” does that already."));
-    }
-    if matches!(now, Heard::Do(_)) || matches!(&now, Heard::Ask(a) if !matches!(a, Ask::Find(_))) {
-        return Err(format!("“{say}” already means something else."));
-    }
-    if had.iter().any(|o| plain(&o.say) == say) {
-        return Err(format!("“{say}” is on your list already."));
-    }
-    // It stands on the list the way it was typed.
-    let shown = typed.trim().trim_end_matches(['.', '!', '?', ',']).replace('\u{2019}', "'");
-    Ok(Own { say: shown.split_whitespace().collect::<Vec<_>>().join(" "), means: means.trim().into() })
+fn off(s: &str) -> bool {
+    with_off(|o| {
+        let all = o.read().unwrap_or_else(|e| e.into_inner());
+        !all.is_empty() && all.contains(&meant(s))
+    })
 }
 
 /// The words around a command are taken off one by one, until what is left is known.
@@ -184,12 +161,17 @@ fn bare<T>(said: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
     }
 }
 
-fn built_in(said: &str) -> Option<Cmd> {
-    bare(said, |s| COMMANDS.iter().find(|c| c.1.contains(&s)).map(|c| c.0))
+fn phrase(said: &str) -> Option<(Cmd, bool)> {
+    bare(said, |s| COMMANDS.iter().find(|c| c.1.contains(&s)).map(|c| (c.0, off(s))))
 }
 
 pub fn command(said: &str) -> Option<Cmd> {
-    built_in(said).or_else(|| built_in(&plain(&bare(said, stands_for)?)))
+    phrase(said).filter(|p| !p.1).map(|p| p.0)
+}
+
+/// A command, but one that was switched off.
+fn silent(said: &str) -> bool {
+    phrase(said).is_some_and(|p| p.1)
 }
 
 /// "twelve", "one zero four two", "ten forty two" and "1042".
@@ -361,26 +343,20 @@ fn ask(s: &str) -> Option<Ask> {
 /// Words that show that a sentence is about the work on the table.
 const WORK: &[&str] = &["order", "orders", "label", "labels", "box", "boxes", "pack", "packing", "package", "packages", "ship", "shipping", "postage", "weight", "weigh", "weighs", "ounces", "pounds", "group", "groups", "printer", "tracking", "usps", "ups", "fedex", "customer", "buyer", "envelope", "mailer"];
 
-/// What a sentence means without anybody's own words.
-fn known(s: &str) -> Heard {
-    built_in(s).map(Heard::Do).or_else(|| ask(s).map(Heard::Ask)).unwrap_or(Heard::Nothing)
-}
-
 /// `named` holds words from the names of the things being packed.
 pub fn understand(text: &str, named: &[String]) -> Heard {
     let s = plain(text);
     if s.is_empty() {
         return Heard::Nothing;
     }
-    if let Some(c) = built_in(&s) {
-        return Heard::Do(c);
-    }
-    if let Some(m) = bare(&s, stands_for) {
-        return known(&plain(&m));
+    match phrase(&s) {
+        Some((c, false)) => return Heard::Do(c),
+        Some(_) => return Heard::Nothing,
+        None => {}
     }
     // "Unpause" has only one meaning, so it may have a few words around it.
     let few: Vec<&str> = s.split(' ').collect();
-    if few.len() <= 5 && (few.iter().any(|w| w.starts_with("unpaus")) || few.windows(2).any(|w| w[0] == "un" && w[1].starts_with("paus"))) && !few.iter().any(|w| matches!(*w, "dont" | "not" | "never" | "didnt" | "why" | "who")) {
+    if few.len() <= 5 && !off("unpause") && (few.iter().any(|w| w.starts_with("unpaus")) || few.windows(2).any(|w| w[0] == "un" && w[1].starts_with("paus"))) && !few.iter().any(|w| matches!(*w, "dont" | "not" | "never" | "didnt" | "why" | "who")) {
         return Heard::Do(Cmd::Continue);
     }
     let called = s.strip_prefix("hey computer ").or_else(|| s.strip_prefix("okay computer ")).or_else(|| s.strip_prefix("computer "));
@@ -398,6 +374,9 @@ pub fn understand(text: &str, named: &[String]) -> Heard {
 /// pause" or "I'm pause".
 pub fn wakes(text: &str, keys: &[String]) -> bool {
     let s = plain(text);
+    if off("unpause") || silent(&s) {
+        return false;
+    }
     let w: Vec<&str> = s.split(' ').collect();
     let quick = keys.iter().any(|k| k == "unpause");
     let at = w.iter().position(|x| matches!(*x, "pause" | "paused" | "pauses" | "pausing" | "paws" | "pose" | "pas" | "pass"));
@@ -410,7 +389,7 @@ pub fn wakes(text: &str, keys: &[String]) -> bool {
 /// better at those, so it may fill in for commands that do no harm. It never prints and never pays.
 pub fn decide(text: &str, keys: &[String], secs: f32, named: &[String]) -> Heard {
     let h = understand(text, named);
-    if h != Heard::Nothing || secs > 1.4 || plain(text).split(' ').count() > 3 {
+    if h != Heard::Nothing || silent(&plain(text)) || secs > 1.4 || plain(text).split(' ').count() > 3 {
         return h;
     }
     let mut all: Vec<Cmd> = keys.iter().filter_map(|k| command(k)).collect();
@@ -452,7 +431,7 @@ mod tests {
 
     #[test]
     fn commands_count_only_on_their_own() {
-        for (s, c) in [("Skip.", Cmd::Skip), ("Okay, skip this one please.", Cmd::Skip), ("Pause!", Cmd::Pause), ("Print labels, print labels.", Cmd::Print), ("Go back", Cmd::Back), ("Yes, buy them.", Cmd::Buy), ("Paid for the labels.", Cmd::Buy), ("Yes, paid for them", Cmd::Buy), ("Pay the labels", Cmd::Buy), ("All packed.", Cmd::Next), ("Keep going", Cmd::Continue), ("Okay, hold on a second.", Cmd::Pause), ("Stop!", Cmd::Pause), ("Give me a minute please", Cmd::Pause), ("I'll be right back.", Cmd::Pause), ("Un-pause.", Cmd::Continue), ("Okay, I'm back now.", Cmd::Continue), ("Alright, let's go", Cmd::Continue), ("Back to work.", Cmd::Continue), ("Say that again?", Cmd::Repeat), ("Yes, add them.", Cmd::Add), ("Okay add the new orders please", Cmd::Add), ("Not now.", Cmd::Later)] {
+        for (s, c) in [("Skip.", Cmd::Skip), ("Okay, skip this one please.", Cmd::Skip), ("Pause!", Cmd::Pause), ("Print labels, print labels.", Cmd::Print), ("Go back", Cmd::Back), ("Yes, buy them.", Cmd::Buy), ("Paid for the labels.", Cmd::Buy), ("Paid for them", Cmd::Buy), ("Pay the labels", Cmd::Buy), ("All packed.", Cmd::Next), ("Keep going", Cmd::Continue), ("Okay, hold on a second.", Cmd::Pause), ("Stop!", Cmd::Pause), ("Give me a minute please", Cmd::Pause), ("I'll be right back.", Cmd::Pause), ("Un-pause.", Cmd::Continue), ("Okay, I'm back now.", Cmd::Continue), ("Alright, let's go", Cmd::Continue), ("Back to work.", Cmd::Continue), ("Say that again?", Cmd::Repeat), ("Yes, add them.", Cmd::Add), ("Okay add the new orders please", Cmd::Add), ("Not now.", Cmd::Later)] {
             assert_eq!(u(s), Heard::Do(c), "{s}");
         }
         for s in ["Did you skip lunch today?", "My back hurts.", "He said to pause the movie and continue later.", "I sprinted labelled boxes", "Yeah I know, it's done already, I told him yesterday.", "the next one is on me", "I'll be back", "Print", "Buy", "I would buy it if I had the money", "I paid for the labels yesterday", "She paid for them", "no way", "add them to the invoice", "did you add them", "can we add it up", "not now I am on the phone", "add", "stop it that tickles", "wait for me at the door", "one second it was here and then it was gone", "I'm here for the package", "go ahead and take my car", "the lunch break was too short"] {
@@ -483,20 +462,16 @@ mod tests {
         assert!(wakes("", &["unpause".into()]) && wakes("Pause it", &["unpause".into()]) && !wakes("did you pause the movie before you left", &["unpause".into()]));
     }
 
-    /// The only test that teaches words, because they are kept for the whole app.
     #[test]
-    fn learns_words() {
-        let why = |a: &str, b: &str| fits(a, b, &[]).unwrap_err();
-        assert!(why("money time", "Pay for the labels").contains("Paying keeps") && why("paper", "Print labels").contains("two words") && why("Unpause!", "Keep going").contains("already") && why("skip it", "Keep going").contains("something else"));
-        assert!(why(" ?", "Pause").contains("Type") && why("pizza rolls", "Fly away").contains("Pick") && why("a b c d e f g h i", "Pause").contains("eight") && why("how many are left", "Pause").contains("something else"));
-        learn(r#"[{"say":"Pizza rolls!","as":"Keep going"},{"say":"paper time","as":"Print labels"},{"say":"shelf check","as":"Where is it?"},{"say":"skip","as":"Pause"},{"say":"gold rush","as":"Buy them"},{"say":"find the tape gun","as":"Pause"},{"say":"señor","as":"Next"}]"#);
-        assert_eq!((u("Okay, pizza rolls please."), u("Paper time"), u("Shelf check?")), (Heard::Do(Cmd::Continue), Heard::Do(Cmd::Print), Heard::Ask(Ask::Where)));
-        assert_eq!((u("skip"), u("I want pizza rolls for lunch"), command("pizza rolls"), u("Gold rush")), (Heard::Do(Cmd::Skip), Heard::Nothing, Some(Cmd::Continue), Heard::Nothing));
-        assert_eq!((u("find the tape gun"), u("Señor.")), (Heard::Do(Cmd::Pause), Heard::Do(Cmd::Next)));
-        // Quiet, so the small listener may only do harmless things.
-        assert_eq!(decide("", &["paper time".into()], 0.8, &[]), Heard::Nothing);
-        assert_eq!(own_hot(), ["Pizza rolls", "Paper time", "Shelf check", "Find the tape gun"]);
-        learn("");
+    fn leaves_words_alone() {
+        silence(r#"["Lunch break","Finished","Scratch that","Pay for them","Print those labels","End the break"]"#);
+        for s in ["Lunch break.", "Okay, lunch break", "Finished!", "Scratch that", "Yes, paid for them", "Print those labels", "and the break", "End the break"] {
+            assert_eq!(u(s), Heard::Nothing, "{s}");
+        }
+        assert_eq!(decide("Finished", &["next".into()], 0.8, &[]), Heard::Nothing);
+        assert_eq!((u("I'm finished"), u("Break time"), u("Print that label")), (Heard::Do(Cmd::Next), Heard::Do(Cmd::Pause), Heard::Do(Cmd::Print)));
+        silence("");
+        assert_eq!(u("Lunch break"), Heard::Do(Cmd::Pause));
     }
 
     #[test]
@@ -524,11 +499,10 @@ mod tests {
                 told.insert(plain(s));
             }
         }
-        // Left out: the same sounds written down differently, which only the listener needs.
-        let odd = ["paws", "boss", "by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind", "un", "on pause", "unpaused", "unpausing", "started again", "and break", "and the break", "i miss that", "at it", "at them", "at all of them", "at all of those", "leapt"];
+        // The listener's own spellings aren't in it, but what they stand for is.
         for (_, ways) in COMMANDS {
-            for w in ways.iter().filter(|w| !odd.contains(w) && !w.split(' ').any(|x| odd.contains(&x))) {
-                assert!(told.contains(*w), "the guide doesn't have: {w}");
+            for w in *ways {
+                assert!(told.contains(*w) || told.contains(&meant(w)), "the guide doesn't have: {w}");
             }
         }
     }
