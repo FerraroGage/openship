@@ -50,6 +50,9 @@ pub struct Line {
     /// Where the store keeps its picture of the thing, when it says so. The screens only hear whether there is one.
     #[serde(skip_deserializing, serialize_with = "there")]
     pub image: String,
+    /// Whether the number on each one is noted before it ships.
+    #[serde(skip_deserializing)]
+    pub serials: bool,
     /// The parts that go into the box for it, when it is a kit.
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub inside: Vec<crate::shelf::Inside>,
@@ -152,6 +155,8 @@ pub struct Order {
     pub piece_of: i64,
     /// Whether other boxes were split off from this one.
     pub pieces: bool,
+    /// The numbers on the parts that went into it.
+    pub serials: Vec<crate::serials::Serial>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -261,23 +266,24 @@ impl Db {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM orders {a} ORDER BY placed DESC, id DESC"))?;
         let mut all: Vec<Order> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
         let mut q = self.conn.prepare(&format!(
-            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
+            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image,COALESCE(i.serials,'')='1' FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
         ))?;
         let mut lines: HashMap<i64, Vec<Line>> = HashMap::new();
         for l in q.query_map([], |r| {
-            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, inside: vec![] }))
+            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, serials: r.get(12)?, inside: vec![] }))
         })? {
             let (id, l): (i64, Line) = l?;
             lines.entry(id).or_default().push(l);
         }
         let mut q = self.conn.prepare("SELECT DISTINCT piece_of FROM orders WHERE piece_of<>0")?;
         let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let (mut tracks, mut doubts, mut backs, mut mails) = (self.tracks()?, self.doubts()?, self.backs()?, self.mails()?);
+        let (mut tracks, mut doubts, mut backs, mut mails, mut serials) = (self.tracks()?, self.doubts()?, self.backs()?, self.mails()?, self.serials()?);
         for o in &mut all {
             (o.track, o.check, o.back) = (tracks.remove(&o.id), doubts.remove(&o.id), backs.remove(&o.id));
             o.mails = mails.remove(&o.id).unwrap_or_default();
             o.lines = lines.remove(&o.id).unwrap_or_default();
             o.pieces = split.contains(&o.id);
+            o.serials = serials.remove(&o.id).unwrap_or_default();
         }
         self.open_kits(&mut all)?;
         Ok(all)

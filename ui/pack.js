@@ -13,6 +13,8 @@ const isIt = (s, x, code) => x.t ? isPart(s, x.t, code) : [x.p.partNo, ...(find(
 const isRight = (s, k) => { const n = scanOf(s), l = toScan(s).filter(x => x.k === k); return l.length > 0 && l.every(x => n.right.has(x.id)); };
 const scan = async code => {
   const r = S.pack.run, s = r.stops[r.at], now = scanOf(s), all = toScan(s), hits = all.filter(x => isIt(s, x, code));
+  // Not a part that is known anywhere here, and a serial number is still missing.
+  if (!hits.length && !exactly(code) && !r.stops.some(x => !x.done && toScan(x).some(t => isIt(x, t, code))) && await serialScan(s, code).catch(e => { say(String(e)); return true; })) return;
   let what = 'unknown', item = 0;
   now.bad = ''; now.stop = -1;
   if (hits.length) { hits.forEach(x => now.right.add(x.id)); what = now.right.size === all.length ? 'all' : 'right'; }
@@ -89,7 +91,7 @@ V.pack = () => {
   }
   const s = r.stops[r.at], left = sum(r.stops.filter(x => !x.done).map(x => x.boxes.length));
   const now = r.mode === 'finished' || !s ? `<section class="now"><div class="see"><h2 class="x">${left ? 'End of the list' : 'All packed'}</h2><p>${left ? `${many(r.stops.filter(x => !x.done).length, 'group')} left for later.` : 'Everything on this list is done.'}</p>${offer(p)}<div class="acts">${left ? '<button class="btn go" data-do="back">Go back to them</button>' : ''}<button class="btn${left ? '' : ' go'}" data-endpack>Finish</button></div></div></section>`
-    : `<section class="now"><div class="see"><div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}${r.quote?.service ? `, ${esc(r.quote.service)}` : ''}</span></div>${offer(p)}<h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}
+    : `<section class="now"><div class="see"><div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}${r.quote?.service ? `, ${esc(r.quote.service)}` : ''}</span></div>${offer(p)}<h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}${serialPack(s)}
       <div class="split" style="justify-content:flex-start;flex-wrap:wrap"><label for="w">Weight</label><input id="w" data-weigh="${esc(s.key)}" inputmode="decimal" style="width:90px" value="${weightBox(s.parcel?.ounces)}"><span class="dim">${inGrams() ? 'grams' : 'ounces'}${s.parcel ? `, in a ${sizeBox(s.parcel.long)} × ${sizeBox(s.parcel.wide)} × ${sizeBox(s.parcel.high)} ${inCm() ? 'cm' : 'in'} box` : ` for each box${partsWeigh(s)}`}</span></div>${scaleSpot()}
       ${onPage('packWho') ? `<div class="boxes sm">${s.boxes.slice(0, 8).map(b => `<span class="at">${logo(shopOfBox(b))}<span>${esc(b.no)} <span class="dim">${esc(b.name)}</span></span></span>`).join('')}${s.boxes.length > 8 ? `<span class="dim">and ${s.boxes.length - 8} more</span>` : ''}</div>` : ''}</div>${cmds(p)}</section>`;
   const onBoard = pref('packShows') === 'board';

@@ -32,6 +32,8 @@ pub struct Inside {
     pub name: String,
     pub part_no: String,
     pub place: String,
+    /// Whether the number on each one is noted before it ships.
+    pub serials: bool,
 }
 
 /// What was ordered from a supplier.
@@ -103,8 +105,8 @@ impl Db {
         if kits.is_empty() {
             return Ok(());
         }
-        let mut q = self.conn.prepare("SELECT id,name,part_no,place FROM items WHERE id IN (SELECT item FROM kits)")?;
-        let parts: HashMap<i64, Inside> = q.query_map([], |r| Ok((r.get(0)?, Inside { item: r.get(0)?, count: 0, name: r.get(1)?, part_no: r.get(2)?, place: r.get(3)? })))?.collect::<rusqlite::Result<_>>()?;
+        let mut q = self.conn.prepare("SELECT id,name,part_no,place,serials='1' FROM items WHERE id IN (SELECT item FROM kits)")?;
+        let parts: HashMap<i64, Inside> = q.query_map([], |r| Ok((r.get(0)?, Inside { item: r.get(0)?, count: 0, name: r.get(1)?, part_no: r.get(2)?, place: r.get(3)?, serials: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
         for l in orders.iter_mut().flat_map(|o| &mut o.lines) {
             if let Some(k) = kits.get(&l.item) {
                 l.inside = k.iter().filter_map(|p| parts.get(&p.item).map(|i| Inside { count: p.count, ..i.clone() })).collect();

@@ -48,7 +48,7 @@ const seen = () => {
   const words = S.oq.toLowerCase().split(/\s+/).filter(Boolean), whole = squash(S.oq), items = new Map(S.items.map(i => [i.id, i]));
   const list = ordersIn(S.tab).filter(o => {
     if (!words.length) return true;
-    const parts = o.lines.map(l => items.get(l.item)), nos = [...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
+    const parts = o.lines.map(l => items.get(l.item)), nos = [...(o.serials || []).map(s => s.no), ...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
     const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
     const flat = nos.toLowerCase().replace(/[-. ]/g, '');
     // Numbers are found with or without their dashes, even when typed with spaces.
@@ -178,7 +178,7 @@ function shipPanel(list) {
   const a = one && one.to, l = one && one.label;
   return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div><button class="btn sq" data-none aria-label="Close">${icon('close')}</button></div>
     <div class="sec">${what}</div>
-    ${boxPart(list, waiting)}
+    ${serialPart(one)}${boxPart(list, waiting)}
     ${l && l.state === 'bought' ? `<div class="sec"><h3>Label</h3><p>${esc(l.service)}, ${money(l.cost)}</p><p class="text">${esc(l.tracking)}</p><p class="dim sm">${l.told ? `${STORE[shopOf(one)] || 'The store'} has the tracking number.` : ['sample', 'file'].includes(one.store) ? 'Give the buyer this number on the site they bought from.' : one.again ? `${STORE[one.store]} still has the number of the label you cancelled. Put this one in there yourself.` : `Telling ${STORE[one.store]} soon.`}</p>${labelMore(one)}</div>` : one && labelMore(one) ? `<div class="sec"><h3>Label</h3>${labelMore(one)}</div>` : ''}
     ${one ? parcelPart(one) : ''}
     ${doorPart(list)}${buy}

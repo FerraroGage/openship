@@ -26,7 +26,7 @@ pub const OPEN: &[&str] = &[
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
     // Orders
-    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "parcel", "reprint",
+    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "parcel", "reprint", "serial_set",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
     // Its microphone and speaker instead of the ones here
@@ -182,6 +182,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "box_part" => crate::boxes::box_part(app.clone(), s, want(a, "id")?).and(done),
         "box_split" => crate::boxes::box_split(app.clone(), s, want(a, "id")?, want(a, "take")?).map(|v| json!(v)),
         "box_unsplit" => crate::boxes::box_unsplit(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
+        "serial_set" => crate::say(crate::serials::keep(app, &s, want(a, "id")?, want(a, "item")?, &want::<Vec<String>>(a, "nos")?)).and(done),
         "order_why" => crate::order_why(s, want(a, "id")?, want(a, "why")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),

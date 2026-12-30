@@ -263,7 +263,7 @@ const V = {
         ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
         ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.notes(o))}
       </div><div>
-        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>`, `<span id="stock">${stockWord(o)}</span>`)}
+        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
         ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
         ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
         ${sec('orders', 'Last orders', lastOrders(o.id))}

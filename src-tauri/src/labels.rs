@@ -386,6 +386,13 @@ pub fn slip(o: &Order) -> Vec<Op> {
             y += 13.0;
             ops.push(Op::Text(50.0, y, 9.5, Font::Plain, t));
         }
+        // Once for each part, also when two lines hold the same one.
+        let mine = |item: i64| item != 0 && (l.item == item || l.inside.iter().any(|p| p.item == item)) && !o.lines[..n].iter().any(|b| b.item == item || b.inside.iter().any(|p| p.item == item));
+        let nos: Vec<&str> = o.serials.iter().filter(|s| mine(s.item)).map(|s| s.no.as_str()).collect();
+        for t in wrap(&format!("Serial no. {}", nos.join(", ")), w - 76.0, 9.5, Font::Plain, 3).into_iter().filter(|_| !nos.is_empty()) {
+            y += 13.0;
+            ops.push(Op::Text(50.0, y, 9.5, Font::Plain, t));
+        }
     }
     ops
 }

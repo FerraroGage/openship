@@ -7,7 +7,7 @@
   const keyOf = lines => lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
   const settings = { auto: '0', mockup: '1', autoVoice: window.Phone?.ownSay ? '1' : '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
-  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', photo: '', sample: false, onEbay: false };
+  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', serials: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
     const id = next++;
     items.unshift({ ...empty, ...i, id, no: `WH-${1000 + id}`, deleted: null });
@@ -63,7 +63,7 @@
   let buys = [];
   const kits = () => {
     for (const i of items) if (i.kit?.length) i.count = Math.min(...i.kit.map(p => Math.floor((get(p.item)?.count || 0) / p.count)));
-    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place }; }); else delete l.inside; }
+    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place, serials: i.serials === '1' }; }); else delete l.inside; l.serials = get(l.item)?.serials === '1'; }
   };
   const keep = () => { before = structuredClone([items, history]); };
   const tidy = p => p.split(',').map(s => s.trim()).filter(Boolean).join(', ');
@@ -239,7 +239,7 @@
   const second = () => now().slice(0, -2) + String(new Date().getSeconds()).padStart(2, '0');
   const act = c => {
     if (!run) return;
-    const s = run.stops[run.at], was = sure; sure = '';
+    const s = run.stops[run.at], was = sure; let n; sure = '';
     if (c === 'add' || c === 'later') { if (waiting.length && run.mode !== 'paused') { if (c === 'add') put(); else { waiting = []; saying = 'Okay. They stay under Orders.'; } } return send(); }
     if (run.mode === 'paused') { if (c === 'continue') { run.mode = 'going'; read(); } return send(); }
     if (c === 'pause') { run.mode = 'paused'; saying = 'Paused.'; }
@@ -247,7 +247,7 @@
     else if (c === 'buy') saying = 'Labels cost nothing in the made-up shop. Just say print labels.';
     else if (c === 'back') { const n = run.mode === 'finished' ? Math.max(0, run.stops.findIndex(s => !s.done)) : run.at - 1; if (n < 0) saying = 'This is the first one.'; else { if (run.mode === 'finished') run.stops.forEach(s => { s.skipped = false; }); go(n); } }
     else if (c === 'skip') { s.skipped = true; onward(); }
-    else if (c === 'next' && s.labels === 'no' && was !== 'next') { sure = 'next'; saying = 'This one has no labels yet. To go on without them, say next again.'; }
+    else if (c === 'next' && was !== 'next' && ((n = left_(serialRows(s.boxes.map(b => order(b.id))))) || s.labels === 'no')) { sure = 'next'; const what = n === 1 ? 'a serial number is' : `${n} serial numbers are`; saying = s.labels !== 'no' ? `${what[0].toUpperCase()}${what.slice(1)} still missing. To go on without ${n === 1 ? 'it' : 'them'}, say next again.` : n ? `This one has no labels yet, and ${what} missing. To go on anyway, say next again.` : 'This one has no labels yet. To go on without them, say next again.'; }
     else if (c === 'next') { s.done = true; const at = second(); s.boxes.forEach(b => { Object.assign(order(b.id), { packed: true, packedAt: at }); }); onward(); }
     else if (c === 'print' && !s.parcel) saying = 'I don’t know what this box weighs. Type it in first.';
     else if (c === 'print') { s.labels = 'practice'; s.boxes.forEach(b => { Object.assign(order(b.id).label, { state: 'practice', at: second() }); }); saying = `Printing ${s.boxes.length} practice ${s.boxes.length === 1 ? 'label' : 'labels'}.`; news('pretend-print', s.boxes.map(b => b.id)); }
@@ -342,6 +342,7 @@
     rule_try: () => [], rules_run: () => real('runs your rules'),
     books_now: () => ({ want: { from: new Date().toISOString().slice(0, 8) + '01', monthly: false, money: 'Undeposited Funds', sales: 'Sales of Product Income', post: false, post_to: 'Shipping', post_from: '', cost: false, cost_to: 'Cost of Goods Sold', cost_from: 'Inventory Asset' }, plan: { entries: 0, orders: 0, sales: 0, fixes: 0, first: '', last: '', no_cost: 0, more: 0, file_at: '', file_orders: 0 } }), books_file: () => real('makes the file for QuickBooks'), books_undo: () => {}, scale_now: () => null, pickup_now: () => ({ good: 0, all: 0, coming: [] }), pickup_ask: () => real('asks USPS to come'), form_waits: () => 0, day_form: () => real('makes the USPS form'),
     pick_print: ({ ids }) => news('pretend-print', ids),
+    serial_set: ({ id, item, nos }) => { const o = order(id), l = nos.map(n => n.trim().toUpperCase()).filter(Boolean); if (new Set(l).size < l.length) throw `${l.at(-1)} is there already.`; const x = orders.find(x => x !== o && x.status !== 'cancelled' && !x.refunded && !x.why && x.serials?.some(s => s.item === item && l.includes(s.no))); if (x) throw `That number is already on order ${x.no}.`; o.serials = [...(o.serials || []).filter(s => s.item !== item), ...l.map(no => ({ item, no }))]; },
     order_note: ({ id, note }) => { order(id).note = note; },
     parcel: ({ key, parcel }) => { weigh(key, parcel); send(); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },
@@ -355,7 +356,7 @@
     stock_now: () => [], stock_look: () => real('asks your store'), stock_send: () => real('changes the counts'), stock_off: () => {}, stock_parts: () => 0,
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), etsy_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),
-    pack_view: view, pack_end: () => { run = null; waiting = []; shut(); send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.' }[what]; send(); },
+    pack_view: view, pack_end: () => { run = null; waiting = []; shut(); send(); }, pack_start: ({ ids }) => start(ids), pack_do: ({ what }) => act(what), pack_jump: ({ to }) => { go(to); send(); }, pack_scan: ({ what, item }) => { saying = { right: 'Right part.', all: 'That’s everything.', wrong: `Stop. That’s another part${item ? `, ${get(item).name}` : ''}.`, unknown: 'I don’t know that code.', noted: item ? `Noted, for ${order(item).to.name}.` : 'Noted.' }[what]; send(); },
     pack_type: ({ text }) => {
       hearIt(text);
     },

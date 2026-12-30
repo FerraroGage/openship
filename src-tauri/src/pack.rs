@@ -34,6 +34,8 @@ pub struct Box_ {
     pub name: String,
     pub town: String,
     pub store: String,
+    /// How many serial numbers are still missing.
+    pub lacks: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -102,6 +104,8 @@ pub enum Scan {
     All,
     Wrong,
     Unknown,
+    /// It was a serial number, and it is written down now.
+    Noted,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -388,7 +392,7 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     let mut out: Vec<Stop> = vec![];
     // Oldest first inside a group.
     for o in orders.iter().rev().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty()) {
-        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone() };
+        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o) };
         let labels = if o.label.state == "practice" { Labels::Practice } else { Labels::No };
         if let Some(s) = out.iter_mut().find(|s| s.key == o.key && s.labels == labels) {
             s.boxes.push(b);
@@ -743,10 +747,21 @@ impl Run {
                 if matches!(s.labels, Labels::Buying) {
                     return vec![self.say(self.either("One moment.", "The labels are still on their way. One moment."))];
                 }
-                if !s.has_labels() && sure != Some(Cmd::Next) {
-                    self.drop_quote();
+                let lacks: i64 = s.boxes.iter().map(|b| b.lacks).sum();
+                if (!s.has_labels() || lacks > 0) && sure != Some(Cmd::Next) {
                     self.sure = Some(Cmd::Next);
-                    return vec![self.say(self.either("No labels yet. Say next again.", "This one has no labels yet. To go on without them, say next again."))];
+                    let what = if lacks == 1 { "a serial number is".to_string() } else { format!("{} serial numbers are", count(lacks)) };
+                    // Everything that is missing at once, so that one more "next" is enough.
+                    let (short, long) = match (s.has_labels(), lacks) {
+                        (true, _) => (format!("{} missing.", upper(&what)), format!("{} still missing. To go on without {},", upper(&what), if lacks == 1 { "it" } else { "them" })),
+                        (_, 0) => ("No labels yet.".into(), "This one has no labels yet. To go on without them,".into()),
+                        _ => (format!("No labels yet, and {what} missing."), format!("This one has no labels yet, and {what} missing. To go on anyway,")),
+                    };
+                    if !s.has_labels() {
+                        self.drop_quote();
+                        self.sure = Some(Cmd::Next);
+                    }
+                    return vec![self.say(self.either(&format!("{short} Say next again."), format!("{long} say next again.")))];
                 }
                 let i = self.at;
                 self.stops[i].done = true;
@@ -796,6 +811,8 @@ impl Run {
             Scan::Wrong if name.is_empty() => "Stop. That's another part.".into(),
             Scan::Wrong => format!("Stop. That's another part, {}.", short(name)),
             Scan::Unknown => "I don't know that code.".into(),
+            Scan::Noted if name.is_empty() => "Noted.".into(),
+            Scan::Noted => format!("Noted, for {name}."),
         })]
     }
 
@@ -905,6 +922,13 @@ impl Run {
     pub fn changed(&mut self, order: i64) {
         if self.now().is_some_and(|s| s.boxes.iter().any(|b| b.id == order)) {
             self.drop_quote();
+        }
+    }
+
+    /// A serial number was noted or taken away.
+    pub fn lacks(&mut self, order: i64, left: i64) {
+        for b in self.stops.iter_mut().flat_map(|s| &mut s.boxes).filter(|b| b.id == order) {
+            b.lacks = left;
         }
     }
 
@@ -1484,6 +1508,24 @@ mod tests {
         assert_eq!(said(&r.scanned(Scan::Unknown, "")), "I don't know that code.");
         r.mode = Mode::Finished;
         assert_eq!(r.scanned(Scan::Wrong, "Belt"), vec![]);
+    }
+
+    #[test]
+    fn asks_once_for_a_missing_serial_number() {
+        let mut r = Run::new(&[]);
+        let o: Vec<Order> = (1..=2).map(|id| Order { id, status: "ready".into(), key: "k".into(), label: crate::orders::Label { state: "practice".into(), ..Default::default() }, lines: vec![crate::orders::Line { name: "Pump".into(), item: 7, count: 2, serials: true, ..Default::default() }], ..Default::default() }).collect();
+        r.stops = stops(&o);
+        r.mode = Mode::Going;
+        assert_eq!(said(&r.command(Cmd::Next)), "Four serial numbers are still missing. To go on without them, say next again.");
+        r.lacks(1, 0);
+        r.lacks(2, 1);
+        assert_eq!(said(&r.command(Cmd::Repeat)), "Four serial numbers are still missing. To go on without them, say next again.");
+        assert_eq!(said(&r.command(Cmd::Next)), "A serial number is still missing. To go on without it, say next again.");
+        assert!(matches!(r.command(Cmd::Next)[0], Do::Packed(..)));
+        r.at = 0;
+        r.mode = Mode::Going;
+        r.stops[0].labels = Labels::No;
+        assert_eq!(said(&r.command(Cmd::Next)), "This one has no labels yet, and a serial number is missing. To go on anyway, say next again.");
     }
 
     #[test]

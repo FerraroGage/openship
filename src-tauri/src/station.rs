@@ -646,7 +646,11 @@ pub fn scanned(app: &AppHandle, what: Scan, item: i64) {
     if let Some(v) = &*s.station.voice.lock().unwrap() {
         v.hush();
     }
-    let name = s.with(|d| d.items_shown()).ok().and_then(|v| v.into_iter().find(|i| i.id == item)).map(|i| i.name).unwrap_or_default();
+    // For a serial number it is the order that it was noted for.
+    let name = match what {
+        Scan::Noted => s.with(|d| d.order(item)).map(|o| o.to.name).unwrap_or_default(),
+        _ => s.with(|d| d.items_shown()).ok().and_then(|v| v.into_iter().find(|i| i.id == item)).map(|i| i.name).unwrap_or_default(),
+    };
     let next = s.station.run.lock().unwrap().as_ref().map(|r| r.scanned(what, &name)).unwrap_or_default();
     carry_out(app, next);
 }
