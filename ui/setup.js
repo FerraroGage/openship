@@ -15,6 +15,7 @@ const STEPS = [
   { name: 'Try it', title: 'Say “print labels”', html: () => voiceReady() ? `<p class="dim">Nothing is printed yet. This only shows whether OpenShip understands you.</p><div id="benchbox">${tryBox()}</div>` : wait4('To try it, the voice files have to be here.') },
   { name: 'Your address', title: 'Where do you ship from?', html: () => `<p class="dim">It goes on every label. Carriers want a phone number and an email too.</p>${inputs([['name', 'Name or shop'], ['phone', 'Phone'], ['street1', 'Street'], ['email', 'Email'], ['street2', 'Apt or suite'], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP code']])}` },
   { name: 'Label printer', title: 'Pick your label printer', html: () => `<p class="dim">For shipping labels, 4 × 6 in. Put a label in, and print a test page.</p>${S.printers ? `<div class="setrows in">${settingRow(setBy.get('shipPrinter'))}</div><div class="acts"><button class="btn go" data-testpage${S.setup.printing ? ' disabled' : ''}>${S.setup.printing ? 'Printing…' : pref('shipPrinter') === 'pdf' || !S.printers.length ? 'Save a test page' : 'Print a test page'}</button></div>${S.setup.printed ? `<p class="good">${icon('check')}${S.printers.length && pref('shipPrinter') !== 'pdf' ? 'Sent. If it came out too small or crooked, check that the printer is set to 4 × 6 in.' : 'It is in your Downloads folder.'}</p>` : ''}` : '<p class="dim">Looking for printers…</p>'}` },
+  { name: 'Your phone', title: 'Connect your phone', html: () => `<p class="dim">It shows your shop, reads bar codes with its camera, and can be your microphone. You can also do this later, under Settings, Devices.</p>${phonePanel()}` },
   { name: 'Start', title: 'Ready to pack', html: () => {
     const left = [!voiceReady() && !S.got && 'the voice files', !from().street1 && 'your address'].filter(Boolean), shop = S.orders.length > 0;
     return `<p>${shop ? 'Everything you picked counts right away.' : 'Connect your store, and its orders come in by themselves. Or look around first: nothing in the made-up shop is real, and you turn it off under Settings, Advanced.'}</p>${S.got ? `<p class="dim" style="margin-top:6px">The voice files go on downloading: <span class="setgot">${filesLine()}</span>.</p>` : ''}${left.length ? `<p class="dim" style="margin-top:6px">Left for later: ${left.join(' and ')}. Home reminds you.</p>` : ''}
@@ -22,7 +23,7 @@ const STEPS = [
   } },
 ];
 // The phone brings its own voice, ears and way to print, so nothing about those has to be asked there.
-const SHOWN = [...STEPS.keys()].filter(n => !ALONE || ![2, 3, 4, 7].includes(n));
+const SHOWN = [...STEPS.keys()].filter(n => !ALONE || ![2, 3, 4, 7, 8].includes(n));
 const LAST = STEPS.length - 1;
 // The next step that way, over the ones that aren't shown.
 const stepOn = (n, by) => SHOWN[Math.max(0, Math.min(SHOWN.length - 1, SHOWN.indexOf(n) + by))];
@@ -75,7 +76,7 @@ function openSetup() {
   if (location.hash === '#setup' || /^\d$/.test(at) || at == null && empty) beginSetup(+at || 0);
 }
 function beginSetup(at) {
-  S.setup = { at: SHOWN.find(n => n >= at) ?? LAST, did: new Set([...Array(at).keys()].filter(n => n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)), bad: '' };
+  S.setup = { at: SHOWN.find(n => n >= at) ?? LAST, did: new Set([...Array(at).keys()].filter(n => n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n === 8 ? S.link.seen.length : n !== 5)), bad: '' };
   drawSetup();
   if (!at) openBox(); else enterStep();
 }
@@ -83,6 +84,7 @@ async function enterStep() {
   const p = S.setup, n = p.at;
   if ([3, 4].includes(n) || !S.voices) { S.voices = await invoke('voices'); if (S.setup?.at === n) drawSetup(); }
   if (n === 7 && !S.printers) { S.printers = await invoke('printers'); if (S.setup?.at === n) drawSetup(); }
+  if (n === 8 && !S.link.begun && pref('phoneOff') !== '1') await openLink();
   if (n === 5 && voiceReady() && !S.ears.tries.length) await A.saymore();
 }
 async function toStep(n) {
@@ -105,7 +107,7 @@ async function endSetup(how) {
 }
 Object.assign(A, {
   // Ticked off is only what was really done, not what was passed by.
-  onstep(by) { const n = S.setup.at; if (+by > 0 && (n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n !== 5)) S.setup.did.add(n); return toStep(stepOn(S.setup.at, +by)); },
+  onstep(by) { const n = S.setup.at; if (+by > 0 && (n === 2 ? voiceReady() || S.got : n === 6 ? from().street1 : n === 8 ? S.link.seen.length : n !== 5)) S.setup.did.add(n); return toStep(stepOn(S.setup.at, +by)); },
   skipstep: () => toStep(stepOn(S.setup.at, 1)),
   tostep: n => toStep(+n),
   skipsetup: () => endSetup('done'),

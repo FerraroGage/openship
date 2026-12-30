@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenShip</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Schibsted Grotesk";src:url(font.woff2) format("woff2");font-weight:400 900}
+:root{color-scheme:light;--bg:#fff;--ground:#eeeeee;--ink:#161616;--dim:#5c5c5c;--ctl:#888888}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1c1c;--ground:#111111;--ink:#f2f2f2;--dim:#a8a8a8;--ctl:#757575}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--ink);font:17px/1.4 "Schibsted Grotesk",system-ui,sans-serif;min-height:100vh;display:grid;align-items:center;justify-items:center;padding:20px;-webkit-text-size-adjust:100%}
+main{background:var(--bg);border-radius:16px;padding:24px 22px;width:100%;max-width:420px;transition:opacity .2s ease-in-out}
+h1{font-size:26px;letter-spacing:-.02em;line-height:1.15}p{margin-top:8px}.d{color:var(--dim)}
+#n{font-size:60px;font-weight:700;letter-spacing:.12em;line-height:1;margin:20px 0 12px;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:600;color:var(--bg);background:var(--ink);border:0;border-radius:11px;min-height:50px;padding:0 20px;margin-top:16px}
+:focus-visible{outline:3px solid #1766c2;outline-offset:2px}[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1 id="h" role="status">Asking your PC…</h1>
+<div id="n" hidden></div>
+<p id="t"></p>
+<button id="b" hidden>Ask again</button>
+</main>
+<script>
+const $ = q => document.querySelector(q), nap = ms => new Promise(r => setTimeout(r, ms));
+const show = (h, t, n = '', again = false) => { $('#h').textContent = h; $('#t').textContent = t; $('#n').textContent = n; $('#n').hidden = !n; $('#b').hidden = !again; };
+async function ask() {
+  show('Asking your PC…', '');
+  try {
+    const a = await fetch('knock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (a.status === 429) return show('Not right now', 'The PC said no a moment ago, or too many devices are asking. Try again in two minutes, or scan the code there.', '', true);
+    if (!a.ok) throw 0;
+    const q = await a.json();
+    show('Press “Let it in” on your PC', 'Its screen shows this same number. If it shows another one, press No there.', q.digits);
+    for (;;) {
+      await nap(1000);
+      const r = await fetch(`knock/${q.id}`);
+      if (r.status === 404) return show('Nobody answered', 'Go to your PC, then ask again.', '', true);
+      const v = await r.json();
+      if (v.go) return location.replace(v.go);
+      if (v.no) return show('The PC said no', 'You can also scan the code on the PC, under Settings, Devices.', '', true);
+    }
+  } catch { show('Can’t reach your PC', 'Check that OpenShip is open there, and that both are on the same Wi-Fi.', '', true); }
+}
+$('#b').onclick = ask;
+ask();
+</script>
+</body>
+</html>

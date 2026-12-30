@@ -89,6 +89,12 @@ tap Products; sees 'Dryer belt'; echo 'ok   the shop on the phone is kept'
 adb shell run-as $app true 2>/dev/null || true
 tap More; tap 'Start page'; sees 'Open it'; shot 6-alone-start
 
+# A PC on the same Wi-Fi is found by itself, and lets the phone in after a yes there
+adb emu redir add udp:8718:8718
+sees 'PRETEND-PC'; shot 8-found; tap 'Connect to PRETEND-PC'; sees '4821'; shot 8-knock
+curl -s http://127.0.0.1:8123/yes > /dev/null; sees 'Orders from the PC'; echo 'ok   it is let in without a code'
+tap 'Use another PC'; tap 'Forget it'; sees 'Scan the code'
+
 # The PC: only one inside the own network, only after a yes, and it is remembered
 adb shell am start -W -a android.intent.action.VIEW -d openship://8.8.8.8:8717/0123456789abcdef0123456789abcdef/app/ -p $app
 sees "isn't an address from OpenShip"; tap OK

@@ -411,7 +411,7 @@
       const was = benched; benched = on ? 1 : 0; if (on && !was) { await new Promise(r => setTimeout(r, 900)); setTimeout(() => benched && news('bench', { text: 'Print labels', means: 'Print the labels', did: true, ms: 640, secs: .9 }), 2600); } },
     test_page: () => new Promise(r => setTimeout(r, 700)),
     helper_now: () => null, screens_now: () => ({ monitors: [['1', 0, 0, 1920, 1080, true], ['2', 1920, 0, 2560, 1440], ['3', 4480, -300, 1080, 1920]].map(([at, x, y, w, h, here = false]) => ({ at, x, y, w, h, here })), open: [], conf: settings.screens || '[{"id":1,"at":"2","full":true,"shows":["board"]},{"id":2,"at":"3","full":true,"shows":["group","next"]}]' }),
-    screen_open: ({ on }) => { if (on) real('opens a window on that monitor'); return []; }, screens_point: () => real('shows a number on each monitor'), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {},
+    screen_open: ({ on }) => { if (on) real('opens a window on that monitor'); return []; }, screens_point: () => real('shows a number on each monitor'), line_photo: () => null, phone_on: () => real('shows a code for your phone'), phone_off: () => {}, phone_now: () => ({ on: false, seen: [], asks: [] }), phone_let: () => {},
     ebay_send: () => { const l = items.filter(i => i.onEbay && !i.deleted); for (const i of l) { i.onEbay = false; log(i.id, 'Sent to eBay as a draft'); } return l.length; },
     printers: () => ['Label printer', 'Office printer'],
     backups: () => [now().slice(0, 10)],

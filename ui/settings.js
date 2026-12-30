@@ -12,7 +12,7 @@
 const PAGES = [
   ['Work', [['Shipping', 'truck', 'Address, labels, postage and boxes'], ['Orders and packing', 'box', 'The list of orders and the Pack page'], ['Voice', 'sound', 'Who reads to you, how much and how loud'], ['Listening', 'mic', 'Microphone and the words it knows']]],
   ['Shop', [['Stores', 'link', 'Stock, tracking and fees'], ['Products', 'tag', 'Pictures, stock and product labels'], ['Emails', 'mail', 'What buyers get from you'], ['People', 'user', 'Who packs, and what they may do']]],
-  ['This app', [['Look', 'pics', 'Colors, units and the first page'], ALONE ? ['Computer', 'screen', 'Move your shop to a PC'] : ['Phone', 'phone', 'What a linked phone may do'], ['Updates and data', 'sync', 'Version, backups and exports'], ['Advanced', 'gear', 'Helper, mockup mode and the rest']]],
+  ['This app', [['Look', 'pics', 'Colors, units and the first page'], ALONE ? ['Computer', 'screen', 'Move your shop to a PC'] : ['Devices', 'phone', 'Phone, printers, scale and monitors'], ['Updates and data', 'sync', 'Version, backups and exports'], ['Advanced', 'gear', 'Helper, mockup mode and the rest']]],
 ];
 const GROUPS = PAGES.flatMap(([, l]) => l.map(([g]) => g));
 const heardOf = (list, none) => [['', list?.length ? none : 'None found'], ...(list || []).map(x => [x, x])];
@@ -79,10 +79,12 @@ const SETTINGS = [
   ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
   { key: 'keepDays', group: 'Advanced', sub: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
 
-  { key: 'phoneStay', group: 'Phone', label: 'Keep the phone link on', help: 'It comes back by itself when OpenShip starts, until you turn the link off.', type: 'switch', start: '1', words: 'web app android tablet wifi' },
-  { key: 'phoneAddresses', group: 'Phone', label: 'Show buyers’ streets and phone numbers there', help: 'The link inside your own network isn’t encrypted. With this on, someone else on the same Wi-Fi could read them.', type: 'switch', start: '0', words: 'privacy address web app android' },
+  { key: 'devicesTab', group: 'Devices', block: 'The side bar', label: 'Show Devices in the side bar', help: 'A page of its own for your phone, printers, scale and monitors.', type: 'switch', start: '0', words: 'tab page menu', after: () => draw() },
+  { key: 'phoneFind', group: 'Devices', sub: 'What phones may do', label: 'Find this PC by themselves', help: 'Nobody gets in without your yes here. With this off, only the code works.', type: 'switch', start: '1', words: 'connect link discover search wifi' },
+  { key: 'phoneStay', group: 'Devices', sub: 'What phones may do', label: 'Stay connected after a restart', help: 'The link comes back by itself when OpenShip starts.', type: 'switch', start: '1', words: 'web app android tablet wifi' },
+  { key: 'phoneAddresses', group: 'Devices', sub: 'What phones may do', label: 'See buyers’ streets and phone numbers', help: 'The link inside your own network isn’t encrypted. With this on, someone else on the same Wi-Fi could read them.', type: 'switch', start: '0', words: 'privacy address web app android' },
 
-  { key: 'phonePays', group: 'Phone', label: 'Pay by voice through the phone', help: 'What you say into the phone can do everything except buy postage. With this on, “pay for the labels” works there too, for anyone who has the link.', type: 'switch', start: '0', words: 'microphone android buy' },
+  { key: 'phonePays', group: 'Devices', sub: 'What phones may do', label: 'Pay for labels by voice', help: 'What you say into the phone can do everything except buy postage. With this on, “pay for the labels” works there too, for anyone who has the link.', type: 'switch', start: '0', words: 'microphone android buy' },
 
   { key: 'startPage', group: 'Look', sub: 'Start', label: 'Page to start on', type: 'choice', start: 'home', options: [['home', 'Home'], ['orders', 'Orders'], ['pack', 'Pack'], ['items', 'Products'], ['reports', 'Reports']] },
   { key: 'clock', group: 'Look', sub: 'Units', label: 'Clock', type: 'choice', start: '', words: 'time hours', options: [['', `Same as the ${HERE}`], ['12', '3:15 PM'], ['24', '15:15']] },

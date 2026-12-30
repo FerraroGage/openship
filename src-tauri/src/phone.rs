@@ -3,6 +3,7 @@
 //! whole app: the same screens as in the window, with ui/remote.js in the place of Tauri.
 //! What those screens may ask for is in remote.rs. This file only knows who is asking.
 
+use crate::doors::{self, Doors};
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -13,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGE: &str = include_str!("../../ui/phone.html");
+const KNOCK: &str = include_str!("../../ui/knock.html");
 const FONT: &[u8] = include_bytes!("../../ui/fonts/schibsted-grotesk.woff2");
 const HTML: &str = "text/html; charset=utf-8";
 const JSON: &str = "application/json";
@@ -26,7 +28,7 @@ const UI: &[(&str, &str, &[u8])] = ui![
     "remote.js" "text/javascript; charset=utf-8", "colors.js" "text/javascript; charset=utf-8", "logo.js" "text/javascript; charset=utf-8",
     "products.js" "text/javascript; charset=utf-8", "parts.js" "text/javascript; charset=utf-8", "parts-art.js" "text/javascript; charset=utf-8",
     "orders.js" "text/javascript; charset=utf-8", "shows.js" "text/javascript; charset=utf-8", "boxes.js" "text/javascript; charset=utf-8", "resends.js" "text/javascript; charset=utf-8", "labels.js" "text/javascript; charset=utf-8", "customs.js" "text/javascript; charset=utf-8", "rules.js" "text/javascript; charset=utf-8", "shelf.js" "text/javascript; charset=utf-8", "bars.js" "text/javascript; charset=utf-8", "mail.js" "text/javascript; charset=utf-8", "front.js" "text/javascript; charset=utf-8", "inbox.js" "text/javascript; charset=utf-8", "news.js" "text/javascript; charset=utf-8", "stock.js" "text/javascript; charset=utf-8", "link.js" "text/javascript; charset=utf-8", "screens.js" "text/javascript; charset=utf-8", "guide.js" "text/javascript; charset=utf-8", "home.js" "text/javascript; charset=utf-8", "reports.js" "text/javascript; charset=utf-8", "practice.js" "text/javascript; charset=utf-8", "board.js" "text/javascript; charset=utf-8", "pack.js" "text/javascript; charset=utf-8",
-    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
+    "talk.js" "text/javascript; charset=utf-8", "stores.js" "text/javascript; charset=utf-8", "settings.js" "text/javascript; charset=utf-8", "voices.js" "text/javascript; charset=utf-8", "parcels.js" "text/javascript; charset=utf-8", "devices.js" "text/javascript; charset=utf-8", "small.js" "text/javascript; charset=utf-8", "eye.js" "text/javascript; charset=utf-8",
     "cartons.js" "text/javascript; charset=utf-8", "looks.js" "text/javascript; charset=utf-8", "sizes.js" "text/javascript; charset=utf-8", "motion.js" "text/javascript; charset=utf-8", "looks.css" "text/css; charset=utf-8", "sizes.css" "text/css; charset=utf-8",
     "sound.js" "text/javascript; charset=utf-8", "crew.js" "text/javascript; charset=utf-8", "scale.js" "text/javascript; charset=utf-8", "books.js" "text/javascript; charset=utf-8", "origins.js" "text/javascript; charset=utf-8", "lexicon.js" "text/javascript; charset=utf-8", "serials.js" "text/javascript; charset=utf-8", "pickup.js" "text/javascript; charset=utf-8", "setup.js" "text/javascript; charset=utf-8", "alone.js" "text/javascript; charset=utf-8", "moving.js" "text/javascript; charset=utf-8", "setup.css" "text/css; charset=utf-8",
     "boot.js" "text/javascript; charset=utf-8", "manifest.webmanifest" "application/manifest+json", "fonts/schibsted-grotesk.woff2" "font/woff2",
@@ -58,6 +60,12 @@ pub trait Desk: Send + Sync + 'static {
     fn voice(&self, who: &str, heard: &[u8]) -> Option<Vec<u8>>;
     /// Another device has found its way here for the first time.
     fn met(&self) {}
+    /// Whether devices without the key may ask to be let in.
+    fn finds(&self) -> bool {
+        false
+    }
+    /// Somebody asks to be let in, or doesn't any more.
+    fn knocks(&self, _asks: Value) {}
     /// A number that is different after every change to the list.
     fn mark(&self) -> u64;
     /// The page and the program are on the same phone (alone.rs), so everything is let out.
@@ -147,7 +155,15 @@ pub struct Link {
     pub url: String,
     pub ip: IpAddr,
     pub news: Arc<News>,
+    pub doors: Arc<Doors>,
     off: Arc<AtomicBool>,
+}
+
+impl Link {
+    /// The address without the key, short enough to type.
+    pub fn short(&self) -> String {
+        self.url.trim_start_matches("http://").split('/').next().unwrap_or_default().into()
+    }
 }
 
 impl Drop for Link {
@@ -184,7 +200,7 @@ struct Place {
     news: Arc<News>,
     off: Arc<AtomicBool>,
     busy: AtomicUsize,
-    met: AtomicBool,
+    doors: Arc<Doors>,
 }
 
 pub fn start(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
@@ -192,7 +208,9 @@ pub fn start(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
     // The usual number may still be held by a link that was just turned off.
     let web = (0..8).find_map(|n| Server::http(("0.0.0.0", 8717)).map_err(|_| (n < 7).then(|| std::thread::sleep(Duration::from_millis(150)))).ok()).or_else(|| Server::http(("0.0.0.0", 0)).ok());
     let web = web.context("The link couldn't be started. Restart the app and try again.")?;
-    serve(desk, key, ip, web)
+    let l = serve(desk.clone(), key, ip, web)?;
+    doors::call_out(ip, l.short(), key.into(), l.off.clone(), move || desk.finds());
+    Ok(l)
 }
 
 /// The same, but only for this very device.
@@ -205,11 +223,14 @@ pub fn start_here(desk: Arc<dyn Desk>, key: &str) -> Result<Link> {
 
 fn serve(desk: Arc<dyn Desk>, key: &str, ip: IpAddr, web: Server) -> Result<Link> {
     let host = format!("{ip}:{}", web.server_addr().to_ip().context("no address")?.port());
-    let (off, news) = (Arc::new(AtomicBool::new(false)), Arc::new(News::new(desk.mark())));
-    let link = Link { url: format!("http://{host}/{key}/"), ip, news: news.clone(), off: off.clone() };
-    let place = Arc::new(Place { key: key.into(), host, desk, news, off, busy: AtomicUsize::new(0), met: AtomicBool::new(false) });
+    let (off, news, doors) = (Arc::new(AtomicBool::new(false)), Arc::new(News::new(desk.mark())), Arc::new(Doors::default()));
+    let link = Link { url: format!("http://{host}/{key}/"), ip, news: news.clone(), doors: doors.clone(), off: off.clone() };
+    let place = Arc::new(Place { key: key.into(), host, desk, news, off, busy: AtomicUsize::new(0), doors });
     std::thread::spawn(move || {
         while !place.off.load(SeqCst) {
+            if place.doors.tidy() {
+                place.desk.knocks(place.doors.asks());
+            }
             let Ok(Some(r)) = web.recv_timeout(Duration::from_millis(400)) else { continue };
             // Waiting for news and looking for photos take a while, so nobody stands in line for them.
             if place.busy.fetch_add(1, SeqCst) >= CROWD {
@@ -246,13 +267,43 @@ fn give(r: Request, code: u16, body: Vec<u8>, kind: &str, rules: &str) {
 }
 
 impl Place {
+    /// Did this come by the address that was given out, and not from another website?
+    fn straight(&self, r: &Request) -> bool {
+        // Another website can make a browser ask, but it can't hide that it did.
+        head(r, "Host").as_deref() == Some(&self.host)
+            && head(r, "Origin").is_none_or(|o| o == format!("http://{}", self.host))
+            && !head(r, "Sec-Fetch-Site").is_some_and(|s| s == "cross-site" && head(r, "Sec-Fetch-Mode").as_deref() != Some("navigate"))
+    }
+
+    /// Someone without the key. They can only ask to be let in, and find out whether this is the computer they know.
+    fn outside(&self, mut r: Request, url: &str) {
+        let no = |r| give(r, 404, vec![], "text/plain", APP_RULES);
+        let Some(ip) = r.remote_addr().map(|a| a.ip()).filter(|_| self.straight(&r) && !self.desk.alone() && self.desk.finds()) else { return no(r) };
+        match (r.method().clone(), url) {
+            (Method::Get, "/") => give(r, 200, KNOCK.into(), HTML, PAGE_RULES),
+            (Method::Get, "/font.woff2") => give(r, 200, FONT.into(), "font/woff2", PAGE_RULES),
+            (Method::Post, "/knock") if head(&r, "Content-Type").is_some_and(|k| k.starts_with(JSON)) => {
+                let said = body(&mut r, 300).and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| Some(v["who"].as_str()?.to_string()));
+                let who = said.unwrap_or_else(|| doors::called(&head(&r, "User-Agent").unwrap_or_default()));
+                let Some((id, digits)) = self.doors.knock(ip, &who) else { return give(r, 429, vec![], JSON, PAGE_RULES) };
+                self.desk.knocks(self.doors.asks());
+                give(r, 200, json!({ "id": id, "digits": digits }).to_string().into(), JSON, PAGE_RULES)
+            }
+            (Method::Get, u) if u.starts_with("/knock/") => match self.doors.answer(ip, &u[7..]) {
+                None => no(r),
+                Some(None) => give(r, 200, b"{}".to_vec(), JSON, PAGE_RULES),
+                Some(Some(false)) => give(r, 200, json!({ "no": true }).to_string().into(), JSON, PAGE_RULES),
+                Some(Some(true)) => give(r, 200, json!({ "go": format!("/{}/app/", self.key) }).to_string().into(), JSON, PAGE_RULES),
+            },
+            // The address is part of it, so that another computer can't pass this answer off as its own.
+            (Method::Get, u) if u.strip_prefix("/hello/").is_some_and(|n| n.len() == 32 && n.bytes().all(|b| b.is_ascii_hexdigit())) => give(r, 200, json!({ "proof": doors::proof(&self.key, &format!("{} {}", &u[7..], self.host)) }).to_string().into(), JSON, PAGE_RULES),
+            _ => no(r),
+        }
+    }
+
     /// What comes after the key, for someone who has it and came by the address that was given out.
     fn way<'a>(&self, r: &Request, url: &'a str) -> Option<&'a str> {
-        if head(r, "Host").as_deref() != Some(&self.host) {
-            return None;
-        }
-        // Another website can make a browser ask, but it can't hide that it did.
-        if head(r, "Origin").is_some_and(|o| o != format!("http://{}", self.host)) || head(r, "Sec-Fetch-Site").is_some_and(|s| s == "cross-site" && head(r, "Sec-Fetch-Mode").as_deref() != Some("navigate")) {
+        if !self.straight(r) {
             return None;
         }
         let (key, rest) = url.strip_prefix('/')?.split_once('/')?;
@@ -261,8 +312,8 @@ impl Place {
 
     fn answer(&self, mut r: Request) {
         let url = r.url().to_string();
-        let Some(way) = self.way(&r, &url) else { return give(r, 404, vec![], "text/plain", APP_RULES) };
-        if !self.met.load(SeqCst) && !self.met.swap(true, SeqCst) {
+        let Some(way) = self.way(&r, &url) else { return self.outside(r, &url) };
+        if r.remote_addr().is_some_and(|a| self.doors.came(a.ip(), &head(&r, "User-Agent").unwrap_or_default())) {
             self.desk.met();
         }
         let (way, asked) = way.split_once('?').unwrap_or((way, ""));

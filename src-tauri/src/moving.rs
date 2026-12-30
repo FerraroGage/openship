@@ -25,9 +25,9 @@ const PIECES: u32 = 4000;
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 /// What is this device's own. It isn't taken over from another one.
-const HERE: [&str; 24] = [
+const HERE: [&str; 26] = [
     "shipPrinter", "printer", "scale", "bigScreen", "secondShows", "screens", "mic", "micName", "micLock", "micRank", "speaker", "speakerName", "boost", "volume", "voice", "voiceSpare", "voicesKept",
-    "voiceWho", "fishModel", "auto", "phoneStay", "phoneAddresses", "phonePays", "startPage",
+    "voiceWho", "fishModel", "auto", "phoneStay", "phoneAddresses", "phonePays", "phoneFind", "devicesTab", "startPage",
 ];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

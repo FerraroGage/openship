@@ -50,7 +50,7 @@ if (ALONE) {
   });
 
   // Settings that only a PC has: its printers, microphones, speakers, monitors, scale and link.
-  const GONE = ['shipPrinter', 'printer', 'scale', 'bigScreen', 'micLock', 'boost', 'volume', 'auto', 'phoneStay', 'phoneAddresses', 'phonePays'];
+  const GONE = ['shipPrinter', 'printer', 'scale', 'bigScreen', 'micLock', 'boost', 'volume', 'auto', 'phoneStay', 'phoneAddresses', 'phonePays', 'phoneFind', 'devicesTab'];
   for (let n = SETTINGS.length; n--;) if (GONE.includes(SETTINGS[n].key)) SETTINGS.splice(n, 1);
   BLOCKS.splice(0, BLOCKS.length, ...BLOCKS.filter(b => !['Microphone', 'Speakers', 'Voices', 'Voice files', 'Version'].includes(b.title)));
   Object.assign(setBy.get('speed'), { block: 'The phone’s voice', help: '' });

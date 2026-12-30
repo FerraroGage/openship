@@ -54,7 +54,7 @@ The first time, a short setup helps you find your microphone and pick a voice. T
 - This is an early version. It has been tested with pretend stores, pretend postage and recorded voices, and not yet with a real shop.
 - Websites have only been tried with pretend ones.
 - Amazon has to approve you before it can be connected.
-- Windows only. Phones show the screens of your PC.
+- There is no Mac or Linux version. An iPhone works with your PC, but can’t run the shop by itself the way an Android phone can.
 
 ## Building it
 

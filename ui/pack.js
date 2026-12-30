@@ -134,8 +134,6 @@ Object.assign(A, {
   async packbutton(k) { const l = myCmds().map(c => c[0]), done = setting('packButtons', CMDS.map(c => c[0]).filter(c => c === k ? !l.includes(k) : l.includes(c)).join()); draw(); await done; },
   async packplain() { for (const k of PACKKEYS) if (pref(k) !== setBy.get(k).start) await setting(k, setBy.get(k).start); await setting('packButtons', USUALCMDS); draw(); },
   packsay: text => invoke('pack_type', { text }),
-  async phone() { S.dialog = { kind: 'phone' }; draw(); try { Object.assign(S.dialog, await invoke('phone_on')); } catch (e) { S.dialog.bad = String(e); } draw(); },
-  async unphone() { await invoke('phone_off'); A.shut(); },
 });
 document.addEventListener('submit', guard(async e => {
   e.preventDefault();

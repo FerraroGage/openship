@@ -400,11 +400,15 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **Set up** on the Pack page changes that page: how big it is, which group comes first, where the list stands, which parts are shown and which buttons there are. Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
 
-**Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
+**Settings, Devices** has everything that is connected: your phone, the printers, a scale, monitors, sound and a bar code scanner. Each one says whether it works. Tick **Show Devices in the side bar** there to get a page of its own for it.
+
+**Connect a phone** shows a code right on that page. Point the phone's camera at it. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks. The list under the code says who is connected.
+
+**Without the code:** the Android app finds the PC by itself and shows its name with a **Connect** button. On any other phone, type the short address under the code into the browser. Either way the PC asks first: it shows a number, and the phone shows the same one. Press **Let it in**. When the router gives the PC a new address, the app finds it again. **Find this PC by themselves** turns all of that off, and then only the code works.
 
 The code opens all of OpenShip in the phone's browser, on an iPhone, an Android phone or a tablet. To keep it on the home screen, use **Add to Home Screen** in the browser's menu. The address under the code does the same on another computer.
 
-If the phone can't open it, press **My phone can't open it** in the same window on the PC. That lets devices on your own network through the Windows firewall. Windows asks you first.
+If the phone can't open it, press **My phone can't open it** under the code on the PC. That lets devices on your own network through the Windows firewall. Windows asks you first.
 
 **Run the shop on the phone alone.** The Android app doesn't need a PC. Press **Run my shop on this phone** on its first page. Orders, products, stores, postage and packing are all there, and everything stays on that phone. Labels open in the phone's own print window.
 
@@ -412,13 +416,13 @@ If the phone can't open it, press **My phone can't open it** in the same window 
 
 **Talk through the phone.** In the OpenShip app for Android, press **Scan the code**, and then **Talk through this phone** on the Pack page. The phone is then the PC's microphone and speaker. The PC does the listening, so it needs its voice files, and nothing leaves your own Wi-Fi. It stops when you leave the app. Browsers don't allow the microphone over a link like this, so on an iPhone you press the buttons, and the phone can read out what to pack.
 
-What you say into the phone can do everything except pay. **Settings, Phone, Pay by voice through the phone** changes that.
+What you say into the phone can do everything except pay. **Settings, Devices, Pay for labels by voice** changes that.
 
 The real work stays on the PC, so OpenShip has to be open there. From another device you can look at everything, pack, print a label again, change products, counts and places, put orders on hold and write notes. Buying labels, connecting stores, importing, updates and most settings are only on the PC. Colors and sorting are kept on each device.
 
-The link inside your network isn't encrypted. That is why buyers' streets, ZIP codes and phone numbers stay on the PC. **Settings, Phone** can let them through, but then someone else on the same Wi-Fi could read them. Names and towns are shown.
+The link inside your network isn't encrypted. That is why buyers' streets, ZIP codes and phone numbers stay on the PC. **Settings, Devices** can let them through, but then someone else on the same Wi-Fi could read them. Names and towns are shown.
 
-The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, scan the code once more.
+The link stays the same until you press **Turn the link off**, also after a restart. Whoever has the address can use it, so only give it to people you trust. If you lose a phone, turn the link off and link again: the new link has a new address. If the PC's own address changes, the Android app finds it again, and a browser needs the code once more.
 
 The browser preview and the made-up shop in the Android app save nothing. They can talk and listen too, with the speech service of the phone or the browser: start packing, and say "print it". That service may send what you say to its maker. OpenShip on the PC does it all by itself.
 

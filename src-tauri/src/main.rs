@@ -33,6 +33,7 @@ mod orders;
 mod origins;
 mod pack;
 mod parcels;
+mod doors;
 mod phone;
 mod photos;
 mod pickup;
@@ -846,6 +847,17 @@ fn phone_on(app: AppHandle) -> Out<Phone> {
     Ok(Phone { code: phone::code(&format!("{url}app/{}", say(moving::secret())?)), url })
 }
 
+#[tauri::command(async)]
+fn phone_now(app: AppHandle) -> serde_json::Value {
+    remote::now(&app)
+}
+
+/// Yes or no to a phone that asks to be let in.
+#[tauri::command(async)]
+fn phone_let(app: AppHandle, id: String, yes: bool) -> Out<()> {
+    if remote::let_in(&app, &id, yes) { Ok(()) } else { Err("That device doesn’t ask any more. Ask again on it.".into()) }
+}
+
 /// A phone lends its microphone. Only the link calls this.
 #[tauri::command(async)]
 fn phone_voice(app: AppHandle, who: String, name: String, on: bool) -> Out<()> {
@@ -963,6 +975,7 @@ fn open_page(page: String) -> Out<()> {
         "piper" => "https://huggingface.co/rhasspy/piper-voices/tree/main/en".into(),
         "local" => "https://ollama.com/download".into(),
         "help" => format!("https://github.com/{}/blob/main/docs/help.md", update::REPO),
+        "printers" if cfg!(windows) => "ms-settings:printers".into(),
         "micprivacy" if cfg!(windows) => "ms-settings:privacy-microphone".into(),
         "releases" => format!("https://github.com/{}/releases", update::REPO),
         _ => return Err("No such page.".into()),
@@ -1033,7 +1046,7 @@ macro_rules! handler {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
             printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, origins::order_from, serials::serial_set, resends::resend, resends::resend_drop, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, pick_print, origins::order_from, serials::serial_set, resends::resend, resends::resend_drop, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

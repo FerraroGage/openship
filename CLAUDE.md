@@ -75,7 +75,8 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/reports.js`, `reports.css` | Reports, and what Home and others need of them. `FACTS()` works each order out once for each new list. Samples count only until there is a real order |
 | `ui/guide.js` | “What you can say”: every command, what it does, and words on the screens. A test in words.rs fails when a command is missing or wrong here |
 | `ui/practice.js` | Mockup mode, its pretend printer, and the offer of new orders on the Pack page |
-| `ui/talk.js` | Phones: talking through the Android app, reading aloud in a browser, and the window with the code to scan |
+| `ui/talk.js` | Phones: talking through the Android app, and reading aloud in a browser |
+| `src-tauri/src/doors.rs`, `ui/devices.js`, `ui/knock.html`, `android/src/Find.java` | Who is linked, who asks to be let in (the same four digits on both screens, and a yes on the PC), and the call every other second that lets phones find this PC (UDP 8718). The panels of the Devices page, which also stand in Settings and in the setup. Try it with `scripts/devices.py` |
 | `src-tauri/src/afar.rs` | The linked phone as a microphone and speaker. `sound.rs` treats it as one more device |
 | `ui/parcels.js` | The prices to pick from, addresses in doubt, and where parcels are |
 | `ui/settings.js` | Every simple setting in one list. A new setting is one line there, plus the place that reads it. `PAGES` names the pages, and one shows at a time. `openSet('Shipping')` leads to one |

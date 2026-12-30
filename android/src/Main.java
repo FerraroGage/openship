@@ -48,6 +48,11 @@ public class Main extends Activity {
     private Eye eye;
     /** What the camera is for: 0 nothing, 1 the PC's code, 2 bar codes. */
     private int sees;
+    /** Hears the PCs on this Wi-Fi while the page to connect is on the screen. */
+    private Find find;
+    private volatile Find.Heard[] near = new Find.Heard[0];
+    /** The PC that was asked to let this phone in: its name, the digits, and how that went. */
+    private volatile String[] door;
     private static final int MIC = 1, CAMERA = 3, PICK = 4, SAVE = 5;
     /** The new version that was already told about, so that it is said once. */
     private String told = "";
@@ -90,6 +95,7 @@ public class Main extends Activity {
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 Main.this.hush();
                 look(0);
+                hear(url);
             }
 
             /** Nothing but the linked PC is ever asked for anything, whatever a page says. Only the made-up shop may get the stores' icons. */
@@ -134,6 +140,14 @@ public class Main extends Activity {
             @Override
             public void code(String text) {
                 Main.this.code(text);
+            }
+        });
+        find = new Find(getApplicationContext(), new Find.Told() {
+            @Override
+            public void near(Find.Heard[] all) {
+                near = all;
+                moved();
+                tell();
             }
         });
         FrameLayout all = new FrameLayout(this);
@@ -269,6 +283,93 @@ public class Main extends Activity {
         }
     }
 
+    private void hear(String page) {
+        if (open && root == null && String.valueOf(page).startsWith(OWN + "connect.html")) find.on();
+        else {
+            find.off();
+            near = new Find.Heard[0];
+            door = null;
+        }
+    }
+
+    /** The PC that this phone knows got a new address from the router. It is recognised by its mark, and has to prove itself before the key goes there. */
+    private void moved() {
+        final String pc = saved();
+        if (pc == null || root != null || !"lost".equals(link)) return;
+        final String key = Pc.key(pc), mark = Find.proof(key, "mark").substring(0, 16);
+        for (final Find.Heard h : near) {
+            if (!mark.equals(h.mark) || h.at.equals(Pc.short_(pc))) continue;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!Find.same(h.at, key)) return;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isDestroyed() || root != null || !pc.equals(saved())) return;
+                            keep("http://" + h.at + "/" + key + "/app/");
+                            look(false);
+                        }
+                    });
+                }
+            }).start();
+            return;
+        }
+    }
+
+    /** Asks a PC to let this phone in, and waits for the yes there. Both show the same digits. */
+    private void knock(final String at, String name) {
+        final String[] mine = {name, "", "asking"};
+        door = mine;
+        tell();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String how = "stuck", go = null;
+                try {
+                    Find.Answer a = Find.ask("http://" + at + "/knock", new JSONObject().put("who", android.os.Build.MODEL).toString());
+                    JSONObject q = a.json();
+                    how = a.code == 429 ? "later" : a.code != 200 ? "shut" : "waiting";
+                    if (a.code == 200) {
+                        mine[1] = q.optString("digits");
+                        mine[2] = how;
+                        tell();
+                        how = "nobody";
+                        while (door == mine) {
+                            Thread.sleep(1000);
+                            a = Find.ask("http://" + at + "/knock/" + q.optString("id"), null);
+                            if (a.code != 200) break;
+                            if (a.json().optBoolean("no")) {
+                                how = "no";
+                                break;
+                            }
+                            go = Pc.clean("http://" + at + a.json().optString("go"));
+                            if (go != null) break;
+                        }
+                    }
+                } catch (Exception e) {
+                    // It stays as it was.
+                }
+                mine[2] = how;
+                final String pc = go;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (door != mine || isDestroyed()) return;
+                        if (pc == null) {
+                            tell();
+                            return;
+                        }
+                        door = null;
+                        keep(pc);
+                        alone(false);
+                        look(false);
+                    }
+                });
+            }
+        }).start();
+    }
+
     /** Asks the PC whether it is there, and shows its screens once it says so. */
     private void look(boolean show) {
         final String pc = saved();
@@ -313,7 +414,10 @@ public class Main extends Activity {
                             root = Pc.root(pc);
                             inside = false;
                             web.loadUrl(pc);
-                        } else tell();
+                        } else {
+                            moved();
+                            tell();
+                        }
                     }
                 });
             }
@@ -367,6 +471,7 @@ public class Main extends Activity {
         super.onStart();
         open = true;
         if (sees != 0) look(sees);
+        hear(web.getUrl());
         clock.post(hourly);
     }
 
@@ -381,6 +486,7 @@ public class Main extends Activity {
             shop("off", true, "why", "");
         }
         open = false;
+        hear(null);
         eye.stop();
         clock.removeCallbacks(hourly);
         if (!isChangingConfigurations() && android.os.Build.VERSION.SDK_INT >= 31) Updates.install(getApplicationContext());
@@ -389,6 +495,7 @@ public class Main extends Activity {
     @Override
     protected void onDestroy() {
         Updates.changed = null;
+        find.off();
         eye.stop();
         web.destroy();
         super.onDestroy();
@@ -588,9 +695,11 @@ public class Main extends Activity {
     }
 
     private String state() {
-        String pc = saved();
+        String pc = saved(), d[] = door;
         try {
-            return new JSONObject().put("version", Updates.name(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).put("shop", Core.has(this)).toString();
+            org.json.JSONArray all = new org.json.JSONArray();
+            for (Find.Heard h : near) all.put(new JSONObject().put("at", h.at).put("name", h.name));
+            return new JSONObject().put("near", all).put("door", d == null ? JSONObject.NULL : new JSONObject().put("name", d[0]).put("digits", d[1]).put("how", d[2])).put("version", Updates.name(this)).put("says", Updates.says).put("ready", Updates.ready != null).put("link", link).put("pc", pc == null ? "" : Pc.name(pc)).put("shop", Core.has(this)).toString();
         } catch (Exception e) {
             return "{}";
         }
@@ -624,6 +733,24 @@ public class Main extends Activity {
             Main.this.alone(false);
             again();
             return true;
+        }
+
+        /** Asks the PC at that short address to let this phone in. False when it isn't one on this network. */
+        @JavascriptInterface
+        public boolean knock(String typed) {
+            final String at = Pc.place(typed);
+            if (root != null || at == null) return false;
+            String name = Pc.name("http://" + at);
+            for (Find.Heard h : near) if (h.at.equals(at)) name = h.name;
+            Main.this.knock(at, name);
+            return true;
+        }
+
+        @JavascriptInterface
+        public void unknock() {
+            if (root != null) return;
+            door = null;
+            tell();
         }
 
         @JavascriptInterface

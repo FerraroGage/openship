@@ -19,6 +19,7 @@ input::placeholder{color:var(--dim);opacity:1}
 button,.b{font:inherit;font-weight:600;color:inherit;background:none;border:1px solid var(--ctl);border-radius:10px;min-height:48px;padding:0 16px;display:inline-flex;align-items:center;text-decoration:none}
 .warn button{border-color:#161616}.go{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .plain{border-color:transparent;padding-left:0}[hidden]{display:none!important}
+#near{list-style:none}#near li{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px;font-weight:600;overflow-wrap:anywhere;animation:come .24s ease-in-out}#doorn{font-size:46px;font-weight:700;letter-spacing:.12em;line-height:1.2;font-variant-numeric:tabular-nums}#doorn:empty{display:none}#door{animation:come .24s ease-in-out}@keyframes come{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #eye{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;color:#fff}
 .thru,.thru body{background:transparent!important;overflow:hidden}.thru body>:not(#eye){visibility:hidden}
 .aim{position:absolute;left:50%;top:42%;width:min(68vw,300px);height:min(68vw,300px);transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 200vmax rgb(0 0 0/.5)}
@@ -31,9 +32,10 @@ button,.b{font:inherit;font-weight:600;color:inherit;background:none;border:1px 
 <h1>OpenShip</h1>
 <section class="warn" id="msg" role="status" hidden><p id="text"></p><div class="acts"><button id="again">Try again</button></div></section>
 <section id="had" hidden><h2>Your PC</h2><p class="d" id="which"></p><div class="acts"><button class="go" id="show">Open OpenShip</button><button id="forget">Forget it</button></div></section>
+<section class="warn" id="door" role="status" hidden><h2 id="doorh"></h2><p id="doorn"></p><p id="doort"></p><div class="acts"><button id="unknock">Cancel</button></div></section>
+<section id="pcs"><h2>Connect your PC</h2><p class="d">Open OpenShip on your PC, on the same Wi-Fi. Then go to <b>Settings</b>, <b>Devices</b> there.</p><ul id="near"></ul><div class="acts"><button class="go" id="scan">Scan the code</button></div>
+<form id="f"><label for="a">Or type the address under the code</label><input id="a" placeholder="192.168.1.20:8717" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="d" id="bad" style="margin-top:8px" hidden>That isn’t an address from OpenShip on your own network. Copy all of it.</p><div class="acts"><button>Connect</button></div></form></section>
 <section id="mine"><h2 id="mineh">Your shop on this phone</h2><p class="d" id="minet"></p><div class="acts"><button class="go" id="alone"></button></div></section>
-<section><h2>Link your PC</h2><p class="d">On the PC, open OpenShip, go to <b>Pack</b> and press <b>Link a phone</b>. Then scan the code it shows. Both have to be on the same Wi-Fi.</p><div class="acts"><button id="scan">Scan the code</button></div>
-<form id="f"><label for="a">Or type the address under the code</label><input id="a" placeholder="http://192.168…" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="d" id="bad" style="margin-top:8px" hidden>That isn’t an address from OpenShip on your own network. Copy all of it.</p><div class="acts"><button>Connect</button></div></form></section>
 <section><h2>Just looking?</h2><p class="d">A made-up shop to try things in, without a PC. Nothing in it is real.</p><div class="acts"><a class="b" href="index.html">Open the made-up shop</a></div></section>
 <section><h2>Updates</h2><p class="d">This is version <span id="v"></span>. It updates by itself. <span id="says"></span></p><div class="acts"><button id="update">Check now</button></div></section>
 <div id="eye" role="dialog" aria-label="Scan the code" hidden><div class="aim"><i></i><i></i><i></i><i></i></div><div class="low"><p id="hint"></p><button id="stop">Cancel</button></div></div>
@@ -42,9 +44,19 @@ const $ = q => document.querySelector(q), phone = window.Phone, SAYS = {
   trying: 'Looking for your PC.',
   opening: 'Opening your shop.',
   lost: 'Your PC can’t be found. Check that it is on, that OpenShip is open there, and that both are on the same Wi-Fi.',
-  off: 'The link was turned off on the PC. Press Link a phone there and scan the new code.',
+  off: 'The link was turned off on the PC. Open Settings, Devices there and scan the new code.',
 };
-let now = {};
+// How it went with a PC that was asked to let this phone in.
+const DOOR = {
+  asking: ['Asking {pc}…', ''],
+  waiting: ['Press “Let it in” on {pc}', 'It shows this same number. If it shows another one, press No there.'],
+  no: ['{pc} said no', 'You can scan its code instead.'],
+  later: ['Not right now', 'The PC said no a moment ago. Try again in two minutes, or scan its code.'],
+  nobody: ['Nobody answered', 'Go to the PC, then press Connect again.'],
+  shut: ['Scan the code instead', '{pc} doesn’t let phones ask. The code is under Settings, Devices there.'],
+  stuck: ['{pc} doesn’t answer', 'Windows may be keeping the phone out. On the PC, open Settings, Devices, and press “My phone can’t open it”.'],
+};
+let now = {}, heard = '';
 window.fromPhone = s => {
   now = s;
   // An exclamation mark comes before a reason of the shop on this phone.
@@ -53,20 +65,26 @@ window.fromPhone = s => {
   $('#mineh').textContent = s.shop ? 'Your shop on this phone' : 'Start on this phone'; $('#alone').textContent = s.shop ? 'Open it' : 'Run my shop on this phone';
   $('#minet').textContent = s.shop ? 'It runs right here, without a PC.' : 'Orders, products, packing, labels and scanning, all without a PC. You can move it to a computer whenever you like.';
   $('#had').hidden = !s.pc || !!s.link; $('#which').textContent = s.pc ? `The last one was ${s.pc}.` : '';
+  const d = s.door, [t, w] = DOOR[d?.how] || ['', ''], pc = x => x.replace('{pc}', d.name);
+  $('#door').hidden = !d; $('#pcs').hidden = d?.how === 'waiting' || d?.how === 'asking';
+  if (d) { $('#doorh').textContent = pc(t); $('#doort').textContent = pc(w); $('#doorn').textContent = d.how === 'waiting' ? d.digits : ''; $('#unknock').textContent = ['asking', 'waiting'].includes(d.how) ? 'Cancel' : 'OK'; }
+  const list = (s.near || []).map(p => p.at + p.name).join();
+  if (list !== heard) { heard = list; $('#near').replaceChildren(...(s.near || []).map(p => { const l = document.createElement('li'), b = document.createElement('button'), n = document.createElement('span'); n.textContent = p.name; b.textContent = 'Connect'; b.className = 'go'; b.setAttribute('aria-label', `Connect to ${p.name}`); b.onclick = () => phone.knock(p.at); l.append(n, b); return l; })); $('#scan').className = list ? '' : 'go'; }
   $('#v').textContent = s.version || ''; $('#says').textContent = s.says || ''; $('#update').textContent = s.ready ? 'Update now' : 'Check now';
 };
 $('#again').onclick = $('#show').onclick = () => phone.again();
 $('#alone').onclick = () => phone.alone();
 $('#forget').onclick = () => phone.forget();
 $('#update').onclick = () => phone.update();
-$('#f').onsubmit = e => { e.preventDefault(); $('#bad').hidden = phone.connect($('#a').value); };
+$('#f').onsubmit = e => { e.preventDefault(); const v = $('#a').value; $('#bad').hidden = phone.connect(v) || phone.knock(v); };
+$('#unknock').onclick = () => phone.unknock();
 // The camera shows behind this page while it is on.
-const HINT = 'Point the camera at the code. On the PC, press Pack, then Link a phone.';
+const HINT = 'Point the camera at the code. On the PC, open Settings, then Devices.';
 const see = on => { $('#eye').hidden = !on; document.documentElement.classList.toggle('thru', on); $('#hint').textContent = HINT; on ? phone.eyeOn() : phone.eyeOff(); };
 $('#scan').onclick = () => see(true);
 $('#stop').onclick = () => see(false);
 window.phoneEye = s => { if (s.why) $('#hint').textContent = s.why; };
-window.phoneCode = c => { if (c) see(false); else $('#hint').textContent = 'That is another code. On the PC, press Pack, then Link a phone.'; };
+window.phoneCode = c => { if (c) see(false); else $('#hint').textContent = 'That is another code. On the PC, open Settings, then Devices.'; };
 window.stepBack = () => { const on = !$('#eye').hidden; if (on) see(false); return on; };
 if (phone) fromPhone(JSON.parse(phone.state()));
 // It is found again without a press, for as long as someone looks at this page and isn't typing.

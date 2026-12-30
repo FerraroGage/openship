@@ -58,7 +58,7 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow",
+    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
@@ -247,6 +247,16 @@ impl Desk for Here {
     fn met(&self) {
         let _ = self.0.emit("phone-met", ());
     }
+    fn finds(&self) -> bool {
+        self.0.state::<App>().with(|d| d.settings()).is_ok_and(|v| v.get("phoneFind").is_none_or(|x| x == "1"))
+    }
+    fn knocks(&self, asks: Value) {
+        // Somebody stands there with a phone, so the button in the taskbar lights up too.
+        if let Some(w) = self.0.get_webview_window("main").filter(|_| asks.as_array().is_some_and(|a| !a.is_empty())) {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+        let _ = self.0.emit("knock", asks);
+    }
     fn bring(&self, salt: &str, piece: Option<(u32, u32, Vec<u8>)>) -> Option<Vec<u8>> {
         match piece {
             Some((n, of, b)) => crate::moving::takes(&self.0, salt, n, of, b),
@@ -282,6 +292,23 @@ pub fn on(app: &AppHandle) -> Result<String> {
     drop(held);
     station::show(app);
     Ok(url)
+}
+
+/// The link as it is now: who is on it, and who would like to be.
+pub fn now(app: &AppHandle) -> Value {
+    let s = app.state::<App>();
+    let held = s.station.phone.lock().unwrap_or_else(|e| e.into_inner());
+    match held.as_ref() {
+        Some(l) => json!({ "on": true, "url": l.url, "short": l.short(), "seen": l.doors.seen(), "asks": l.doors.asks() }),
+        None => json!({ "on": false, "seen": [], "asks": [] }),
+    }
+}
+
+/// Lets somebody in who asked, or doesn't.
+pub fn let_in(app: &AppHandle, id: &str, yes: bool) -> bool {
+    let s = app.state::<App>();
+    let held = s.station.phone.lock().unwrap_or_else(|e| e.into_inner());
+    held.as_ref().is_some_and(|l| l.doors.say(id, yes))
 }
 
 /// Turns it off for good. Whoever has the old address is out.
@@ -360,7 +387,7 @@ mod tests {
 
     #[test]
     fn what_must_stay_here_stays_here() {
-        for c in ["buy", "price", "postage_link", "store_link", "store_unlink", "helper_link", "export", "import", "backups", "restore", "install_update", "print", "open_page", "mockup", "phone_on", "phone_off", "set", "nonsense", "", "Buy", "buy "] {
+        for c in ["buy", "price", "postage_link", "store_link", "store_unlink", "helper_link", "export", "import", "backups", "restore", "install_update", "print", "open_page", "mockup", "phone_on", "phone_off", "phone_let", "set", "nonsense", "", "Buy", "buy "] {
             assert!(!OPEN.contains(&c), "{c}");
         }
     }
