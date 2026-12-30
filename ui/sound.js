@@ -47,7 +47,7 @@ DRAW.sound = '<path d="M5 9.5v5h3.5L13 18.5v-13L8.5 9.5zM16.5 9a4.5 4.5 0 010 6"
 const speakerBlock = () => `<div id="out-woe">${awayLine(S.voices?.speakers, 'speaker', S.pack?.speakers)}</div><div class="devs" id="outs">${speakerRows()}</div>`;
 
 const secondsOf = ms => `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`;
-const tries = () => S.ears.tries.map(t => `<li class="${t.did ? 'did' : ''}"><b>“${esc(t.text)}”</b><span>${t.did ? icon('check') : ''}${esc(t.means)}</span><span class="num dim">${t.ms === null ? '' : secondsOf(t.ms)}</span></li>`).join('') || '<li class="none dim">Nothing heard yet. Say “next one”, or “how many are left”.</li>';
+const tries = () => S.ears.tries.map(t => `<li class="${t.did ? 'did' : ''}"><b>“${esc(t.text)}”</b><span>${t.did ? icon('check') : ''}${esc(t.means)}${t.did || !t.text || S.setup ? '' : ` ${teachLink(t.text)}`}</span><span class="num dim">${t.ms === null ? '' : secondsOf(t.ms)}</span></li>`).join('') || '<li class="none dim">Nothing heard yet. Say “next one”, or “how many are left”.</li>';
 const benchBox = () => S.ears.bench ? `<div class="voicebar"><span class="mic on">${icon('mic')}</span><div class="lvl" role="presentation"><i id="lvl"></i></div><button class="btn" data-bench="">Stop</button></div><ul class="tries" id="tries">${tries()}</ul><p class="dim sm">The time runs from your last word to the answer.</p>` : `<div class="acts"><button class="btn go" data-bench="1"${S.ears.starting ? ' disabled' : ''}>${S.ears.starting ? 'Getting ready…' : 'Start listening'}</button></div>`;
 
 BLOCKS.push(

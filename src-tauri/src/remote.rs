@@ -24,7 +24,7 @@ pub const OPEN: &[&str] = &[
     // Looking
     "start", "items", "orders_now", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
     // Products
-    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
+    "add", "save", "raise", "trash", "undo", "rename_place", "word_add", "word_gone", "photo_find", "stock_in", "stock_counted", "buys_now",
     // Orders
     "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
@@ -63,7 +63,7 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "ownWords", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_site",
 ];
@@ -172,6 +172,8 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         }
         "buys_now" => crate::shelf::buys_now(s).map(|v| json!(v)),
         "undo" => crate::undo(s.clone()).map(|()| items(&s)).and(done),
+        "word_add" => crate::word_add(s.clone(), want(a, "say")?, want(a, "means")?).and(done),
+        "word_gone" => crate::word_gone(s.clone(), want(a, "say")?).and(done),
         "rename_place" => crate::rename_place(s.clone(), want(a, "from")?, want(a, "to")?).map(|()| items(&s)).and(done),
         "line_photo" => crate::say(photos::of_line(&s, want(a, "id")?, want(a, "n")?)).map(|v| json!(v)),
         "photo_find" => crate::photo_find(app.clone(), want(a, "id")?).map(|v| json!(v)),

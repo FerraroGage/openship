@@ -172,7 +172,8 @@
   // The same words as in the real app: guide.js has them, and says what each one does.
   const words_ = t => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   const plain = t => words_(t).replace(/^((ok|okay|please|computer|and) )+/, '').replace(/( (please|now))+$/, '');
-  const meant = t => { const w = plain(t); for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.endsWith(')') && [a, ...more].some(x => words_(x) === w)) return does; return ''; };
+  const mine = () => { try { return JSON.parse(settings.ownWords || '[]'); } catch { return []; } };
+  const meant = t => { const w = words_(mine().find(x => [plain(t), words_(t)].includes(words_(x.say)))?.as || plain(t)); for (const [, l] of GUIDE) for (const [a, , more, does] of l) if (does.endsWith(')') && [a, ...more].some(x => words_(x) === w)) return does; return ''; };
   const cmdOf = t => { const m = meant(t); if (m.startsWith('Do(')) return m.slice(3, -1).toLowerCase(); };
   // The questions, for as far as the made-up shop can answer them. Nothing when it wasn't one.
   const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
@@ -208,8 +209,10 @@
       if (!voice.talking) listen_();
     },
   };
+  // A phone often writes “unpause” down as “and pause”. While it waits, that can only mean one thing.
+  const wakes = t => /^(?:(?:okay|ok|please|just|now) )*(?:un ?paus\w*|(?:un|and|an|on|in|end|the|under|undo|im|i am|a|one)(?: the)? paus\w*)(?: \w+){0,3}$/.test(words_(t));
   const hearIt = text => {
-    const c = cmdOf(text), a = c ? '' : ask(text);
+    const c = run?.mode === 'paused' && wakes(text) ? 'continue' : cmdOf(text), a = c ? '' : ask(text);
     heard.unshift({ text, did: c || a ? 'done' : 'nothing' });
     if (a) { saying = a; voice.told = ''; }
     if (c) act(c); else send();
@@ -333,7 +336,7 @@
       for (const o of rest) { orders.splice(orders.indexOf(o), 1); stay.total += o.total; for (const l of o.lines) { const x = stay.lines.find(y => y.name === l.name && y.options === l.options); x ? x.count += l.count : stay.lines.push(l); } }
       stay.pieces = orders.some(x => x.pieceOf === whole); stay.key = keyOf(stay.lines); send(); return stay.id;
     },
-    order_from: ({ ids, place }) => { for (const i of ids) order(i).from = place; }, order_extra: ({ ids, extra }) => { for (const i of ids) order(i).extra = extra; }, label_cancel: () => real('cancels a label'), crew_now: () => ({ all: [], who: 0 }), crew_keep: () => real('keeps a list of your people'), customs_start: () => real('fills in a customs form'), customs_keep: () => {},
+    word_add: ({ say, means }) => { const w = words_(say), is = meant(means); if (w.length < 2) throw 'Type the words you want to say.'; if (is === 'Do(Print)' && !w.includes(' ')) throw 'Use at least two words for printing, so that talk doesn’t set it off.'; if (meant(w)) throw meant(w) === is ? `“${w}” does that already.` : `“${w}” already means something else.`; settings.ownWords = JSON.stringify([...mine(), { say: say.trim().replace(/[.!?,]+$/, ''), as: means }]); }, word_gone: ({ say }) => { settings.ownWords = JSON.stringify(mine().filter(x => x.say !== say)); }, order_from: ({ ids, place }) => { for (const i of ids) order(i).from = place; }, order_extra: ({ ids, extra }) => { for (const i of ids) order(i).extra = extra; }, label_cancel: () => real('cancels a label'), crew_now: () => ({ all: [], who: 0 }), crew_keep: () => real('keeps a list of your people'), customs_start: () => real('fills in a customs form'), customs_keep: () => {},
     back_price: () => [{ id: 'practice', carrier: 'USPS', service: 'Practice', cents: 0, days: 3 }], back_buy: ({ id }) => { order(id).back = { state: 'practice', carrier: 'USPS', service: 'Practice', tracking: '', cost: 0, at: '' }; }, back_out: ({ id }) => news('pretend-print', [id]),
     price_guess: ({ zip, parcel }) => { if (!/^\d{5}/.test(zip)) throw 'Type the ZIP code it goes to.'; if (!(parcel.ounces > 0)) throw 'Type what it weighs and how big the box is.'; return PRICES.map(([carrier, service, base, oz, days]) => ({ id: service, carrier, service, cents: base + Math.round(oz * parcel.ounces), days })).sort((a, b) => a.cents - b.cents); },
     rule_try: () => [], rules_run: () => real('runs your rules'),

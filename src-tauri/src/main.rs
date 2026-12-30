@@ -892,7 +892,31 @@ fn backups(s: St) -> Out<Vec<String>> {
 
 #[tauri::command(async)]
 fn restore(s: St, name: String) -> Out<()> {
-    say(s.with(|d| d.restore(&name)))
+    say(s.with(|d| d.restore(&name)))?;
+    station::learn(&s);
+    Ok(())
+}
+
+/// Teaches it somebody's own words for something.
+#[tauri::command(async)]
+fn word_add(s: St, say: String, means: String) -> Out<()> {
+    let mut all: Vec<words::Own> = s.with(|d| d.settings()).ok().and_then(|x| serde_json::from_str(x.get("ownWords")?).ok()).unwrap_or_default();
+    all.push(words::fits(&say, &means, &all)?);
+    keep_words(&s, &all)
+}
+
+#[tauri::command(async)]
+fn word_gone(s: St, say: String) -> Out<()> {
+    let mut all: Vec<words::Own> = s.with(|d| d.settings()).ok().and_then(|x| serde_json::from_str(x.get("ownWords")?).ok()).unwrap_or_default();
+    all.retain(|o| o.say != say);
+    keep_words(&s, &all)
+}
+
+fn keep_words(s: &App, all: &[words::Own]) -> Out<()> {
+    let text = serde_json::to_string(all).map_err(|e| e.to_string())?;
+    self::say(s.with(|d| d.set("ownWords", &text)))?;
+    station::learn(s);
+    Ok(())
 }
 
 /// Only these pages, so nothing else can ask for a page to be opened.
@@ -1049,6 +1073,7 @@ fn main() {
                 })
                 .map_err(|e| format!("Your list couldn't be opened. {e} It is kept in {}.", dir.display()));
             app.manage(App { db: db.into(), dir, sheet: None.into(), ready: None.into(), fetching: ().into(), ebay: Ebay::default(), passes: Default::default(), selling: ().into(), buying: ().into(), voicing: ().into(), telling: ().into(), stocking: ().into(), stock_woes: Default::default(), station: Default::default(), photos: Default::default(), quotes: Default::default(), woes: Default::default(), stop: false.into() });
+            station::learn(&app.state::<App>());
             remote::again(app.handle().clone());
             let app3 = app.handle().clone();
             std::thread::spawn(move || {
@@ -1109,7 +1134,7 @@ fn main() {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
             printers, print, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, origins::order_from, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, word_add, word_gone, origins::order_from, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

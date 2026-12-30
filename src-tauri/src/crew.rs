@@ -54,7 +54,7 @@ const PACKERS: &[&str] = &[
     "postage", "usps_prices", "customs_start", "customs_keep", "back_out", "price_guess", "form_waits", "day_form", "pickup_now", "scale_now", "track_now", "track_page", "track_number", "address_decide",
     "stores_now", "stock_now", "carriers_now", "fronts", "mail_now", "sync", "mark_shipped", "practice_now",
     "printers", "print", "preview", "slips", "pick_print", "save_labels",
-    "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "sound_now", "mic_find", "speaker_test", "helper_now",
+    "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "word_add", "word_gone", "sound_now", "mic_find", "speaker_test", "helper_now",
     "set", "check_update", "install_update", "screens_now", "screen_open", "screens_point",
 ];
 /// What costs money.

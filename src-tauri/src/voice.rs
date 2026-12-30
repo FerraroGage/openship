@@ -280,7 +280,7 @@ impl Scribe {
         crate::slim::folder(&d);
         let mut c = OfflineRecognizerConfig { decoding_method: Some("modified_beam_search".into()), hotwords_score: 2.0, ..Default::default() };
         let hot = home.join("words.txt");
-        std::fs::write(&hot, "Skip\nPause\nHold on\nContinue\nKeep going\nGo back\nNext\nPacked\nPrint labels\nSay that again\nRepeat\nPay for the labels\nBuy the labels\nCancel\n")?;
+        std::fs::write(&hot, "Skip\nPause\nUnpause\nUnpause it\nHold on\nContinue\nKeep going\nGo back\nNext\nPacked\nPrint labels\nSay that again\nRepeat\nPay for the labels\nBuy the labels\nCancel\n")?;
         c.hotwords_file = at(hot);
         c.model_config.transducer = OfflineTransducerModelConfig { encoder: at(d.join("encoder.int8.onnx")), decoder: at(d.join("decoder.int8.onnx")), joiner: at(d.join("joiner.int8.onnx")) };
         c.model_config.tokens = at(d.join("tokens.txt"));
@@ -627,6 +627,20 @@ mod tests {
         hears(&["supertonic:0", "supertonic:3", "supertonic:6"], &all);
     }
 
+    /// Every way to say every command, as ui/guide.js has them, with one voice each. Prints what was written down for the
+    /// ones that weren't understood. VOICE picks the voice, and PART which of four quarters.
+    #[test]
+    #[ignore]
+    fn hears_the_guide() {
+        let js = include_str!("../../ui/guide.js");
+        let from = js.find("const GUIDE = ").unwrap() + 14;
+        let all: Vec<(String, Vec<(String, String, Vec<String>, String)>)> = serde_json::from_str(&js[from..from + js[from..].find("\n];").unwrap() + 2]).unwrap();
+        let lines: Vec<(String, String)> = all.into_iter().flat_map(|g| g.1).filter_map(|(a, _, more, means)| Some((means.strip_prefix("Do(")?.strip_suffix(')')?.to_string(), [vec![a], more].concat()))).flat_map(|(m, says)| says.into_iter().map(move |s| (format!("{s}."), m.clone()))).collect();
+        let part: usize = std::env::var("PART").ok().and_then(|p| p.parse().ok()).unwrap_or(0);
+        let some: Vec<(&str, &str)> = lines.iter().enumerate().filter(|(n, _)| n % 4 == part).map(|(_, (a, b))| (a.as_str(), b.as_str())).collect();
+        hears(&[&std::env::var("VOICE").unwrap_or("supertonic:3".into())], &some);
+    }
+
     /// The same with the extra voices. They have to be there: gets_more_voices puts them into OPENSHIP_VOICE.
     #[test]
     #[ignore]
@@ -635,6 +649,39 @@ mod tests {
     }
 
     const LINES: [(&str, &str); 21] = [("Skip this one.", "Skip"), ("Skip.", "Skip"), ("Pause.", "Pause"), ("Keep going.", "Continue"), ("Go back.", "Back"), ("Add them.", "Add"), ("Add it.", "Add"), ("Not now.", "Later"), ("Print labels.", "Print"), ("Pay for the labels.", "Buy"), ("Buy the labels.", "Buy"), ("Buy the label.", "Buy"), ("Next.", "Next"), ("Next one.", "Next"), ("Say that again.", "Repeat"), ("All packed.", "Next"), ("Did you skip lunch today?", ""), ("My back hurts.", ""), ("We should print labels tomorrow after school.", ""), ("Paws off that box, please.", ""), ("Where did I put the tape?", "")];
+    /// While it waits, everything like "unpause" wakes it up, and "pause" said again doesn't. VOICE is a list with commas.
+    #[test]
+    #[ignore]
+    fn unpauses() {
+        let go = ["Unpause.", "Unpause it.", "Unpause that.", "Unpause packing.", "Okay, unpause.", "Unpause please.", "End pause.", "End the pause.", "Stop pausing.", "Resume.", "Continue.", "Keep going.", "I'm back.", "Go.", "Start."];
+        let not = ["Pause.", "Pause it.", "Okay, pause.", "Hold on.", "Next one.", "Where did I put the tape?", "I will be there in a minute.", "Can you pass me the scissors?"];
+        let home = home(Path::new("/nowhere"));
+        let (scribe, mut ears) = (Scribe::new(&home).unwrap(), Ears::new(&home).unwrap());
+        let (mut n, mut bad) = (0, vec![]);
+        for voice in std::env::var("VOICE").unwrap_or("supertonic:3".into()).split(',') {
+            let reader = crate::voices::reader(&home, voice);
+            for (say, want) in go.iter().map(|s| (*s, true)).chain(not.iter().map(|s| (*s, false))) {
+                let (a, r) = reader(say);
+                let mut s = vec![0.0; 6000];
+                s.extend(resample(&a, r, 16000));
+                s.extend([0.0; 12000]);
+                let got: Vec<Said> = s.chunks(1600).flat_map(|c| ears.hear(c, |_| {})).collect();
+                let mut text = String::new();
+                let mut woke = false;
+                for (sound, keys, _) in &got {
+                    text = scribe.write(sound, "");
+                    woke |= crate::words::wakes(&text, keys) || crate::words::decide(&text, keys, sound.len() as f32 / 16000.0 - 0.4, &[]) == crate::words::Heard::Do(crate::words::Cmd::Continue);
+                }
+                n += 1;
+                if woke != want {
+                    bad.push(format!("{voice} {say} -> {text:?} {:?}", got.iter().map(|g| &g.1).collect::<Vec<_>>()));
+                }
+            }
+        }
+        println!("{} of {n} right\n{}", n - bad.len(), bad.join("\n"));
+        assert!(bad.len() * 20 <= n);
+    }
+
     fn hears(voices: &[&str], lines: &[(&str, &str)]) {
         let home = home(Path::new("/nowhere"));
         let (scribe, mut ears) = (Scribe::new(&home).unwrap(), Ears::new(&home).unwrap());

@@ -247,7 +247,7 @@ Press **Download** on the Pack page once. It gets about 260 MB, and after that e
 | Next one | Marks the group as packed and goes on |
 | Skip this one | Leaves it for the end |
 | Go back | Opens the group before |
-| Pause, keep going | Stops and starts again. While paused, only "keep going" works |
+| Pause, keep going | Stops and starts again. While paused, only words like "keep going", "unpause", "I'm back" or "go" work |
 | Say that again | Reads it out once more |
 | It weighs twelve ounces | Sets the weight |
 | Where are the mugs? | Finds a product or an order |
@@ -264,6 +264,13 @@ The voice and the microphone turn on when you start packing. **Settings**, **Voi
 A headset works best. With speakers, the app leaves its own voice out of what it hears.
 
 **What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings**, **Voice**, and on a phone under **More**.
+
+### Your own words
+
+Under **Settings, Voice, Your own words** you add what you want to say, like "let's rock" for keep going or "paper time" for print labels. Type it, or press **Say it into the microphone instead** and it fills in what it heard. When something you say on the Pack page isn't understood, **Teach it** stands beside it.
+
+- The usual words keep working too, and yours can't replace one that means something else.
+- Printing needs at least two words, and paying keeps its own words, so that normal talk never sets them off.
 
 ### Microphone and speakers
 
