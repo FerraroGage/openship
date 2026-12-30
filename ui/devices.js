@@ -102,7 +102,8 @@ const answerAsk = async (id, yes) => {
   if (yes) say('It’s in. Your shop opens there now.');
 };
 Object.assign(A, {
-  phone() { S.dialog = { kind: 'phone' }; draw(); return S.link.begun ? openLink() : undefined; },
+  // Each time there is a new code, so the one from before isn't shown any more. The first time, drawing asks for it.
+  phone() { const again = S.link.begun; if (again) S.link.code = ''; S.dialog = { kind: 'phone' }; draw(); return again ? openLink() : undefined; },
   async linkon() { await setting('phoneOff', ''); await openLink(); },
   async unphone() { await invoke('phone_off'); await setting('phoneOff', '1'); Object.assign(S.link, { on: false, code: '', url: '', seen: [], asks: [] }); S.met = false; draw(); say('The link is off. Every phone is out, and the old code is worthless.'); },
   letin: id => answerAsk(id, true),
