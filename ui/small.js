@@ -29,7 +29,7 @@ draw = (plain => () => {
     const back = '<button class="btn sq goback" data-goback aria-label="Back">' + icon('left') + '</button>';
     if (open) $(S.view === 'places' ? '.two>.pane:last-child' : S.view === 'inbox' ? '.mread' : '.two>:last-child')?.insertAdjacentHTML('afterbegin', `<div class="backbar"><button class="btn" data-goback>${icon('left')}Back</button></div>`);
     if (['reports', 'stores', 'devices', 'set'].includes(S.view)) $('.head')?.insertAdjacentHTML('afterbegin', back);
-    if (pick) m.insertAdjacentHTML('beforeend', `<div class="pickbar"><b>${many(S.picked.size, 'order')} picked</b><span class="grow"></span><button class="btn go" data-peek>Open</button><button class="btn" data-none>Clear</button></div>`);
+    if (pick) m.insertAdjacentHTML('beforeend', `<div class="pickbar"><b>${many(S.picked.size, 'order')} picked</b><span class="grow"></span><button class="btn go" data-peek>Open</button>${allPicked() ? '' : '<button class="btn" data-pickall>All</button>'}<button class="btn" data-none>Deselect all</button></div>`);
     // Each list is found again where it was left, and whatever is opened starts at its top.
     const now = [S.view, open && (S.adding ? 'new' : S.view === 'inbox' ? S.talk : S.order || S.item || S.place), S.view === 'part' && S.item, S.view === 'set' && S.part].join();
     if (now !== place) { spots.set(place, top); place = now; m.scrollTop = open || S.view === 'part' ? 0 : spots.get(now) || 0; } else m.scrollTop = top;

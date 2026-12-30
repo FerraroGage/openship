@@ -566,9 +566,14 @@ impl Db {
         let mut done = Imported::default();
         let mut mine: HashMap<_, i64> = HashMap::new();
         let mut known: HashMap<String, i64> = HashMap::new();
+        // Those without a SKU yet. A row with a SKU never lands on something that has another one.
+        let mut bare: HashMap<_, i64> = HashMap::new();
         for i in self.items()?.into_iter().filter(|i| i.deleted.is_none() && !i.sample) {
             if let Some(s) = sku(&i) {
                 known.entry(s).or_insert(i.id);
+            }
+            if sku(&i).is_none() {
+                bare.insert(key(&i), i.id);
             }
             mine.insert(key(&i), i.id);
         }
@@ -594,7 +599,7 @@ impl Db {
         }
         self.step(|d, before| {
             for r in merged {
-                let Some(&id) = sku(&r).and_then(|s| known.get(&s)).or_else(|| mine.get(&key(&r))) else {
+                let Some(id) = sku(&r).and_then(|s| known.get(&s)).or_else(|| mine.get(&key(&r)).filter(|_| sku(&r).is_none())).copied().or_else(|| bare.remove(&key(&r))) else {
                     let id = d.put(&Item { id: 0, deleted: None, count: r.count.max(0), ..r })?;
                     d.log(id, "new", "", "Added from a spreadsheet")?;
                     before.push((id, None));
@@ -634,7 +639,7 @@ impl Db {
     /// The box that one of a product ships in, from a list of another program. What was weighed here stays.
     pub fn import_boxes(&self, all: &[(String, crate::orders::Parcel)]) -> Result<usize> {
         let mut n = 0;
-        for (sku, p) in all {
+        for (sku, p) in all.iter().filter(|(_, p)| p.ounces <= 1120.0) {
             let key = crate::orders::key(&[crate::orders::Line { sku: sku.clone(), count: 1, ..Default::default() }]);
             n += self.conn.execute("INSERT OR IGNORE INTO parcels(key,ounces,long,wide,high) VALUES(?,?,?,?,?)", params![key, p.ounces, p.long, p.wide, p.high])?;
         }
@@ -805,6 +810,15 @@ mod tests {
         let b = d.get(belt).unwrap().unwrap();
         assert_eq!((b.name.as_str(), b.count, b.weight.as_str(), b.place.as_str(), b.part_no.as_str()), ("Belt", 6, "8", "A-04", "341241"));
         assert_eq!(d.items().unwrap().iter().find(|i| i.sku == "SHOP-9").unwrap().count, 0);
+        // A single and a pack of the same part, on the same shelf, stay two things.
+        let twin = |sku: &str, n| Item { sku: sku.into(), ..item("Knob", "W101", n, "C-01") };
+        d.add(twin("", 2), "Added").unwrap();
+        let i = d.import(vec![twin("KNOB-1", 4), twin("KNOB-5", 9)], Repeat::Replace).unwrap();
+        assert_eq!((i.added, i.changed), (1, 1));
+        d.import(vec![twin("KNOB-5", 8), twin("KNOB-6", 1)], Repeat::Replace).unwrap();
+        let mut l: Vec<_> = d.items().unwrap().into_iter().filter(|i| i.name == "Knob").map(|i| (i.sku, i.count)).collect();
+        l.sort();
+        assert_eq!(l, [("KNOB-1".to_string(), 4), ("KNOB-5".into(), 8), ("KNOB-6".into(), 1)]);
         let p = |oz| crate::orders::Parcel { ounces: oz, long: 7.0, wide: 5.0, high: 5.0 };
         assert_eq!(d.import_boxes(&[("SHOP-341241".into(), p(8.0))]).unwrap(), 1);
         assert_eq!(d.import_boxes(&[("shop 341241".into(), p(9.0))]).unwrap(), 0);

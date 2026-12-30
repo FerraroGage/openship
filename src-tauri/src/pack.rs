@@ -939,7 +939,7 @@ impl Run {
     fn reopen(&mut self, to: usize) -> Vec<Do> {
         let mut out = vec![];
         if self.stops[to].done {
-            self.stops[to].done = false;
+            (self.stops[to].done, self.stops[to].turn) = (false, 0);
             out.push(Do::Packed(self.stops[to].ids(), false));
         }
         self.stops[to].skipped = false;
@@ -991,7 +991,7 @@ impl Run {
         if left.is_empty() {
             self.stops[n].labels = if q.practice { Labels::Practice } else { Labels::Printed };
             let paid = if q.practice { "practice ".into() } else { String::new() };
-            if self.auto && n == self.at && self.mode == Mode::Going {
+            if self.auto && why.is_empty() && n == self.at && self.mode == Mode::Going {
                 let mut next = self.command(Cmd::Next);
                 let says = next.iter_mut().find_map(|d| if let Do::Say(t) = d { Some(t) } else { None });
                 if let Some(t) = says {
@@ -1421,7 +1421,7 @@ mod tests {
     #[test]
     fn short_names_for_long_skus() {
         for (sku, want) in [
-            ("2PK-NOR-341241-BELT-DRYER-7", "2PK 1241"), ("NOR-FIXKIT-DRYER-906", "FIXKIT"), ("NOR-W20190961-ICEMAKER", "0961"), ("NOR-W20195417-4PK-ROLLER", "4PK 5417"),
+            ("2PK-NOR-341241-BELT-DRYER-4", "2PK 1241"), ("NOR-FIXKIT-DRYER-51", "FIXKIT"), ("NOR-W20190961-ICEMAKER", "0961"), ("NOR-W20195417-4PK-ROLLER", "4PK 5417"),
             ("NOR-DC97-00055G-LID", "055G"), ("NOR-KX21-SENSOR-OVEN", "KX21"), ("WP-BELT-341241", "1241"), ("WPW10321304", "1304"), ("", ""), ("KIT", "KIT"),
         ] {
             assert_eq!(nick(sku, 0), want, "{sku}");
@@ -1429,7 +1429,7 @@ mod tests {
         assert_eq!([say_nick("2PK 1241"), say_nick("FIXKIT"), say_nick("0961"), say_nick("055G")], ["2 pack, 12 41", "Fixkit", "0 9 6 1", "zero five five, G"]);
         let line = |sku: &str, n| crate::orders::Line { name: format!("A long listing title {sku}"), sku: sku.into(), count: n, ..Default::default() };
         let o = |id, l| { let l = vec![l]; Order { id, no: format!("S-{id}"), status: "ready".into(), key: orders::key(&l), lines: l, ..Default::default() } };
-        let all = [o(4, line("NOR-341241-BELT", 1)), o(3, line("NOR-991241-PUMP", 2)), o(2, line("NOR-FIXKIT-DRYER-906", 1)), o(1, line("NOR-FIXKIT-DRYER-272", 1))];
+        let all = [o(4, line("NOR-341241-BELT", 1)), o(3, line("NOR-991241-PUMP", 2)), o(2, line("NOR-FIXKIT-DRYER-51", 1)), o(1, line("NOR-FIXKIT-DRYER-38", 1))];
         let mut r = Run::sorted(&all, "sku");
         // The same ending would put the wrong part in a box.
         assert_eq!(r.stops.iter().map(|s| s.things[0].nick.as_str()).collect::<Vec<_>>(), ["341241", "991241", "FIXKIT 272", "FIXKIT 906"]);
@@ -1695,6 +1695,11 @@ mod tests {
             assert_eq!((r.at, r.stops[0].done, r.stops[0].turn), if auto { (1, true, 1) } else { (0, false, 0) });
             assert!(says.starts_with("Printing"), "{says}");
             assert_eq!(says.contains("Group 2"), auto, "{says}");
+            // Bought, but the printer said no: it stays.
+            let (at, key, q) = (r.at, r.stops[r.at].key.clone(), quote(&r));
+            r.stops[at].labels = Labels::Buying;
+            r.bought(&key, &q, &[], "They didn't print.");
+            assert_eq!((r.at, r.stops[at].done), (at, false));
             // One that didn't go through stays on the table.
             let (key, q, id) = (r.stops[r.at].key.clone(), quote(&r), r.stops[r.at].ids()[0]);
             let at = r.at;

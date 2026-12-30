@@ -16,7 +16,7 @@ function morphOne(a, b) {
   if (tag === 'TEXTAREA') { if (a.defaultValue !== b.defaultValue) a.defaultValue = b.defaultValue; if (a.value !== b.value) a.value = b.value; return; }
   morphInto(a, b);
   if (tag === 'INPUT') {
-    if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.hasAttribute('checked');
+    if (a.type === 'checkbox' || a.type === 'radio') { a.checked = b.hasAttribute('checked'); a.indeterminate = b.hasAttribute('data-some'); }
     else if (a.type !== 'file') { const v = b.getAttribute('value') ?? ''; if (a.value !== v && !(a.type === 'range' && v === '')) a.value = v; }
   } else if (tag === 'SELECT') { const n = [...a.options].findIndex(o => o.hasAttribute('selected')); if (a.selectedIndex !== Math.max(0, n)) a.selectedIndex = Math.max(0, n); }
   if (b.dataset.pic && !keep) lookPic(a);

@@ -83,7 +83,7 @@ const packSets = wait => {
   const l = [mine.length && mine.length < wait.length && ['Yours', mine], soon.length && soon.length < wait.length && ['Due by tomorrow', soon], one.length && one.length < wait.length && ['One part each', one], one.length && one.length < wait.length && ['More than one part', wait.filter(o => !one.includes(o))], ...(shops.length > 1 ? shops.map(k => [STORE[k] || k, wait.filter(o => shopOf(o) === k)]) : []), ...(homes.length > 1 ? homes.map(k => [`From ${doorTitle(k)}`, wait.filter(o => doorIn(o).id === k)]) : [])].filter(Boolean);
   return l.length ? `<div class="sets"><span class="dim">Or only</span>${l.map(([n, o]) => `<button class="btn" data-packthese="${o.map(o => o.id)}">${esc(n)} <b>${o.length}</b></button>`).join('')}</div>` : '';
 };
-const whenPacked = b => { const t = S.orders.find(o => o.id === b.id)?.packedAt; return t ? new Date(/Z|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(' ', 'T')}Z`).getTime() : 0; };
+const whenPacked = b => { const t = S.orders.find(o => o.id === b.id)?.packedAt; return t ? Date.parse(t.replace(' ', 'T')) : 0; };
 const howWent = r => { const t = listWent(r, S.orders, whenPacked); return t.n ? `<dl class="went">${[[t.hour, 'orders an hour'], [t.took.split(' ')[0], t.took.split(' ').slice(1).join(' ')], [t.label, 'a label on average']].filter(x => x[0]).map(([a, b]) => `<div><dd>${a}</dd><dt>${b}</dt></div>`).join('')}</dl>` : ''; };
 const farBar = r => {
   const g = progress(r, whenPacked);

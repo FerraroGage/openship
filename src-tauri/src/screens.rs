@@ -54,11 +54,13 @@ pub struct Left {
 }
 
 impl crate::db::Db {
-    pub fn orders_left(&self, today: &str) -> anyhow::Result<Left> {
+    /// `open` are the ones on the packing list that aren't packed. A label makes an order count as shipped, and it
+    /// still has to go in its box.
+    pub fn orders_left(&self, today: &str, open: &[i64]) -> anyhow::Result<Left> {
         let mine = if self.mockup() { "store='sample'" } else { "store<>'sample'" };
         let one = |what: &str| -> anyhow::Result<usize> { Ok(self.conn.query_row(&format!("SELECT COUNT(*) FROM orders WHERE joined=0 AND {mine} AND {what}"), [], |r| r.get::<_, i64>(0))? as usize) };
         let mut l = Left { hold: one("status='hold'")?, done: one(&format!("packed=1 AND substr(packed_at,1,10)='{}'", today.replace('\'', "")))?, ..Default::default() };
-        let mut q = self.conn.prepare(&format!("SELECT due,CASE WHEN store='sample' THEN via ELSE store END FROM orders WHERE status='ready' AND packed=0 AND joined=0 AND {mine}"))?;
+        let mut q = self.conn.prepare(&format!("SELECT due,CASE WHEN store='sample' THEN via ELSE store END FROM orders WHERE (status='ready' OR status='shipped' AND id IN ({})) AND packed=0 AND joined=0 AND {mine}", open.iter().map(i64::to_string).collect::<Vec<_>>().join(",")))?;
         for r in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
             let (due, store) = r?;
             l.orders += 1;
@@ -90,7 +92,8 @@ pub fn screen_edit(app: AppHandle, id: u32) -> Out<()> {
 
 #[tauri::command(async)]
 pub fn orders_left(s: St) -> Out<Left> {
-    crate::say(s.with(|d| d.orders_left(&chrono::Local::now().format("%Y-%m-%d").to_string())))
+    let open: Vec<i64> = s.station.run.lock().unwrap().as_ref().map(|r| r.stops.iter().filter(|x| !x.done).flat_map(|x| x.ids()).collect()).unwrap_or_default();
+    crate::say(s.with(|d| d.orders_left(&chrono::Local::now().format("%Y-%m-%d").to_string(), &open)))
 }
 
 /// The setting as it stands. Before there were more than two monitors, it was one choice.
@@ -311,6 +314,10 @@ mod left {
         d.take_orders("shopify", &[o("5", ""), o("6", "")]).unwrap();
         d.hold(&[6], true).unwrap();
         d.conn.execute("UPDATE orders SET packed=1, packed_at='2026-05-05 09:00:00' WHERE id=4", []).unwrap();
-        assert_eq!(d.orders_left("2026-05-05").unwrap(), Left { orders: 4, today: 1, late: 1, hold: 1, done: 1, stores: vec![("eBay".into(), 3), ("Shopify".into(), 1)] });
+        // Shipped with a label, and one of the two is still on the packing list.
+        d.take_orders("shopify", &[o("7", ""), o("8", "")]).unwrap();
+        d.conn.execute("UPDATE orders SET status='shipped' WHERE id>6", []).unwrap();
+        assert_eq!(d.orders_left("2026-05-05", &[7]).unwrap().stores, vec![("eBay".into(), 3), ("Shopify".into(), 2)]);
+        assert_eq!(d.orders_left("2026-05-05", &[]).unwrap(), Left { orders: 4, today: 1, late: 1, hold: 1, done: 1, stores: vec![("eBay".into(), 3), ("Shopify".into(), 1)] });
     }
 }

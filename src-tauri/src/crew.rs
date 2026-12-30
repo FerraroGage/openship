@@ -47,7 +47,7 @@ pub const NOBODY: &str = "Say who you are first.";
 const NOT_YOU: &str = "Somebody who may do everything has to do this.";
 
 /// What the screens need before anybody has said who they are.
-const FIRST: &[&str] = &["crew_now", "crew_in", "start", "pack_view", "screens_now", "photo", "line_photo", "icon"];
+const FIRST: &[&str] = &["crew_now", "crew_in", "start", "pack_view", "screens_now", "orders_left", "photo", "line_photo", "icon"];
 /// What somebody who packs may do besides what a linked phone may.
 const PACKERS: &[&str] = &[
     "crew_now", "crew_in", "crew_out",
@@ -55,7 +55,7 @@ const PACKERS: &[&str] = &[
     "stores_now", "stock_now", "carriers_now", "fronts", "mail_now", "sync", "mark_shipped", "practice_now",
     "printers", "print", "preview", "slips", "pick_print", "save_labels",
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "sound_now", "mic_find", "speaker_test", "helper_now",
-    "set", "check_update", "install_update", "screens_now", "screen_open", "screens_point",
+    "set", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point",
 ];
 /// What costs money.
 const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "order_from", "back_price", "back_buy", "pickup_ask"];

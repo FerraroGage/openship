@@ -30,7 +30,7 @@ const pic = (s, k) => { const u = pics.get(`${s.key}|${k}`), t = s.things[k]; re
 const numberOf = (s, k) => s.things[k].partNo || numbers.get(`${s.key}|${k}`) || s.things[k].sku;
 // New orders that could be added, in the words that add them.
 const news = p => { const { same = 0, others = 0 } = p.fresh || {}, n = same + others; return !n || p.run.quote || p.run.mode === 'paused' ? '' : `<p class="warn">${n} new ${n === 1 ? 'order' : 'orders'}${same ? `, ${same} for this group` : ''}. Say “add ${n === 1 ? 'it' : 'them'}”.</p>`; };
-const packedAt = b => { const t = orders.find(o => o.id === b.id)?.packedAt; return t ? new Date(/Z|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(' ', 'T')}Z`).getTime() : 0; };
+const packedAt = b => { const t = orders.find(o => o.id === b.id)?.packedAt; return t ? Date.parse(t.replace(' ', 'T')) : 0; };
 const ending = r => {
   const t = listWent(r, orders, packedAt), show = !off('last', 'sum');
   return `<p class="over">${r.stops.every(s => s.done) ? 'List done' : 'End of the list'}</p>${show && t.n ? `<div class="wentby">${t.hour ? `<p class="rate"><b>${t.hour}</b> orders an hour</p>` : ''}<p>${t.took}</p>${t.when ? `<p class="dim">${t.when}</p>` : ''}${t.label ? `<p>${t.label} a label on average</p>` : ''}</div>` : ''}`;
@@ -64,7 +64,7 @@ const DRAWS = {
     const half = (s, t, none) => {
       if (!s) return `<section><h3>${t}</h3>${none}</section>`;
       const l = s.things.slice(0, 3), n = s.boxes.length, oz = s.parcel?.ounces, facts = off('last', 'box') ? '' : [oz > 0 ? heavy(oz) : '', hasBox(s.carton) ? boxSides(s.carton) : ''].filter(Boolean).join(' · ');
-      return `<section><h3>${t}</h3><ul class="nick n${l.length}">${l.map((x, k) => `<li><b>${x.count > 1 ? `<i>${x.count} ×</i> ` : ''}${esc(off('last', 'nick') ? x.name : x.nick || x.name)}</b>${off('last', 'pic') ? '' : pic(s, k)}${off('last', 'sku') ? '' : `<small>${esc(x.sku || numberOf(s, k) || x.name)}</small>`}</li>`).join('')}</ul>${s.things.length > 3 ? `<p class="dim">and ${s.things.length - 3} more</p>` : ''}
+      return `<section><h3>${t}</h3><ul class="nick n${l.length}">${l.map((x, k) => `<li><b>${x.count > 1 ? `<i>${x.count} ×</i> ` : ''}${esc(off('last', 'nick') ? x.name : x.nick || x.name)}</b>${off('last', 'pic') ? '' : pic(s, k)}${off('last', 'sku') ? '' : `<small>${esc([x.sku || numberOf(s, k) || x.name, x.options].filter(Boolean).join(', '))}</small>`}</li>`).join('')}</ul>${s.things.length > 3 ? `<p class="dim">and ${s.things.length - 3} more</p>` : ''}
         ${facts ? `<p class="wbox">${facts}</p>` : ''}${off('last', 'who') ? '' : `<p class="whose"><b>${n > 1 ? `${n} boxes` : esc(s.boxes[0].name.split(' ')[0] || 'One box')}</b><span>${n > 1 ? 'all the same' : esc(s.boxes[0].no)}</span></p>`}</section>`;
     };
     return `<div class="pair">${half(now, r.mode === 'paused' ? 'Paused' : head('last', 0), now ? '' : ending(r))}${half(was, head('last', 1), '<p class="dim none">Nothing yet.</p>')}</div>`;
@@ -135,16 +135,21 @@ const drawSide = () => {
     <h4>On this screen</h4><div class="spotlist">${me.shows.map(k => spotTools(me, k)).join('')}</div>
     <h4>Add</h4>${spotAdd(me)}
     ${me.shows.length > 1 ? `<h4>Lay out</h4>${chip('lay', me.lay, [['', 'By itself'], ['row', 'Side by side'], ['col', 'Stacked']])}` : ''}
-    <h4>Everything</h4><div class="chips"><button data-size="-10">Smaller</button><button data-size="10">Bigger</button>${me.big !== 100 || Object.keys(me.cut).length ? '<button data-even>Usual sizes</button>' : ''}</div>
+    <h4>Everything</h4><div class="chips"><button data-size="-10">Smaller</button><button data-size="10">Bigger</button>${me.big !== 100 || Object.keys(me.cut).length || me.shows.some(k => spotOf(me, k).big !== 100) ? '<button data-even>Usual sizes</button>' : ''}</div>
     <h4>Colors</h4>${chip('look', me.look, [['', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']])}</div>
     <div class="acts"><button class="btn go" data-done>Done</button></div>`;
   side.querySelector('.pscroll').scrollTop = had;
 };
 const edit = on => { editing = on; drawBar(); drawSide(); show(); };
-const keep = async change => {
+let saving = Promise.resolve(), pending = 0;
+const keep = async (change, quiet) => {
   Object.assign(me, change); all = all.some(o => o.id === ID) ? all.map(o => o.id === ID ? me : o) : [...all, me];
-  drawBar(); drawSide(); paintMe(); show();
-  await invoke('set', { key: 'screens', value: JSON.stringify(all) });
+  drawBar(); if (!quiet) drawSide(); paintMe(); show();
+  // One after the other, and what comes back meanwhile is older than what is on the screen.
+  pending++;
+  const value = JSON.stringify(all);
+  await (saving = saving.then(() => invoke('set', { key: 'screens', value })).catch(() => {}));
+  pending--;
 };
 document.addEventListener('click', e => {
   const d = e.target.closest('#bar button,#side button')?.dataset; if (!d) return;
@@ -152,13 +157,13 @@ document.addEventListener('click', e => {
   else if (d.size) keep({ big: Math.min(200, Math.max(50, me.big + +d.size)) });
   else if ('lay' in d) keep({ lay: d.lay, cut: {} });
   else if ('look' in d) keep({ look: d.look });
-  else if ('even' in d) keep({ big: 100, cut: {} });
+  else if ('even' in d) keep({ big: 100, cut: {}, opts: Object.fromEntries(Object.entries(me.opts).map(([k, { big, ...o }]) => [k, o])) });
   else if ('edit' in d) edit(true);
   else if ('done' in d) edit(false);
   else if ('full' in d) keep({ full: !me.full });
   else if ('close' in d) invoke('screen_open', { id: ID, on: false });
 });
-side.addEventListener('change', e => { if (e.target.dataset.spothead) keep(spotHead(me, e.target.dataset.spothead, e.target.value)); });
+side.addEventListener('change', e => { if (e.target.dataset.spothead) keep(spotHead(me, e.target.dataset.spothead, e.target.value), true); });
 // The lines between the parts, which can be dragged.
 function edges(a) {
   const css = getComputedStyle(main), sizes = t => t.split(' ').map(parseFloat), cs = sizes(css.gridTemplateColumns), rs = sizes(css.gridTemplateRows), gap = 10, big = a.spots.some(x => x.startsWith('1/1/3'));
@@ -195,13 +200,14 @@ main.addEventListener('pointerdown', e => {
 let quiet = 0;
 document.addEventListener('mousemove', () => { document.body.classList.add('near'); clearTimeout(quiet); quiet = setTimeout(() => { if (!bar.matches(':hover')) document.body.classList.remove('near'); }, 2500); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && editing) edit(false); else if (e.key === 'Escape' && me.full) keep({ full: false }); else if (e.key === 'F11') { e.preventDefault(); keep({ full: !me.full }); } });
-const take = t => { if (JSON.stringify(readScreens(t)) === JSON.stringify(all)) return; all = readScreens(t); me = all.find(o => o.id === ID) || me; drawBar(); drawSide(); paintMe(); show(); };
+const take = t => { if (pending || JSON.stringify(readScreens(t)) === JSON.stringify(all)) return; all = readScreens(t); me = all.find(o => o.id === ID) || me; drawBar(); if (!side.contains(document.activeElement) || !document.activeElement.dataset.spothead) drawSide(); paintMe(); show(); };
 addEventListener('resize', soon);
 addEventListener('storage', () => paintMe());
 night.addEventListener('change', paintMe);
 document.fonts?.ready.then(soon);
 listen('pack', async e => { now = packNews(now, e.payload) || await invoke('pack_view'); if (missing(now) || me.shows.includes('far') || now?.run?.mode === 'finished') lookUp(now).catch(() => {}); show(); });
 listen('screens', e => take(e.payload));
+listen('units', e => { S.settings = { ...S.settings, ...e.payload }; soon(); });
 listen('edit', () => edit(true));
 // How many are left, asked again whenever something may have changed, and once a minute for the ones that come in by themselves.
 const count = async () => { if (!me.shows.includes('left')) return; const l = await invoke('orders_left').catch(() => null); if (l && JSON.stringify(l) !== JSON.stringify(left)) { left = l; soon(); } };

@@ -219,7 +219,12 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         "photos" => s.photos.nudge(),
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
-        "words" | "sizeUnit" | "sayParts" | "autoNext" => station::tune(&s),
+        "words" | "sizeUnit" | "sayParts" | "autoNext" => {
+            station::tune(&s);
+            if key == "sizeUnit" {
+                _ = app.emit("units", serde_json::json!({ "sizeUnit": value }));
+            }
+        }
         "boxes" | "boxLong" | "boxWide" | "boxHigh" => {
             station::arrived(&app);
             station::show(&app);
@@ -228,6 +233,7 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         "wordsOff" => station::learn(&s),
         "from" | "froms" | "email" => origins::forget_prices(&app, &s, None),
         "screens" => screens::changed(&app),
+        "weightUnit" => _ = app.emit("units", serde_json::json!({ "weightUnit": value })),
         _ => {}
     }
     if sound::KEYS.contains(&key.as_str()) {

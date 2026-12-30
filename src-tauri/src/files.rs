@@ -131,6 +131,13 @@ fn money(s: &str) -> String {
     if n.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0) { n } else { String::new() }
 }
 
+/// How many ounces one of what a heading names is.
+fn per(head: &str) -> f64 {
+    let words: Vec<String> = head.to_lowercase().split(|c: char| !c.is_ascii_alphabetic()).map(Into::into).collect();
+    let has = |l: &[&str]| words.iter().any(|w| l.contains(&w.as_str()));
+    if has(&["oz", "ounce", "ounces"]) { 1.0 } else if has(&["lb", "lbs", "pound", "pounds"]) { 16.0 } else if has(&["kg", "kgs", "kilogram", "kilograms"]) { 35.274 } else if has(&["g", "gr", "gram", "grams"]) { 0.035274 } else { 1.0 }
+}
+
 /// "8", "8 oz", "1.5 lb" or "1 lb 4 oz" in ounces.
 fn ounces(s: &str) -> Option<f64> {
     let low = s.to_lowercase().replace(',', "");
@@ -159,15 +166,18 @@ fn ounces(s: &str) -> Option<f64> {
 pub type Rows = (Vec<Item>, Vec<String>, Vec<(String, Parcel)>);
 pub fn rows(path: &Path, cols: &[Option<usize>]) -> Result<Rows> {
     let (mut items, mut bad, mut boxes) = (vec![], vec![], vec![]);
+    let all = load(path)?;
     let has = |f: usize| cols.get(f).copied().flatten().is_some();
     // A list with SKUs and no counts is about the products, and says nothing of how many there are.
     let uncounted = has(14) && !has(3);
-    for (n, r) in load(path)?.into_iter().enumerate().skip(1) {
+    // A heading like "Weight (lb)" says what its bare numbers are.
+    let each = cols.get(15).copied().flatten().and_then(|c| all.first()?.get(c)).map_or(1.0, |h| per(h));
+    for (n, r) in all.into_iter().enumerate().skip(1) {
         let cell = |f: usize| cols.get(f).copied().flatten().and_then(|c| r.get(c)).cloned().unwrap_or_default();
         let sku = cell(14);
         let part_no = if cell(2).is_empty() { sku.clone() } else { cell(2) };
         let name = if cell(0).is_empty() { part_no.clone() } else { cell(0) };
-        let oz = ounces(&cell(15));
+        let oz = ounces(&cell(15)).map(|n| if cell(15).trim().parse::<f64>().is_ok() { n * each } else { n });
         let side = |f: usize| cell(f).parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 108.0);
         if let (false, Some(ounces), Some(long), Some(wide), Some(high)) = (sku.is_empty(), oz, side(16), side(17), side(18)) {
             boxes.push((sku.clone(), Parcel { ounces, long, wide, high }));
@@ -450,6 +460,7 @@ mod tests {
         for (t, oz) in [("8", Some(8.0)), ("8 oz", Some(8.0)), ("1.5 lb", Some(24.0)), ("2 lbs 3 ounces", Some(35.0)), ("1 pound", Some(16.0)), ("", None), ("0", None), ("heavy", None), ("3 kg", None)] {
             assert_eq!(ounces(t), oz, "{t}");
         }
+        assert_eq!(["Weight", "WeightOz", "Weight (lb)", "Weight in pounds", "Weight (g)", "Shipping weight"].map(per), [1.0, 1.0, 16.0, 16.0, 0.035274, 1.0]);
     }
 
     #[test]

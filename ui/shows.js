@@ -63,8 +63,8 @@ const areas = (shows, wide, lay, cut) => {
     return { c: cs, r: rs, cols: say(cs), rows: say(rs), spots };
   };
   if (n < 2) return out([1], [1], ['']);
-  // A big one on the left and the small ones above each other beside it.
-  if (n === 3 && wide && !lay && shows.some(k => big(k) > 1)) { const b = shows.findIndex(k => big(k) > 1), rest = shows.filter((_, i) => i !== b); return out([1.9, 1], rest.map(big), shows.map((k, i) => i === b ? '1/1/3/2' : `${rest.indexOf(k) + 1}/2`)); }
+  // One tall part, and two above each other beside it: the first stands left, unless the big one was put last.
+  if (n === 3 && wide && !lay && shows.some(k => big(k) > 1)) { return shows.findIndex(k => big(k) > 1) < 2 ? out([1.9, 1], shows.slice(1).map(big), shows.map((_, i) => i ? `${i}/2` : '1/1/3/2')) : out([1, 1.9], shows.slice(0, 2).map(big), shows.map((_, i) => i < 2 ? `${i + 1}/1` : '1/2/3/3')); }
   if (n < 4 || lay || !wide) return row ? out(shows.map(big), [1], none) : out([1], shows.map(big), none);
   return out([1.4, 1], [1.4, 1], none);
 };
