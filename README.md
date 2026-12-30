@@ -11,6 +11,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Shows your shop's inbox with each buyer's order beside their email, and answers from there.
 - Sends your own emails for holidays, sales, new parts and reminders to people who signed up, and takes off whoever wants no more.
 - Puts your parts up for sale on eBay, Shopify, Wix, WordPress and Squarespace, one at a time or by themselves, and hides what is sold out.
+- Takes over your products, weights and box sizes from ShipStation's export file.
 - Puts orders with the same things in them into one group, so you pack them together.
 - Puts several orders for one buyer in one box, or one order in several boxes, and tells every store. Tags, saved filters and a pick list, shelf by shelf, keep a long list short.
 - Scans deliveries in and counts shelves, with a scanner or the phone’s camera, and lists what to order from each supplier.

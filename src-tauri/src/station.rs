@@ -117,10 +117,11 @@ fn puzzled(app: &AppHandle) {
 
 /// What is read out follows Settings, in the middle of packing too.
 pub fn tune(s: &App) {
-    let (words, cm) = (words(s), setting(s, "sizeUnit") == "cm");
+    let (words, cm, nicks) = (words(s), setting(s, "sizeUnit") == "cm", setting(s, "sayParts") == "nick");
     if let Some(r) = &mut *s.station.run.lock().unwrap() {
         r.words = words;
         r.cm = cm;
+        r.by_nick(nicks);
     }
 }
 
@@ -625,6 +626,7 @@ pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     run.fast = setting(&s, "fast") == "1";
     run.words = words(&s);
     run.cm = setting(&s, "sizeUnit") == "cm";
+    run.by_nick(setting(&s, "sayParts") == "nick");
     let first = run.start();
     let hidden = secrets(&s);
     if let Some(v) = &*s.station.voice.lock().unwrap() {

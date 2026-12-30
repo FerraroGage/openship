@@ -7,9 +7,9 @@ use crate::orders::{Order, Parcel};
 use crate::shelf::Inside;
 use crate::words::{plain, Ask, Cmd};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Thing {
     pub name: String,
@@ -24,6 +24,11 @@ pub struct Thing {
     pub item: i64,
     /// What goes into one of them, when it is a kit.
     pub inside: Vec<Inside>,
+    /// What people call it across a room: "2PK 1241" for 2PK-NOR-341241-BELT-DRYER.
+    pub nick: String,
+    /// Said by that instead of its name.
+    #[serde(skip)]
+    pub by_nick: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -66,6 +71,8 @@ pub struct Stop {
     pub labels: Labels,
     pub done: bool,
     pub skipped: bool,
+    /// Which one it was to be done, counting up. A screen shows the last one.
+    pub turn: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -147,6 +154,9 @@ pub struct Run {
     /// Whether sizes are read out in centimeters.
     #[serde(skip)]
     pub cm: bool,
+    /// Whether parts are said by their short names.
+    #[serde(skip)]
+    nicks: bool,
     /// The company that was asked for by name, for this group and no other.
     #[serde(skip)]
     only: Option<Carrier>,
@@ -302,9 +312,66 @@ fn weight(oz: f64) -> String {
     [part(lb, "pound"), part(o, "ounce")].into_iter().flatten().collect::<Vec<_>>().join(" and ")
 }
 
+/// The short name of a part, from its SKU: how many are in a pack, and the end of its number. Without a number it is the
+/// first word that isn't only the shop's own letters. Each step says more, for parts that would sound the same.
+pub fn nick(sku: &str, step: usize) -> String {
+    let all: Vec<String> = sku.to_uppercase().split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).map(str::to_string).collect();
+    if step > 1 || all.is_empty() {
+        return sku.trim().to_uppercase();
+    }
+    let digits = |t: &str| t.chars().filter(char::is_ascii_digit).count();
+    let pack = |t: &String| ["PK", "PACK", "PC", "PCS"].iter().any(|e| t.strip_suffix(e).is_some_and(|n| !n.is_empty() && n.len() < 4 && n.len() == digits(n)));
+    let (packs, mut rest): (Vec<String>, Vec<String>) = all.into_iter().partition(pack);
+    let core = match rest.iter().find(|t| digits(t) >= 4) {
+        Some(t) => t.chars().skip(t.chars().count().saturating_sub(if step == 0 { 4 } else { 6 })).collect(),
+        None => {
+            while rest.len() > 1 && rest[0].chars().count() < 5 && digits(&rest[0]) == 0 {
+                rest.remove(0);
+            }
+            match &rest[..] {
+                [] => String::new(),
+                [one, .., last] if step == 1 => format!("{one} {last}"),
+                [one, ..] => one.clone(),
+            }
+        }
+    };
+    packs.into_iter().take(1).chain([core]).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Two parts on one list never have the same short name, because that is how the wrong one ends up in a box.
+fn tell_apart(all: &mut [Stop]) {
+    let number = |t: &Thing| if t.sku.trim().is_empty() { t.part_no.clone() } else { t.sku.clone() };
+    for t in all.iter_mut().flat_map(|s| &mut s.things) {
+        t.nick = nick(&number(t), 0);
+    }
+    for step in 1..3 {
+        let mut who: BTreeMap<String, HashSet<String>> = BTreeMap::new();
+        for t in all.iter().flat_map(|s| &s.things) {
+            who.entry(t.nick.clone()).or_default().insert(squash(&number(t)));
+        }
+        for t in all.iter_mut().flat_map(|s| &mut s.things).filter(|t| who[&t.nick].len() > 1) {
+            t.nick = nick(&number(t), step);
+        }
+    }
+}
+
+/// "2PK 1241" as "2 pack 12 41", and a word as a word.
+fn say_nick(nick: &str) -> String {
+    let one = |t: &str| match ["PK", "PACK", "PC", "PCS"].iter().find_map(|e| t.strip_suffix(e)).filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        Some(n) => format!("{n} pack"),
+        None if t.len() == 4 && t.bytes().all(|b| b.is_ascii_digit()) => read_no(t),
+        None if t.bytes().any(|b| b.is_ascii_digit()) => spell(t),
+        None => upper(&t.to_lowercase()),
+    };
+    nick.split_whitespace().map(one).collect::<Vec<_>>().join(", ")
+}
+
 impl Thing {
     /// Its name as it is said, for as many as go in a box.
     fn called(&self) -> String {
+        if self.by_nick && !self.nick.is_empty() {
+            return say_nick(&self.nick);
+        }
         if self.count == 1 { short(&self.name) } else { plural(&short(&self.name)) }
     }
     /// What has to be fetched for it, and from where. A kit is put together from the shelves.
@@ -337,6 +404,10 @@ impl Stop {
             .iter()
             .map(|t| {
                 let o = if t.options.is_empty() { String::new() } else { format!(", {}", t.options.replace(" mm", " millimeter")) };
+                if t.by_nick && !t.nick.is_empty() {
+                    // "One 2 pack" would sound like three.
+                    return format!("{}{}{o}{}", if t.count == 1 { String::new() } else { format!("{} of ", count(t.count)) }, t.called(), t.made_of());
+                }
                 format!("{} {}{o}{}", count(t.count), t.called(), t.made_of())
             })
             .collect();
@@ -420,11 +491,12 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
         for l in &o.lines {
             match things.iter_mut().find(|t| t.name == l.name && t.options == l.options && t.sku == l.sku) {
                 Some(t) => t.count += l.count,
-                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone() }),
+                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone(), ..Default::default() }),
             }
         }
-        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false });
+        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false, turn: 0 });
     }
+    tell_apart(&mut out);
     let place = |s: &Stop| s.things.iter().flat_map(Thing::spots).map(|t| t.1.to_lowercase()).filter(|p| !p.is_empty()).min();
     out.sort_by_key(|s| {
         let p = place(s);
@@ -433,13 +505,14 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     out
 }
 
-/// The same groups in another order: "big" has the biggest first, "due" what has to go out soonest, and "old" what was
-/// ordered first. Anything else leaves the walk past the shelves.
+/// The same groups in another order: "big" has the biggest first, "due" what has to go out soonest, "sku" goes by
+/// SKU, and "old" by what was ordered first. Anything else leaves the walk past the shelves.
 fn arrange(mut all: Vec<Stop>, orders: &[Order], how: &str) -> Vec<Stop> {
     let first = |s: &Stop, f: fn(&Order) -> &String| s.boxes.iter().filter_map(|b| orders.iter().find(|o| o.id == b.id)).map(f).filter(|d| !d.is_empty()).min().cloned();
     match how {
         "big" => all.sort_by_key(|s| std::cmp::Reverse(s.boxes.len())),
         "due" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.due); (d.is_none(), d) }),
+        "sku" => all.sort_by_cached_key(|s| s.things.iter().map(|t| if t.sku.is_empty() { t.name.to_lowercase() } else { t.sku.to_lowercase() }).min()),
         "old" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.placed); (d.is_none(), d) }),
         _ => {}
     }
@@ -671,6 +744,18 @@ impl Run {
         out
     }
 
+    /// This group is packed. Its turn says that it is the last one.
+    fn finish(&mut self, n: usize) {
+        let turn = self.stops.iter().map(|s| s.turn).max().unwrap_or(0) + 1;
+        (self.stops[n].done, self.stops[n].turn) = (true, turn);
+    }
+
+    /// Whether parts are said by their short names.
+    pub fn by_nick(&mut self, on: bool) {
+        self.nicks = on;
+        self.stops.iter_mut().flat_map(|s| &mut s.things).for_each(|t| t.by_nick = on);
+    }
+
     /// Puts the new orders on the list: into a group with the same things that has no labels yet, or else at the end.
     fn add(&mut self) -> Vec<Do> {
         let new = stops(&std::mem::take(&mut self.waiting));
@@ -700,6 +785,8 @@ impl Run {
                 }
             }
         }
+        tell_apart(&mut self.stops);
+        self.by_nick(self.nicks);
         let Some(first) = first else { return vec![] };
         if !going {
             return self.reopen(first);
@@ -785,8 +872,7 @@ impl Run {
                     }
                     return vec![self.say(self.either(&format!("{short} Say next again."), format!("{long} say next again.")))];
                 }
-                let i = self.at;
-                self.stops[i].done = true;
+                self.finish(self.at);
                 let mut out = vec![Do::Packed(s.ids(), true)];
                 out.extend(self.onward());
                 out
@@ -1311,6 +1397,33 @@ mod tests {
         assert!(said(&r.ask(&Ask::Where)).contains("bin A-01"));
         assert_eq!(said(&r.command(Cmd::Skip)), "One Refrigerator Door Shelf Bin.");
         assert_eq!(spell("DC47-00019A"), "D C, four seven zero zero, zero one nine, A");
+    }
+
+    #[test]
+    fn short_names_for_long_skus() {
+        for (sku, want) in [
+            ("2PK-NOR-341241-BELT-DRYER-7", "2PK 1241"), ("NOR-FIXKIT-DRYER-906", "FIXKIT"), ("NOR-W20190961-ICEMAKER", "0961"), ("NOR-W20195417-4PK-ROLLER", "4PK 5417"),
+            ("NOR-DC97-00055G-LID", "055G"), ("NOR-KX21-SENSOR-OVEN", "KX21"), ("WP-BELT-341241", "1241"), ("WPW10321304", "1304"), ("", ""), ("KIT", "KIT"),
+        ] {
+            assert_eq!(nick(sku, 0), want, "{sku}");
+        }
+        assert_eq!([say_nick("2PK 1241"), say_nick("FIXKIT"), say_nick("0961"), say_nick("055G")], ["2 pack, 12 41", "Fixkit", "0 9 6 1", "zero five five, G"]);
+        let line = |sku: &str, n| crate::orders::Line { name: format!("A long listing title {sku}"), sku: sku.into(), count: n, ..Default::default() };
+        let o = |id, l| { let l = vec![l]; Order { id, no: format!("S-{id}"), status: "ready".into(), key: orders::key(&l), lines: l, ..Default::default() } };
+        let all = [o(4, line("NOR-341241-BELT", 1)), o(3, line("NOR-991241-PUMP", 2)), o(2, line("NOR-FIXKIT-DRYER-906", 1)), o(1, line("NOR-FIXKIT-DRYER-272", 1))];
+        let mut r = Run::sorted(&all, "sku");
+        // The same ending would put the wrong part in a box.
+        assert_eq!(r.stops.iter().map(|s| s.things[0].nick.as_str()).collect::<Vec<_>>(), ["341241", "991241", "FIXKIT 272", "FIXKIT 906"]);
+        r.by_nick(true);
+        r.start();
+        assert!(r.last.contains("Three four one two, four one."), "{}", r.last);
+        r.command(Cmd::Next);
+        r.command(Cmd::Next);
+        assert_eq!((r.stops[0].turn, r.stops[1].turn), (1, 0));
+        assert!(r.last.contains("Two of nine nine one two, four one"), "{}", r.last);
+        r.command(Cmd::Next);
+        r.command(Cmd::Next);
+        assert_eq!(r.stops[1].turn, 2);
     }
 
     #[test]

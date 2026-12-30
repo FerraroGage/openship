@@ -219,7 +219,7 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         "photos" => s.photos.nudge(),
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
-        "words" | "sizeUnit" => station::tune(&s),
+        "words" | "sizeUnit" | "sayParts" => station::tune(&s),
         "boxes" | "boxLong" | "boxWide" | "boxHigh" => {
             station::arrived(&app);
             station::show(&app);
@@ -254,16 +254,19 @@ struct Import {
     #[serde(flatten)]
     done: Imported,
     bad: Vec<String>,
+    /// How many products came with the weight and the size of their box.
+    boxes: usize,
 }
 
 #[tauri::command(async)]
 fn import(s: St, cols: Vec<Option<usize>>, repeat: Repeat) -> Out<Import> {
     say((|| {
         let path = s.sheet.lock().unwrap().clone().context("Pick a file first.")?;
-        let (rows, bad) = files::rows(&path, &cols)?;
+        let (rows, bad, all) = files::rows(&path, &cols)?;
         let done = s.with(|d| d.import(rows, repeat))?;
+        let boxes = s.with(|d| d.import_boxes(&all))?;
         s.photos.nudge();
-        Ok(Import { done, bad })
+        Ok(Import { done, bad, boxes })
     })())
 }
 

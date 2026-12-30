@@ -32,6 +32,7 @@ const news = p => { const { same = 0, others = 0 } = p.fresh || {}, n = same + o
 const packedAt = b => { const t = orders.find(o => o.id === b.id)?.packedAt; return t ? new Date(/Z|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(' ', 'T')}Z`).getTime() : 0; };
 const names = s => s.things.map(t => `${t.count > 1 ? `${t.count} × ` : ''}${esc(t.name)}`).join(', ');
 
+const heavy = oz => { const g = S.settings?.weightUnit === 'g', n = Math.round(oz * 10) / 10; return g ? `${Math.round(oz * 28.349523125)} g` : n < 16 ? `${n} oz` : `${Math.floor(n / 16)} lb${Math.round(n % 16 * 10) ? ` ${Math.round(n % 16 * 10) / 10} oz` : ''}`; };
 const DRAWS = {
   board: p => board(p, { pic }),
   group(p) {
@@ -42,6 +43,17 @@ const DRAWS = {
       <ul class="big${s.things.length > 2 ? ' many' : s.things.length < 2 ? ' one' : ''}">${s.things.slice(0, 6).map((t, k) => `<li><b class="n">${t.count}</b>${pic(s, k)}<div><span>${esc(t.name)}</span>${numberOf(s, k) ? `<strong>${esc(numberOf(s, k))}</strong>` : ''}${t.options ? `<span class="dim">${esc(t.options)}</span>` : ''}${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</div></li>`).join('')}${s.things.length > 6 ? `<li><b class="n"></b><div><strong>and ${s.things.length - 6} more on the PC</strong></div></li>` : ''}</ul>
       ${hasBox(s.carton) ? `<p class="tbox">${boxArt(s.carton)}<span><b>${boxSides(s.carton)}</b> ${esc(boxName_(s.carton))}</span></p>` : ''}
       ${r.quote ? `<p class="warn">${r.quote.rates.length} ${r.quote.rates.length === 1 ? 'label' : 'labels'} for $${(r.quote.total / 100).toFixed(2)}. Say “pay for the labels” or “cancel”.</p>` : r.mode === 'paused' ? '<p class="warn">Say “keep going” when you’re back.</p>' : `<p class="spoken">${esc(p.saying)}</p>`}${news(p)}`;
+  },
+  // What is on the table beside what was on it before, for a look from across the room.
+  last(p) {
+    const r = p.run, now = r.mode !== 'finished' && r.stops[r.at], was = r.stops.reduce((a, s) => s.turn > (a?.turn || 0) ? s : a, null);
+    const half = (s, t, none) => {
+      if (!s) return `<section><h3>${t}</h3><p class="dim none">${none}</p></section>`;
+      const l = s.things.slice(0, 3), n = s.boxes.length, oz = s.parcel?.ounces, facts = [oz > 0 ? heavy(oz) : '', hasBox(s.carton) ? boxSides(s.carton) : ''].filter(Boolean).join(' · ');
+      return `<section><h3>${t}</h3><ul class="nick n${l.length}">${l.map((x, k) => `<li><b>${x.count > 1 ? `<i>${x.count} ×</i> ` : ''}${esc(x.nick || x.name)}</b>${pic(s, k)}<small>${esc(x.sku || numberOf(s, k) || x.name)}</small></li>`).join('')}</ul>${s.things.length > 3 ? `<p class="dim">and ${s.things.length - 3} more</p>` : ''}
+        ${facts ? `<p class="wbox">${facts}</p>` : ''}<p class="whose"><b>${n > 1 ? `${n} boxes` : esc(s.boxes[0].name.split(' ')[0] || 'One box')}</b><span>${n > 1 ? 'all the same' : esc(s.boxes[0].no)}</span></p></section>`;
+    };
+    return `<div class="pair">${half(now, r.mode === 'paused' ? 'Paused' : 'Now', r.stops.every(s => s.done) ? 'All packed.' : 'That’s the end of the list.')}${half(was, 'Just packed', 'Nothing yet.')}</div>`;
   },
   next(p) {
     const r = p.run, at = r.mode === 'finished' ? -1 : r.at, order = r.stops.map((s, i) => [s, i]), l = order.slice(at + 1).concat(order.slice(0, Math.max(at, 0))).filter(([s, i]) => !s.done && i !== at);
@@ -118,7 +130,7 @@ document.fonts?.ready.then(soon);
 listen('pack', async e => { now = packNews(now, e.payload) || await invoke('pack_view'); if (missing(now) || me.shows.includes('far')) lookUp(now).catch(() => {}); show(); });
 listen('screens', e => take(e.payload));
 if (POINT) show();
-else Promise.all([invoke('screens_now'), invoke('pack_view')]).then(([s, p]) => { now = p; take(s.conf); if (p?.run) lookUp(p).catch(() => {}); });
+else Promise.all([invoke('screens_now'), invoke('pack_view')]).then(([s, p]) => { now = p; S.settings = { sizeUnit: s.sizeUnit, weightUnit: s.weightUnit }; take(s.conf); if (p?.run) lookUp(p).catch(() => {}); });
 // Which monitor this is, for a moment.
 listen('point', e => {
   const n = e.payload.find(([id]) => id === ID)?.[1];

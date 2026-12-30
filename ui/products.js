@@ -314,10 +314,13 @@ const D = {
       <div class="acts"><button class="btn go" data-print${S.printers?.length ? '' : ' disabled'}>Print</button><button class="btn" data-pdf>Save as PDF</button><button class="btn" data-shut>Cancel</button></div>`;
   },
   import(d) {
-    const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost', 'Supplier'];
+    const names = ['Name', 'Brand', 'Part number', 'Count', 'Place', 'Notes', 'Type', 'UPC', 'Replaces', 'Fits models', 'Other numbers', 'Price', 'Cost', 'Supplier', 'SKU', 'Weight', 'Box length', 'Box width', 'Box height', 'Size', 'ASIN'];
+    const one = f => `<div class="map"><label for="m-${f}">${names[f]}</label><select id="m-${f}" data-map="${f}"><option value="">Leave empty</option>${d.headers.map((h, c) => `<option value="${c}"${d.guess[f] === c ? ' selected' : ''}>${esc(h || `Column ${c + 1}`)}</option>`).join('')}</select><span class="dim sm">${esc(d.guess[f] == null ? '' : d.sample.map(r => r[d.guess[f]]).filter(Boolean).join(' / '))}</span></div>`;
+    const rest = [...names.keys()].filter(f => !d.first.includes(f)), counted = d.guess[3] != null || d.guess[14] == null;
     return `<h2>Import spreadsheet</h2><p class="dim">${many(d.rows, 'row')}. Check that each line shows the right column.</p>
-      ${names.map((n, f) => `<div class="map"><label for="m-${f}">${n}</label><select id="m-${f}" data-map="${f}"><option value="">Leave empty</option>${d.headers.map((h, c) => `<option value="${c}"${d.guess[f] === c ? ' selected' : ''}>${esc(h || `Column ${c + 1}`)}</option>`).join('')}</select><span class="dim sm">${esc(d.guess[f] == null ? '' : d.sample.map(r => r[d.guess[f]]).filter(Boolean).join(' / '))}</span></div>`).join('')}
-      ${S.items.length ? `<h3 style="margin-top:18px">If an item is already in your list</h3>${[['skip', 'Leave mine as it is'], ['replace', 'Use the count from the spreadsheet'], ['add', 'Add the counts together']].map(([v, t]) => `<div class="ck"><input type="radio" name="rep" id="r-${v}" value="${v}"${d.repeat === v ? ' checked' : ''}><label for="r-${v}">${t}</label></div>`).join('')}` : ''}
+      ${d.first.map(one).join('')}
+      ${rest.length ? fold('import/rest', 'Not in this file', many(rest.length, 'column'), rest.map(one).join('')) : ''}
+      ${!counted ? '<p class="dim sm" style="margin-top:12px">This file has no counts, so what you have stays as it is and new parts start at 0. Weights and boxes come along.</p>' : S.items.length ? `<h3 style="margin-top:18px">If an item is already in your list</h3>${[['skip', 'Leave mine as it is'], ['replace', 'Use the count from the spreadsheet'], ['add', 'Add the counts together']].map(([v, t]) => `<div class="ck"><input type="radio" name="rep" id="r-${v}" value="${v}"${d.repeat === v ? ' checked' : ''}><label for="r-${v}">${t}</label></div>`).join('')}` : ''}
       <div class="acts"><button class="btn go" data-doimport${d.guess[0] == null && d.guess[2] == null ? ' disabled' : ''}>Import</button><button class="btn" data-shut>Cancel</button></div>`;
   },
   skipped: d => `<h2>${esc(d.text)}</h2><p style="margin-top:8px">${many(d.bad.length, 'row was', 'rows were')} left out:</p><ul class="hist text">${d.bad.slice(0, 200).map(b => `<li>${esc(b)}</li>`).join('')}</ul><div class="acts"><button class="btn go" data-shut>OK</button></div>`,
@@ -530,10 +533,10 @@ const A = {
   async pdf() { const { labels } = job(); if (await call('save_labels', { labels })) { await printed(labels); say('Labels saved. Print the PDF at actual size.'); } },
   shut() { S.dialog = null; draw(); },
   hop,
-  async import() { const s = await call('pick_sheet'); if (s) { S.dialog = { kind: 'import', repeat: 'skip', ...s, guess: Array.from({ length: 14 }, (_, n) => s.guess[n] ?? null) }; draw(); } },
+  async import() { const s = await call('pick_sheet'); if (s) { S.dialog = { kind: 'import', repeat: 'skip', ...s, guess: Array.from({ length: 21 }, (_, n) => s.guess[n] ?? null) }; S.dialog.first = [...new Set([0, 2, 3, ...S.dialog.guess.keys()])].filter(f => [0, 2, 3].includes(f) || S.dialog.guess[f] != null).sort((a, b) => a - b); draw(); } },
   async doimport() {
     const d = S.dialog, r = await call('import', { cols: d.guess, repeat: d.repeat });
-    const text = [`${many(r.added, 'item')} added`, r.changed && `${r.changed.toLocaleString()} updated`, r.skipped && `${r.skipped.toLocaleString()} already there`].filter(Boolean).join(', ') + '.';
+    const text = [`${many(r.added, 'item')} added`, r.changed && `${r.changed.toLocaleString()} updated`, r.skipped && `${r.skipped.toLocaleString()} already there`, r.boxes && `${many(r.boxes, 'box', 'boxes')} remembered`].filter(Boolean).join(', ') + '.';
     S.dialog = r.bad.length ? { kind: 'skipped', text, bad: r.bad } : null;
     S.view = 'items';
     await reload(); draw();

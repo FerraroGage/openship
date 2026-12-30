@@ -52,7 +52,7 @@ const SETTINGS = [
   { key: 'orderView', group: 'Orders and packing', sub: 'List of orders', label: 'List of orders', type: 'choice', start: '', words: 'expanded simple medium most compact view rows photos pictures', options: [['', 'Simple, one line each'], ['full', 'Medium, with details'], ['most', 'Most, with a picture of every part']] },
   { key: 'orderSort', group: 'Orders and packing', sub: 'List of orders', label: 'Sort orders by', type: 'choice', start: 'placed-down', words: 'order list', options: () => SORTS.flatMap(([k, , , , a, b]) => [[k, a], [`${k}-down`, b]]) },
   { key: 'packShows', group: 'Orders and packing', sub: 'While packing', label: 'While packing, this screen shows', type: 'choice', start: '', words: 'board monitor dual two', options: [['', 'The group on the table'], ['board', 'The board']], after: () => packAgain() },
-  { key: 'packOrder', group: 'Orders and packing', sub: 'While packing', label: 'Pack in this order', help: 'Counts from the next time you press Start packing.', type: 'choice', start: '', words: 'sort route walk shelf', options: [['', 'By shelf, so you walk less'], ['big', 'Biggest groups first'], ['due', 'Ship by, soonest first'], ['old', 'Oldest orders first']] },
+  { key: 'packOrder', group: 'Orders and packing', sub: 'While packing', label: 'Pack in this order', help: 'Counts from the next time you press Start packing.', type: 'choice', start: '', words: 'sort route walk shelf', options: [['', 'By shelf, so you walk less'], ['big', 'Biggest groups first'], ['due', 'Ship by, soonest first'], ['old', 'Oldest orders first'], ['sku', 'By SKU']] },
   { key: 'bigScreen', group: 'Orders and packing', sub: 'While packing', label: 'Open the other monitors when packing starts', type: 'switch', start: '0', words: 'big screen dual two monitors second' },
   // What stands on the Pack page. The page draws itself again right away, also behind the open window.
   { key: 'packLook', group: 'Orders and packing', sub: 'The Pack page', label: 'Look', type: 'choice', start: '', words: 'template layout big photo checklist slip steps', options: LOOKS_.map(l => [l[0], l[1]]), after: () => packAgain() },
@@ -62,6 +62,7 @@ const SETTINGS = [
     .map(([key, label, words]) => ({ key, group: 'Orders and packing', sub: 'The Pack page', label, type: 'switch', start: '1', words, after: () => packAgain() })),
 
   { key: 'words', group: 'Voice', block: 'How much it says', label: 'How much it says', type: 'choice', start: '3', options: () => WORDS.map(([k, t]) => [k, t]), words: 'talk less more quiet short simple detailed read out places part numbers' },
+  { key: 'sayParts', group: 'Voice', block: 'How much it says', label: 'How it calls a part', help: 'A short number is the end of the SKU, like “12 41” for WP-BELT-341241.', type: 'choice', start: '', options: [['', 'By name'], ['nick', 'By its short number']], words: 'sku short number name nickname' },
   { key: 'autoVoice', group: 'Voice', sub: 'When it talks', label: 'Turn the voice and microphone on when packing starts', type: 'switch', start: '1' },
   { key: 'sounds', group: 'Listening', sub: 'When it hears you', label: 'Short tone when a command is understood', type: 'switch', start: '1', words: 'beep sound' },
   // Which voice is picked in voices.js.

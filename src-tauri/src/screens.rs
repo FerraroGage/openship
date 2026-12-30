@@ -28,11 +28,14 @@ pub struct Place {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Screens {
     monitors: Vec<Place>,
     /// Which screens are open.
     open: Vec<u32>,
     conf: String,
+    size_unit: String,
+    weight_unit: String,
 }
 
 /// The setting as it stands. Before there were more than two monitors, it was one choice.
@@ -148,7 +151,9 @@ pub fn changed(app: &AppHandle) {
 pub fn screens_now(app: AppHandle, s: St) -> Screens {
     let (all, here) = monitors(&app);
     let monitors = all.iter().map(|m| Place { at: name(m), x: m.position().x, y: m.position().y, w: m.size().width, h: m.size().height, here: name(m) == here }).collect();
-    Screens { monitors, open: opened(&app).into_iter().map(|o| o.0).collect(), conf: conf(&s) }
+    let set = s.with(|d| d.settings()).unwrap_or_default();
+    let unit = |k: &str| set.get(k).cloned().unwrap_or_default();
+    Screens { monitors, open: opened(&app).into_iter().map(|o| o.0).collect(), conf: conf(&s), size_unit: unit("sizeUnit"), weight_unit: unit("weightUnit") }
 }
 
 /// Opens or closes one screen, or without a number all of them.

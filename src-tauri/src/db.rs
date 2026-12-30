@@ -552,32 +552,45 @@ impl Db {
         if self.mockup() {
             bail!("{MOCKUP}");
         }
+        // A SKU says best what something is. Without one it is the part number, and where it lies.
+        let sku = |i: &Item| Some(squash(&i.sku)).filter(|s| !s.is_empty());
         let key = |i: &Item| {
             let what = if i.part_no.is_empty() { format!("n{}", i.name.to_lowercase()) } else { format!("p{}", squash(&i.part_no)) };
             (what, i.place.to_lowercase())
         };
         let mut done = Imported::default();
         let mut mine: HashMap<_, i64> = HashMap::new();
+        let mut known: HashMap<String, i64> = HashMap::new();
         for i in self.items()?.into_iter().filter(|i| i.deleted.is_none() && !i.sample) {
+            if let Some(s) = sku(&i) {
+                known.entry(s).or_insert(i.id);
+            }
             mine.insert(key(&i), i.id);
         }
         // Two rows for the same thing in one file are added together.
         let mut merged: Vec<Item> = vec![];
         let mut at: HashMap<_, usize> = HashMap::new();
+        // One more of the same, when both rows say how many.
+        let more = |a: i64, b: i64| if a < 0 { b } else { a + b.max(0) };
+        let one = |i: &Item| sku(i).map_or_else(|| key(i), |s| (format!("s{s}"), String::new()));
         for r in rows {
-            let r = Self::clean(r)?;
-            match at.get(&key(&r)) {
-                Some(&n) => merged[n].count += r.count,
+            let unknown = r.count < 0;
+            let mut r = Self::clean(r)?;
+            if unknown {
+                r.count = -1;
+            }
+            match at.get(&one(&r)) {
+                Some(&n) => merged[n].count = more(merged[n].count, r.count),
                 None => {
-                    at.insert(key(&r), merged.len());
+                    at.insert(one(&r), merged.len());
                     merged.push(r);
                 }
             }
         }
         self.step(|d, before| {
             for r in merged {
-                let Some(&id) = mine.get(&key(&r)) else {
-                    let id = d.put(&Item { id: 0, deleted: None, ..r })?;
+                let Some(&id) = sku(&r).and_then(|s| known.get(&s)).or_else(|| mine.get(&key(&r))) else {
+                    let id = d.put(&Item { id: 0, deleted: None, count: r.count.max(0), ..r })?;
                     d.log(id, "new", "", "Added from a spreadsheet")?;
                     before.push((id, None));
                     done.added += 1;
@@ -585,6 +598,8 @@ impl Db {
                 };
                 let old = d.get(id)?.context("This item is gone.")?;
                 let count = match repeat {
+                    // The file only has things to add, and nothing to disagree about.
+                    _ if r.count < 0 => old.count,
                     Repeat::Skip => {
                         done.skipped += 1;
                         continue;
@@ -594,7 +609,7 @@ impl Db {
                 };
                 let mut i = Item { count, ..old.clone() };
                 // What the list doesn't know yet comes along. What it knows stays.
-                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier), (&mut i.size, r.size)] {
+                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier), (&mut i.size, r.size), (&mut i.sku, r.sku), (&mut i.weight, r.weight), (&mut i.asin, r.asin), (&mut i.place, r.place)] {
                     if is.is_empty() {
                         *is = new;
                     }
@@ -609,6 +624,16 @@ impl Db {
             Ok(())
         })?;
         Ok(done)
+    }
+
+    /// The box that one of a product ships in, from a list of another program. What was weighed here stays.
+    pub fn import_boxes(&self, all: &[(String, crate::orders::Parcel)]) -> Result<usize> {
+        let mut n = 0;
+        for (sku, p) in all {
+            let key = crate::orders::key(&[crate::orders::Line { sku: sku.clone(), count: 1, ..Default::default() }]);
+            n += self.conn.execute("INSERT OR IGNORE INTO parcels(key,ounces,long,wide,high) VALUES(?,?,?,?,?)", params![key, p.ounces, p.long, p.wide, p.high])?;
+        }
+        Ok(n)
     }
 
     pub fn backup(&self, name: &str) -> Result<()> {
@@ -762,6 +787,25 @@ mod tests {
         assert_eq!(total(&d), 20);
         d.undo().unwrap();
         assert_eq!(total(&d), 10);
+    }
+
+    #[test]
+    fn products_of_another_program_come_with_their_boxes() {
+        let (_t, mut d) = db();
+        let belt = d.add(Item { sku: "SHOP-341241".into(), ..item("Belt", "341241", 6, "A-04") }, "Added").unwrap().id;
+        let of = |sku: &str, oz: &str| Item { sku: sku.into(), weight: oz.into(), count: -1, ..item("From the other list", sku, 0, "B-01") };
+        let i = d.import(vec![of("shop-341241", "8"), of("SHOP-9", "3"), of("SHOP-9", "3")], Repeat::Replace).unwrap();
+        assert_eq!(i, Imported { added: 1, changed: 1, skipped: 0 });
+        // What was here stays, the weight is new, and a part nobody counted has none.
+        let b = d.get(belt).unwrap().unwrap();
+        assert_eq!((b.name.as_str(), b.count, b.weight.as_str(), b.place.as_str(), b.part_no.as_str()), ("Belt", 6, "8", "A-04", "341241"));
+        assert_eq!(d.items().unwrap().iter().find(|i| i.sku == "SHOP-9").unwrap().count, 0);
+        let p = |oz| crate::orders::Parcel { ounces: oz, long: 7.0, wide: 5.0, high: 5.0 };
+        assert_eq!(d.import_boxes(&[("SHOP-341241".into(), p(8.0))]).unwrap(), 1);
+        assert_eq!(d.import_boxes(&[("shop 341241".into(), p(9.0))]).unwrap(), 0);
+        let o = crate::orders::FromStore { ext: "1".into(), no: "1".into(), lines: vec![crate::orders::Line { sku: "SHOP-341241".into(), name: "Belt".into(), count: 1, ..Default::default() }], ..Default::default() };
+        d.take_orders("ebay", &[o]).unwrap();
+        assert_eq!(d.order(1).unwrap().parcel, Some(p(8.0)));
     }
 
     #[test]

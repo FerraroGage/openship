@@ -10,6 +10,19 @@ Under **Stores**, press **Link accounts** and paste what you copied: one key, a 
 
 Below is where each key comes from.
 
+## Coming from ShipStation
+
+You can run both for a few days. Each store gets linked here as well, and an order that ships on one side shows as shipped on the other once the store knows. So ship every order from one of the two, never from both.
+
+1. In ShipStation, open **Products**, select nothing, and press **Export**. That gives you a CSV file with every product.
+2. Here, open **Products** and press **Import spreadsheet**. OpenShip knows the columns of that file: the SKU, the name, the shelf, the weight, and the length, width and height of the box.
+3. From then on an order for one of a part has its weight and its box right away. What you weighed here yourself stays as it is.
+4. The file has no counts. New parts start at 0, so count them before you turn on **Stock counts**.
+
+Labels are bought through your own Shippo account, so look at a few prices next to the ones you pay now. **Postage**, further down, says how.
+
+If you go by SKU, pick **By SKU** under **Settings, Orders and packing, Pack in this order**. For a screen on the wall, see **Now and just packed** under **Monitors and phone**.
+
 ## Shopify
 
 The quickest one, about five minutes.
@@ -444,7 +457,9 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. Scan a packing slip or a label, and the page goes to the group with that order. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
-**Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. Move the mouse on such a screen to change it right there, F11 fills the monitor, and Esc goes back to a window.
+**Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. **Now and just packed** has this order and the last one side by side, with a photo, the weight and the box, in letters that read from across the room. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. Move the mouse on such a screen to change it right there, F11 fills the monitor, and Esc goes back to a window.
+
+**Short names.** A SKU like `2PK-WP-341241-BELT` is long to read and to say, so **Now and just packed** calls it 2PK 1241: how many are in the pack, and the end of the number. When two parts on the list would end the same, both get more of their number, so they never look alike. **Settings, Voice, How it calls a part** has the voice use these names too.
 
 **The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
 

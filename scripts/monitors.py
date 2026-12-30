@@ -111,6 +111,32 @@ try:
     subprocess.run(["import", "-window", "root", str(out / "numbers.png")], env=env, stdout=logs, stderr=logs)
     time.sleep(3)
     eq("the numbers go away again", len(ask("GET", at + "/window/handles")), 3)
+    # This one beside the one just packed, for a look from across the room
+    for n in others:
+        js("A.monitor(S.scr.monitors[arguments[0]].at)", n)
+        time.sleep(.3)
+        js("const o=picked();o.shows=['last'];keepScreens()")
+        time.sleep(.3)
+    js("A.shut()")
+    first = js("return S.pack.run.stops[0].things.map(t=>t.nick)")
+    for _ in range(2):
+        js("invoke('pack_do',{what:'next'}).catch(()=>0)")
+        time.sleep(.5)
+    wait("the next group", lambda: js("return S.pack.run.at") == 1)
+    eq("the first one was the last to be packed", js("return S.pack.run.stops[0].turn"), 1)
+    time.sleep(1)
+    pages = []
+    for w in ask("GET", at + "/window/handles"):
+        if w != main:
+            ask("POST", at + "/window", {"handle": w})
+            pages.append(js("return [...document.querySelectorAll('.pair section')].map(e=>e.innerText)"))
+            eq("nothing is cut off", js("return [...document.querySelectorAll('.part,.pair section,.nick b,.wbox')].filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+6).map(e=>e.className||e.tagName)"), [])
+    ask("POST", at + "/window", {"handle": main})
+    eq("both show two halves", [len(p) for p in pages], [2, 2])
+    eq("with its short name under Just packed", all(first[0] in p[1] and "Just packed" in p[1] for p in pages), True)
+    subprocess.run(["import", "-window", "root", str(out / "pair.png")], env=env, stdout=logs, stderr=logs)
+    js("A.monitors()")
+    time.sleep(.5)
     js("A.allscreens('')")
     wait("only the app", lambda: len(ask("GET", at + "/window/handles")) == 1)
     ask("DELETE", at)

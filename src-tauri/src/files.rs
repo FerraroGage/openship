@@ -1,7 +1,7 @@
 //! Spreadsheets in and out, and the file eBay turns into drafts.
 
 use crate::db::Item;
-use crate::orders::{Address, FromStore, Line};
+use crate::orders::{Address, FromStore, Line, Parcel};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::path::Path;
@@ -14,7 +14,8 @@ pub struct Sheet {
     pub sample: Vec<Vec<String>>,
     pub rows: usize,
     /// The column that looks right for name, brand, part number, count, place, notes, type, UPC,
-    /// replaces, fits, other numbers, price, cost and supplier, in that order.
+    /// replaces, fits, other numbers, price, cost, supplier, SKU, weight, the three sides of the box, size and ASIN,
+    /// in that order.
     pub guess: Vec<Option<usize>>,
 }
 
@@ -54,7 +55,7 @@ fn load(path: &Path) -> Result<Vec<Vec<String>>> {
 }
 
 fn guess(headers: &[String]) -> Vec<Option<usize>> {
-    let words: [&[&str]; 14] = [
+    let words: [&[&str]; 21] = [
         &["name", "item", "title", "product", "description"],
         &["brand", "manufacturer", "maker", "make"],
         &["part number", "part no", "part #", "mpn", "part", "model"],
@@ -65,10 +66,19 @@ fn guess(headers: &[String]) -> Vec<Option<usize>> {
         &["upc", "gtin", "ean", "barcode", "bar code"],
         &["replaces", "replaced", "supersedes", "older numbers", "old part number"],
         &["fits", "fits models", "compatible", "models", "model numbers"],
-        &["other numbers", "alternate", "cross reference", "other part numbers"],
+        &["other numbers", "alternate", "cross reference", "other part numbers", "skualias"],
         &["price", "sell price", "selling price"],
         &["cost", "unit cost", "paid"],
         &["supplier", "vendor", "bought from", "distributor"],
+        &["sku", "custom label", "custom label (sku)", "seller sku", "item sku", "variant sku"],
+        // ShipStation has the weight twice, and this one is always in ounces.
+        &["weightoz", "weight (oz)", "weight oz", "ounces", "weight"],
+        // The box it ships in, the way ShipStation keeps it for each product.
+        &["length", "box length"],
+        &["width", "box width"],
+        &["height", "box height"],
+        &["size (in)", "size"],
+        &["asin"],
     ];
     let mut used = vec![];
     let mut out = vec![None; words.len()];
@@ -121,23 +131,58 @@ fn money(s: &str) -> String {
     if n.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0) { n } else { String::new() }
 }
 
-/// The items, and a line for each row that could not be used.
-pub fn rows(path: &Path, cols: &[Option<usize>]) -> Result<(Vec<Item>, Vec<String>)> {
-    let (mut items, mut bad) = (vec![], vec![]);
+/// "8", "8 oz", "1.5 lb" or "1 lb 4 oz" in ounces.
+fn ounces(s: &str) -> Option<f64> {
+    let low = s.to_lowercase().replace(',', "");
+    if let Ok(n) = low.trim().parse::<f64>() {
+        return (n > 0.0 && n < 100_000.0).then_some(n);
+    }
+    let mut all = 0.0;
+    let mut rest = low.trim();
+    while !rest.is_empty() {
+        let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
+        let (n, after) = rest.split_at(end);
+        let after = after.trim_start();
+        let unit = after.split(|c: char| !c.is_alphabetic()).next().unwrap_or("");
+        all += n.parse::<f64>().ok()?
+            * match unit {
+                "lb" | "lbs" | "pound" | "pounds" => 16.0,
+                "oz" | "ozs" | "ounce" | "ounces" => 1.0,
+                _ => return None,
+            };
+        rest = after[unit.len()..].trim_start_matches(|c: char| c == '.' || c.is_whitespace());
+    }
+    (all > 0.0 && all < 100_000.0).then_some(all)
+}
+
+/// The items, a line for each row that could not be used, and the box that one of a SKU ships in.
+pub type Rows = (Vec<Item>, Vec<String>, Vec<(String, Parcel)>);
+pub fn rows(path: &Path, cols: &[Option<usize>]) -> Result<Rows> {
+    let (mut items, mut bad, mut boxes) = (vec![], vec![], vec![]);
+    let has = |f: usize| cols.get(f).copied().flatten().is_some();
+    // A list with SKUs and no counts is about the products, and says nothing of how many there are.
+    let uncounted = has(14) && !has(3);
     for (n, r) in load(path)?.into_iter().enumerate().skip(1) {
         let cell = |f: usize| cols.get(f).copied().flatten().and_then(|c| r.get(c)).cloned().unwrap_or_default();
-        let part_no = cell(2);
+        let sku = cell(14);
+        let part_no = if cell(2).is_empty() { sku.clone() } else { cell(2) };
         let name = if cell(0).is_empty() { part_no.clone() } else { cell(0) };
-        match (name.is_empty(), count(&cell(3))) {
+        let oz = ounces(&cell(15));
+        let side = |f: usize| cell(f).parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 108.0);
+        if let (false, Some(ounces), Some(long), Some(wide), Some(high)) = (sku.is_empty(), oz, side(16), side(17), side(18)) {
+            boxes.push((sku.clone(), Parcel { ounces, long, wide, high }));
+        }
+        match (name.is_empty(), if uncounted { Some(-1) } else { count(&cell(3)) }) {
             (true, _) => bad.push(format!("Row {}: no name", n + 1)),
             (_, None) => bad.push(format!("Row {}: the count is “{}”", n + 1, cell(3))),
             (_, Some(count)) => items.push(Item {
                 name, brand: cell(1), part_no, count, place: cell(4), notes: cell(5), kind: cell(6), upc: cell(7),
-                replaces: numbers(&cell(8)), fits: numbers(&cell(9)), alt: numbers(&cell(10)), price: money(&cell(11)), cost: money(&cell(12)), supplier: cell(13), ..Default::default()
+                replaces: numbers(&cell(8)), fits: numbers(&cell(9)), alt: numbers(&cell(10)), price: money(&cell(11)), cost: money(&cell(12)), supplier: cell(13), sku,
+                weight: oz.map_or(String::new(), |n| ((n * 100.0).round() / 100.0).to_string()), size: cell(19), asin: cell(20), ..Default::default()
             }),
         }
     }
-    Ok((items, bad))
+    Ok((items, bad, boxes))
 }
 
 /// Orders from a file that a store lets you download. Amazon, eBay, Etsy, Shopify, TikTok Shop and Walmart all have
@@ -358,9 +403,9 @@ mod tests {
         let f = file("\u{feff}Item name;Qty;MPN;Location\r\n\"Fuse; 5A\";1,200;FK-1;Garage\r\n;3;AB-2;\r\nBolt;lots;;\r\n;;;\r\nNut;;;\r\n".as_bytes());
         let s = look(f.path()).unwrap();
         assert_eq!(s.guess[..6], [Some(0), None, Some(2), Some(1), Some(3), None]);
-        assert_eq!(s.guess[6..], [None; 8]);
+        assert_eq!(s.guess[6..], [None; 15]);
         assert_eq!(s.rows, 4);
-        let (items, bad) = rows(f.path(), &s.guess).unwrap();
+        let (items, bad, _) = rows(f.path(), &s.guess).unwrap();
         assert_eq!(items.iter().map(|i| (i.name.as_str(), i.count)).collect::<Vec<_>>(), [("Fuse; 5A", 1200), ("AB-2", 3), ("Nut", 1)]);
         assert_eq!(bad.len(), 1);
         assert_eq!(look(file(b"Name,Place\nCaf\xe9 cup,Shelf\n").path()).unwrap().sample[0][0], "Café cup");
@@ -374,14 +419,31 @@ mod tests {
         let f = file(b"");
         export(f.path(), std::slice::from_ref(&i)).unwrap();
         let s = look(f.path()).unwrap();
-        let (r, _) = rows(f.path(), &s.guess).unwrap();
+        let (r, _, _) = rows(f.path(), &s.guess).unwrap();
         assert_eq!((&r[0].name, &r[0].part_no, r[0].count, &r[0].place, &r[0].notes), (&i.name, &i.part_no, 4, &i.place, &i.notes));
         assert_eq!((&r[0].kind, &r[0].upc, &r[0].alt, &r[0].replaces, &r[0].fits, &r[0].price, &r[0].cost, &r[0].supplier), (&i.kind, &i.upc, &i.alt, &i.replaces, &i.fits, &i.price, &i.cost, &i.supplier));
         // The first six alone are fine too.
         assert_eq!(rows(f.path(), &s.guess[..6]).unwrap().0[0].kind, "");
         let s = look(file(b"Description,Type,Barcode,Supersedes,Models,Part #,Our cost,List price\nPump,Drain pump,1,A;B,M1|M2,P-1,$9,\"$1,024.50\"\n").path()).unwrap();
-        assert_eq!(s.guess, [0, 9, 5, 9, 9, 9, 1, 2, 3, 4, 9, 7, 6, 9].map(|n| (n < 9).then_some(n)));
+        assert_eq!(s.guess, [0, 9, 5, 9, 9, 9, 1, 2, 3, 4, 9, 7, 6, 9, 9, 9, 9, 9, 9, 9, 9].map(|n| (n < 9).then_some(n)));
         assert_eq!((numbers("A;B"), money("$1,024.50"), money("ask me")), ("A,B".into(), "1024.50".into(), String::new()));
+    }
+
+    #[test]
+    fn products_from_shipstation() {
+        // The columns of its product export, as its help pages list them.
+        let f = file(b"SKU,Name,WarehouseLocation,WeightOz,Weight,Category,Tag1,CustomsDescription,ThumbnailUrl,UPC,FillSKU,Length,Width,Height,UseProductName,Active,ParentSKU,SKUAlias,Serial Number Required,ShouldTrackInventory,ItemWeight,Price,Cost\n2PK-SHOP-341241-BELT,Dryer belt (2 pack),A-04,8,8 oz,Belts,,,,012345678905,,7,5,5,FALSE,TRUE,,BELT-2,,,,18.88,4.10\nSHOP-W20190961-ICE,Ice maker,,,2 lb 3 oz,,,,,,,0,0,0,,TRUE,,,,,,,\n");
+        let s = look(f.path()).unwrap();
+        let (r, bad, boxes) = rows(f.path(), &s.guess).unwrap();
+        assert!(bad.is_empty() && r.len() == 2);
+        let i = &r[0];
+        assert_eq!([&i.name, &i.sku, &i.part_no, &i.place, &i.weight, &i.upc, &i.alt, &i.price, &i.cost], ["Dryer belt (2 pack)", "2PK-SHOP-341241-BELT", "2PK-SHOP-341241-BELT", "A-04", "8", "012345678905", "BELT-2", "18.88", "4.10"]);
+        // How many there are isn't in it, and nobody makes that up.
+        assert_eq!((i.count, i.brand.as_str(), i.fits.as_str(), i.notes.as_str()), (-1, "", "", ""));
+        assert_eq!(boxes, [("2PK-SHOP-341241-BELT".to_string(), Parcel { ounces: 8.0, long: 7.0, wide: 5.0, high: 5.0 })]);
+        for (t, oz) in [("8", Some(8.0)), ("8 oz", Some(8.0)), ("1.5 lb", Some(24.0)), ("2 lbs 3 ounces", Some(35.0)), ("1 pound", Some(16.0)), ("", None), ("0", None), ("heavy", None), ("3 kg", None)] {
+            assert_eq!(ounces(t), oz, "{t}");
+        }
     }
 
     #[test]

@@ -246,7 +246,7 @@
     const g = new Map();
     for (const o of orders.filter(o => o.status === 'ready' && !o.packed && (!ids || ids.includes(o.id))).reverse()) g.set(o.key, [...(g.get(o.key) || []), o]);
     run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, carton: withBox(l[0]).carton, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
-    { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')) }[settings.packOrder]; if (how) run.stops.sort(how); }
+    { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')), sku: (a, b) => a.things[0].sku.localeCompare(b.things[0].sku) }[settings.packOrder]; if (how) run.stops.sort(how); }
     run.stops.length ? read() : (run.mode = 'finished'); send();
   };
   const onward = () => { const o = s => !s.done && !s.skipped, k = [...run.stops.keys()], n = k.slice(run.at + 1).concat(k).find(n => o(run.stops[n])); if (n === undefined) { run.mode = 'finished'; saying = run.stops.some(s => !s.done) ? 'That’s the end of the list.' : 'That was the last one. Everything is packed.'; } else go(n); };
