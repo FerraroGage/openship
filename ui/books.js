@@ -14,7 +14,7 @@ D.books = d => !d.w ? `<h2>QuickBooks</h2>${d.bad ? `<p class="warn" style="marg
     <ol class="steps"><li>Press the gear, then <b>Import data</b>, then <b>Journal entries</b>.</li><li>Pick the file, and <b>MM/DD/YYYY</b> for the date.</li><li>The columns have the names that QuickBooks uses, so match them and start the import.</li></ol>
     <p class="dim sm" style="margin-top:10px">If it says that an account doesn’t exist, its name here isn’t quite the one in QuickBooks. Press <b>I didn’t use it</b>, fix the name and make the file again.</p>
     <div class="acts"><button class="btn go" data-shut>Done</button><button class="btn" data-bookundo>I didn’t use it</button></div>`
-  : `<h2>QuickBooks</h2><p class="dim" style="margin-top:4px">A file with what you sold, for QuickBooks Online. No order goes in twice, and refunds are taken back in the next file.</p>
+  : `${headed('QuickBooks', 'A file with what you sold, for QuickBooks Online. No order goes in twice, and refunds are taken back in the next file.', 'h2')}
     <div id="booksays" class="says">${bookSays(d.plan)}</div>
     <div class="f"><label for="q-from">Start with</label><input type="date" id="q-from" data-book="from" value="${esc(d.w.from)}" max="${day(new Date())}"></div>
     <div class="f"><label for="q-monthly">One entry for each</label><select id="q-monthly" data-book="monthly"><option value="">Day</option><option value="1"${d.w.monthly ? ' selected' : ''}>Month</option></select></div>

@@ -143,4 +143,4 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches('#setup input:not([type=checkbox])')) { e.preventDefault(); A.onstep(1); }
   if (e.ctrlKey || e.metaKey || e.key === 'Escape' || e.key === 'Enter' && !e.target.matches('button')) e.stopImmediatePropagation();
 }, true);
-BLOCKS.push({ group: 'Updates and data', title: 'First setup', words: 'onboarding welcome again start wizard', html: () => `<div class="split"><div><h3>First setup</h3><p class="dim" style="margin-top:2px">Goes through ${ALONE ? 'colors, voice and address' : 'colors, microphone, speakers, address and printer'} once more. Nothing is lost.</p></div><button class="btn" data-setupagain>${ALONE ? 'Run it' : 'Run the setup again'}</button></div>` });
+BLOCKS.push({ group: 'Updates and data', title: 'First setup', words: 'onboarding welcome again start wizard', html: () => `<div class="split">${headed('First setup', `Goes through ${ALONE ? 'colors, voice and address' : 'colors, microphone, speakers, address and printer'} once more. Nothing is lost.`)}<button class="btn" data-setupagain>${ALONE ? 'Run it' : 'Run the setup again'}</button></div>` });

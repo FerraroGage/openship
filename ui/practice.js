@@ -6,7 +6,7 @@ const PACES = { slow: ['Slow', 'one about every 3 minutes'], normal: ['Normal', 
 const mockup = () => S.settings.mockup === '1';
 const mockupPanel = () => {
   const wait = S.orders.filter(o => o.status === 'ready' && !o.packed).length, f = S.flow;
-  return `<section class="panel practice"><h2>Made-up orders</h2><p class="dim">They come in like real ones, also while you pack. Now and then one has something wrong with it: a part that is out, a missing address, no weight, or the buyer cancels.</p>
+  return `<section class="panel practice">${headed('Made-up orders', 'They come in like real ones, also while you pack. Now and then one has something wrong with it: a part that is out, a missing address, no weight, or the buyer cancels.', 'h2')}
       <div class="rowp"><span>Send me</span><button class="btn" data-practice="1">1 order</button><button class="btn" data-practice="5">5 orders</button><button class="btn" data-practice="20">A rush of 20</button></div>
       <div class="rowp"><span>Keep coming</span>${Object.entries(PACES).map(([k, [t, w]]) => `<button class="btn" data-flow="${k}" title="${w[0].toUpperCase() + w.slice(1)}" aria-pressed="${f.pace === k}"${f.pace === k ? ' disabled' : ''}>${t}</button>`).join('')}${f.pace ? '<button class="btn go" data-flow="">Stop</button>' : ''}</div>
       <p class="dim sm" style="margin-top:8px">${f.pace ? `Orders keep coming, ${PACES[f.pace][1]}. They stop when you press Stop, close the app, or have 200 waiting.` : wait ? `${many(wait, 'order')} to pack.` : ''}</p>

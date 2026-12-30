@@ -55,7 +55,7 @@ if (ALONE) {
   BLOCKS.splice(0, BLOCKS.length, ...BLOCKS.filter(b => !['Microphone', 'Speakers', 'Voices', 'Voice files', 'Version'].includes(b.title)));
   Object.assign(setBy.get('speed'), { block: 'The phone’s voice', help: '' });
   BLOCKS.push(
-    { group: 'Voice', title: 'The phone’s voice', top: true, at: 1, words: 'woman man speaker speed voices', html: () => `<div class="split"><h3>The phone’s voice</h3><button class="link dim sm" data-speakertest>Play a sentence</button></div><p class="dim" style="margin-top:2px">Your phone reads and listens with its own speech service. Pick another voice in the phone’s settings. On a PC, OpenShip has voices of its own.</p>${phone ? '<div class="acts"><button class="btn" data-phonevoices>Pick a voice</button></div>' : ''}<div class="setrows in">${inBlock('The phone’s voice')}</div>` },
+    { group: 'Voice', title: 'The phone’s voice', top: true, at: 1, words: 'woman man speaker speed voices', html: () => `<div class="split">${headed('The phone’s voice', 'Your phone reads and listens with its own speech service. Pick another voice in the phone’s settings. On a PC, OpenShip has voices of its own.')}<button class="link dim sm" data-speakertest>Play a sentence</button></div>${phone ? '<div class="acts"><button class="btn" data-phonevoices>Pick a voice</button></div>' : ''}<div class="setrows in">${inBlock('The phone’s voice')}</div>` },
     { group: 'Updates and data', title: 'Version', top: true, words: 'update new release', html: () => `<p>This is version ${esc(S.version)}. <span class="dim">The app updates by itself.</span></p>` },
   );
   Object.assign(A, {

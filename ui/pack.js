@@ -141,7 +141,7 @@ V.pack = () => {
 // Everything that changes how packing looks, in a panel where the list stands. The page beside it changes along.
 const tiles = (key, now, l) => `<div class="looks">${l.map(([k, n, art, w]) => `<button data-${key}="${k}" aria-pressed="${now === k}"${w ? ` title="${w}"` : ''}>${art}<b>${n}</b></button>`).join('')}</div>`;
 const changePanel = () => {
-  const on = myCmds().map(c => c[0]), size = +pref('packSize') || 1, part = (t, html) => `<section><h3>${t}</h3>${html}</section>`, ticks = l => `<div class="chips">${l.map(([d, n, is]) => `<button ${d} aria-pressed="${is}">${n}</button>`).join('')}</div>`;
+  const on = myCmds().map(c => c[0]), size = +pref('packSize') || 1, part = (t, html, why) => `<section>${headed(t, why)}${html}</section>`, ticks = l => `<div class="chips">${l.map(([d, n, is]) => `<button ${d} aria-pressed="${is}">${n}</button>`).join('')}</div>`;
   // A phone has the list below the group, or not at all.
   const spots = SMALL.matches ? [['', 'Below the group', listArt([[10, 12, 100, 24]], [], [42, 50, 58].map(y => [10, y, 100, 5]))], LISTS[2]] : LISTS, spot = SMALL.matches && pref('packList') !== 'none' ? '' : pref('packList');
   const links = [...(ALONE || S.far ? [] : [['monitors', 'Other monitors'], ['phone', 'Phone']]), ...(SMALL.matches && !S.far && mockup() ? [['practice="1"', 'New practice order']] : []), ['packplain', 'Put it back to normal']];
@@ -149,8 +149,8 @@ const changePanel = () => {
     ${part('Layout', lookTiles())}
     ${part('Size', `<div class="sizer"><button class="btn" data-packsize="-.1"${size <= .8 ? ' disabled' : ''}>Smaller</button><b aria-live="polite">${Math.round(size * 100)}%</b><button class="btn" data-packsize=".1"${size >= 1.5 ? ' disabled' : ''}>Bigger</button></div>`)}
     ${part('Show', ticks(['packFar', 'packPics', 'packWho', 'packWords', 'packVoice'].map(k => [`data-packtoggle="${k}"`, setBy.get(k).label, onPage(k)])))}
-    ${part('Buttons', `${ticks(CMDS.map(([k, n]) => [`data-packbutton="${k}"`, n, on.includes(k)]))}<p class="dim sm">Without its button, a command still works by voice.</p>`)}
-    ${part('List', `${tiles('packlist', spot, spots)}${pref('packList') === 'none' ? '' : tiles('packsort', pref('packSort'), LISTSORTS)}${SETTINGS.includes(setBy.get('packOrder')) ? `<label for="set-packOrder">What comes first</label>${control(setBy.get('packOrder'))}<p class="dim sm">Counts from the next time you start packing.</p>` : ''}`)}
+    ${part('Buttons', `${ticks(CMDS.map(([k, n]) => [`data-packbutton="${k}"`, n, on.includes(k)]))}`, 'Without its button, a command still works by voice.')}
+    ${part('List', `${tiles('packlist', spot, spots)}${pref('packList') === 'none' ? '' : tiles('packsort', pref('packSort'), LISTSORTS)}${SETTINGS.includes(setBy.get('packOrder')) ? `<label for="set-packOrder">What comes first</label>${control(setBy.get('packOrder'))}` : ''}`, 'What comes first counts from the next time you start packing.')}
     <div class="chlinks">${links.map(([k, t]) => `<button class="link" data-${k}>${t}</button>`).join('')}</div></div></aside>`;
 };
 // Packing starts with the sound on: the PC's own, or the phone's where the phone is what someone packs with.

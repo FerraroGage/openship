@@ -8,7 +8,7 @@ const seeSlip = async () => {
 };
 const slipLogo = () => S.slip.logo ? '<button class="btn" data-sliplogo="1">Change the logo</button><button class="btn" data-sliplogo="">Take it off</button>' : '<button class="btn" data-sliplogo="1">Add your logo</button>';
 const SLIPSHOWS = [['slipPrices', 'Prices'], ['slipNumbers', 'Part numbers'], ['slipPlaces', 'Shelf places'], ['slipCode', 'Code to scan']];
-BLOCKS.push({ group: 'Shipping', title: 'Packing slip', fold: 'logo, message, prices, paper', open: true, words: 'packing slip invoice receipt logo message thank you prices paper letter sheet template print', when: () => !S.far, html: () => {
+BLOCKS.push({ group: 'Shipping', title: 'Packing slip', fold: 'logo, message, prices, paper', words: 'packing slip invoice receipt logo message thank you prices paper letter sheet template print', when: () => !S.far, html: () => {
   if (!S.slip.svg && !S.slip.asked) { S.slip.asked = true; setTimeout(seeSlip); }
   const row = k => settingRow(setBy.get(k));
   return `<div class="slipset"><div><div class="setrows in">${row('slipToo')}${row('slipPaper')}${pref('slipPaper') === 'letter' ? row('slipPrinter') : ''}${row('slipShop')}</div>

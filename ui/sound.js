@@ -31,7 +31,7 @@ const micRows = () => {
 const findBox = () => {
   const { finding, found } = S.ears, best = found?.best;
   if (finding) return `<div class="sayit" role="status"><p class="dim">Say this now, the way you talk while you pack:</p><p class="line">“${MIC_LINE}”</p></div>`;
-  if (!found) return `<div class="acts"><button class="btn go" data-findmic>Find my microphone</button><span class="dim sm hintline">You say one sentence, and it picks the one that hears you best.</span></div>`;
+  if (!found) return `<div class="acts"><button class="btn go" data-findmic>Find my microphone</button>${tip('You say one sentence, and it picks the one that hears you best.')}</div>`;
   const kept = best && pref('micLock') === '1' && pref('mic') !== best.id;
   return `<div class="sayit" role="status">${best ? `<p><b>${esc(best.name)} hears you best.</b> ${esc(found.why)}</p>${kept ? `<p class="dim">${esc(pref('micName'))} stays in use, because it is locked.</p>` : ''}` : `<p>${esc(found.why)}</p>`}<div class="acts">${kept ? `<button class="btn go" data-micpick="${esc(best.id)}">Use ${esc(best.name)}</button>` : ''}${found.blocked ? '<button class="btn go" data-page="micprivacy">Open the Windows setting</button>' : ''}<button class="btn" data-findmic>Try again</button></div></div>`;
 };
@@ -51,9 +51,9 @@ const tries = () => S.ears.tries.map(t => `<li class="${t.did ? 'did' : ''}"><b>
 const benchBox = () => S.ears.bench ? `<div class="voicebar"><span class="mic on">${icon('mic')}</span><div class="lvl" role="presentation"><i id="lvl"></i></div><button class="btn" data-bench="">Stop</button></div><ul class="tries" id="tries">${tries()}</ul><p class="dim sm">The time runs from your last word to the answer.</p>` : `<div class="acts"><button class="btn go" data-bench="1"${S.ears.starting ? ' disabled' : ''}>${S.ears.starting ? 'Getting ready…' : 'Start listening'}</button></div>`;
 
 BLOCKS.push(
-  { group: 'Listening', title: 'Microphone', top: true, at: 1, words: 'mic headset input find lock boost louder quiet privacy unplugged', html: () => `<h3>Microphone</h3><p class="dim" style="margin-top:2px">Press one to use it. The bars show what each one hears right now.</p>${micBlock()}<div class="setrows in">${inBlock('Microphone')}</div>` },
-  { group: 'Voice', title: 'Speakers', top: true, at: 3, words: 'output headphones volume louder sound test', html: () => `<div class="split"><h3>Speakers</h3><button class="link dim sm" data-speakertest>Play a sentence</button></div><p class="dim" style="margin-top:2px">Press one to use it. It says a sentence, so that you hear it.</p>${speakerBlock()}<div class="setrows in">${inBlock('Speakers')}</div>` },
-  { group: 'Listening', title: 'Try it out', top: true, at: 4, words: 'test bench microphone understand hear time speed command', when: voiceReady, html: () => `<h3>Try it out</h3><p class="dim" style="margin-top:2px">Say anything. This shows what OpenShip hears and what it would do. No order is touched.</p><div id="benchbox">${benchBox()}</div>` },
+  { group: 'Listening', title: 'Microphone', top: true, at: 1, words: 'mic headset input find lock boost louder quiet privacy unplugged', html: () => `${headed('Microphone', 'Press one to use it. The bars show what each one hears right now.')}${micBlock()}<div class="setrows in">${inBlock('Microphone')}</div>` },
+  { group: 'Voice', title: 'Speakers', top: true, at: 3, words: 'output headphones volume louder sound test', html: () => `<div class="split">${headed('Speakers', 'Press one to use it. It says a sentence, so that you hear it.')}<button class="link dim sm" data-speakertest>Play a sentence</button></div>${speakerBlock()}<div class="setrows in">${inBlock('Speakers')}</div>` },
+  { group: 'Listening', title: 'Try it out', top: true, at: 4, words: 'test bench microphone understand hear time speed command', when: voiceReady, html: () => `${headed('Try it out', 'Say anything. This shows what OpenShip hears and what it would do. No order is touched.')}<div id="benchbox">${benchBox()}</div>` },
 );
 
 const put = (id, html) => { const e = $(id); if (e && e.innerHTML !== html) e.innerHTML = html; };

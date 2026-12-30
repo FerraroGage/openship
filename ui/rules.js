@@ -16,7 +16,7 @@ const saysDeed = d => d.do === 'tag' ? `add the tag “${d.value}”` : d.do ===
 const saysRule = r => `When ${r.when.map(saysTest).join(' and ')}: ${andList(r.then.map(saysDeed))}.`;
 D.rules = d => {
   const all = ruleList();
-  return `<h2>Rules</h2><p class="dim" style="margin-top:4px">They run by themselves on every new order, from top to bottom. A rule never buys, ships or cancels anything.</p>
+  return `${headed('Rules', 'They run by themselves on every new order, from top to bottom. A rule never buys, ships or cancels anything.', 'h2')}
     ${all.length ? `<ul class="links ruls">${all.map((r, i) => `<li><input type="checkbox" data-ruleon="${i}" aria-label="${esc(r.name)}"${r.off ? '' : ' checked'}><div><b>${esc(r.name)}</b><p class="dim sm">${esc(saysRule(r))}</p></div><button class="btn" data-rule="${i}">Change</button></li>`).join('')}</ul>` : '<p class="empty">No rules yet.</p>'}
     ${all.length ? '' : `<h3 style="margin-top:6px">Some to start with</h3><div class="chips">${READY.map((r, i) => `<button data-ruleready="${i}">${esc(r.name)}</button>`).join('')}</div>`}
     <div class="acts"><button class="btn go" data-rule="new">New rule</button>${all.some(r => !r.off) ? '<button class="btn" data-rulesnow>Run them on waiting orders</button>' : ''}<button class="btn" data-shut>Close</button></div>`;

@@ -74,7 +74,7 @@ try:
     a.js("return keepSizes({nav:240,side:420}).then(()=>1)")
     eq("the parts are as wide as they were made", a.js("return [document.querySelector('#nav').offsetWidth,document.querySelector('.stops').offsetWidth]"), [240, 420])
     a.js("A.view('set');A.setpart('Orders and packing')")
-    a.click(".fold:nth-of-type(2) .foldh")
+    a.click(".fold .foldh")
     shut = lambda: a.js("return [...document.querySelectorAll('.fold')].map(f=>f.classList.contains('open'))")
     was = shut()
     a.js("return invoke('pack_end').then(()=>1)")

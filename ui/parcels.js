@@ -66,7 +66,7 @@ const doubts = list => list.filter(o => o.check).map(o => `<div class="dup"><b>$
   <div class="acts" style="margin-top:4px">${o.check.other ? `<button class="btn" data-takeaddress="${o.id}">Use the one from USPS</button>` : ''}<button class="btn" data-keepaddress="${o.id}">Keep the store’s</button></div></div>`).join('');
 
 // Stores page
-const carrierRows = () => S.carriers.map(c => `<section class="panel acc">${logo(c.id, true)}<div><h2>${c.name}, directly</h2>${c.linked ? ok('Connected') : `<p class="dim">${KEYS[c.id].what}</p>`}</div>${c.linked ? `<button class="btn" data-disconnect="${c.id}">Disconnect</button>` : `<button class="btn" data-connect="${c.id}">Connect</button>`}${c.woe ? `<p class="warn woe">${esc(c.woe)}</p>` : ''}</section>`).join('');
+const carrierRows = () => S.carriers.map(c => `<section class="panel acc">${logo(c.id, true)}<div>${headed(`${c.name}, directly`, KEYS[c.id].what, 'h2')}${c.linked ? ok('Connected') : ''}</div>${c.linked ? `<button class="btn" data-disconnect="${c.id}">Disconnect</button>` : `<button class="btn" data-connect="${c.id}">Connect</button>`}${c.woe ? `<p class="warn woe">${esc(c.woe)}</p>` : ''}</section>`).join('');
 
 Object.assign(A, {
   async rate(key) { const own = S.quote.own, q = await invoke('pick_rate', { quote: S.quote.id, key }); S.quote = { ...q, own }; draw(); },
