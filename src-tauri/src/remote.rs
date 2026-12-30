@@ -46,8 +46,8 @@ pub const LEFT: &[&str] = &[
     "practice", "practice_flow", "practice_now",
     // Files and pictures from this computer
     "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
-    // Tags are made and given up on the PC
-    "tag_gone",
+    // Tags are made and given up on the PC, and so are rules
+    "tag_gone", "rule_try", "rules_run",
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper

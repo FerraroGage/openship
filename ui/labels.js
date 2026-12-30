@@ -14,6 +14,7 @@ D.boxes = d => `<h2>Your boxes</h2><p class="dim" style="margin-top:4px">Saved o
   ${savedBoxes().length ? `<ul class="links tagl">${savedBoxes().map((b, i) => `<li><span>${esc(boxName(b))}</span><button class="link" data-boxgone="${i}">Remove</button></li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:16px">Add one</h3><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" placeholder="Small box" value="${esc(d.typed.name || '')}" autocomplete="off"></div>
   <div class="sizes" style="margin-top:8px">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="k-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="k-${k}" data-key="${k}" inputmode="decimal" value="${esc(d.typed[k] || '')}"></div>`).join('')}</div>
+  <div class="f"><label for="k-weight">Empty, it weighs</label><input id="k-weight" data-key="weight" inputmode="decimal" placeholder="${inGrams() ? 'Grams' : 'Ounces'}, if you know" value="${esc(d.typed.weight || '')}"></div>
   ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-boxadd>Add it</button><button class="btn" data-shut>Done</button></div>`;
 
 // Cover and a signature, for the orders in the panel that have no label yet.
@@ -61,7 +62,7 @@ const setExtra = async (ids, f) => { for (const id of ids) { const o = S.orders.
 Object.assign(A, {
   boxes() { S.dialog = { kind: 'boxes', typed: {}, bad: '' }; draw(); $('#k-name').focus(); },
   async boxadd() {
-    const d = S.dialog, t = d.typed, b = { name: (t.name || '').trim(), long: sizeTyped(t.long), wide: sizeTyped(t.wide), high: sizeTyped(t.high) };
+    const d = S.dialog, t = d.typed, b = { name: (t.name || '').trim(), long: sizeTyped(t.long), wide: sizeTyped(t.wide), high: sizeTyped(t.high), weight: weightTyped(t.weight || '') };
     if (!b.name || !(b.long > 0 && b.wide > 0 && b.high > 0)) { d.bad = 'Give it a name and all three sizes.'; return draw(); }
     d.typed = {}; d.bad = ''; await setting('boxes', JSON.stringify([...savedBoxes().filter(x => x.name !== b.name), b])); draw(); $('#k-name').focus();
   },
@@ -82,7 +83,7 @@ Object.assign(A, {
 });
 document.addEventListener('change', guard(async e => {
   const d = e.target.dataset;
-  if ('savedbox' in d && e.target.value !== '') { const b = savedBoxes()[e.target.value]; for (const k of ['long', 'wide', 'high']) $(`#b-${k}`).value = sizeBox(b[k]); fresh(); }
+  if ('savedbox' in d && e.target.value !== '') { const b = savedBoxes()[e.target.value]; for (const k of ['long', 'wide', 'high']) $(`#b-${k}`).value = sizeBox(b[k]); fresh(); if (b.weight > 0) { const o = chosen()[0], w = o && !o.parcel && weighs(o).oz; if (w) { const all = w + b.weight; if (inGrams()) $('#oz').value = weightBox(all); else { $('#lb').value = Math.floor(all / 16) || ''; $('#oz').value = +(all % 16).toFixed(1); } } } }
   if (d.cover) await setExtra(nums(d.cover), (x, o) => ({ ...x, cover: e.target.checked ? o.total : 0 }));
   if (d.sign && e.target.value !== 'mixed') await setExtra(nums(d.sign), x => ({ ...x, sign: e.target.value }));
 }));

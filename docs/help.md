@@ -56,6 +56,15 @@ Until then, download the **unshipped orders** report in Seller Central and open 
 - **Pick list.** Everything to fetch for the orders in the list, shelf by shelf. Tick it off on the PC or on a phone, or print it.
 - **Weights.** Pick orders of different kinds and press **Fill them in** to weigh them all in one go.
 
+## Rules
+
+Under **Settings**, **Shipping**, **Rules**. A rule looks at every new order as it comes in: when all of its questions fit, it does what you picked. It can add a tag, put the order on hold, cover it, ask for a signature, use one of your saved boxes, or write a note. It never buys, ships or cancels anything.
+
+- With commas between them, one of several is enough, like `AK, HI` for the state.
+- While you make a rule, it shows which of the waiting orders it fits.
+- What you change by hand afterwards stays. **Run them on waiting orders** goes over all of them again.
+- A box is only used when the weight of every part is known, and never in place of a weight that you typed.
+
 ## Stock counts
 
 OpenShip can keep the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf.

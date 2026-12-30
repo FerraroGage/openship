@@ -279,6 +279,7 @@ impl Db {
     /// Takes in what a store says. Returns how many orders are new and still have to ship.
     pub fn take_orders(&mut self, store: &str, from: &[FromStore]) -> Result<usize> {
         let mut new = 0;
+        let mut came: Vec<i64> = vec![];
         let items = Finder::new(&self.items()?, store == "sample");
         self.conn.execute_batch("BEGIN")?;
         let done = (|| {
@@ -304,7 +305,9 @@ impl Db {
                             params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via],
                         )?;
                         new += usize::from(says == "ready");
-                        self.conn.last_insert_rowid()
+                        let id = self.conn.last_insert_rowid();
+                        came.push(id);
+                        id
                     }
                     Some((id, is, label)) => {
                         // What was done here stands, unless the store knows more.
@@ -354,6 +357,11 @@ impl Db {
         })();
         self.conn.execute_batch(if done.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
         self.loosen()?;
+        if done.is_ok() {
+            // What a rule trips over never keeps an order from coming in.
+            let rules = self.rules();
+            let _ = self.apply(&rules, &came);
+        }
         done
     }
 

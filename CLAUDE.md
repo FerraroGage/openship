@@ -30,6 +30,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/orders.rs` | Orders in the database. `key()` decides which orders are "the same" |
 | `src-tauri/src/boxes.rs`, `ui/boxes.js` | Orders that share a box (`joined`), boxes split off from an order (`piece_of`), tags, saved filters, the pick list. `Db::orders` shows orders that share a box as one; `untold` gives each to its own store |
 | `src-tauri/src/extras.rs`, `ui/labels.js` | Cover, signatures, return labels, cancelling a label, saved boxes, the price of a box, the USPS form. A return label is written down before it is asked for, like any other |
+| `src-tauri/src/rules.rs`, `ui/rules.js` | Rules on new orders. `take_orders` runs them once for what came in. They have no way to buy, ship or cancel |
 | `src-tauri/src/stock.rs`, `ui/stock.js` | How many the stores show as left, kept the same as the shelf. Off until someone has seen the list for a store and turned it on |
 | `ui/link.js`, `scripts/keys.mjs` | Knows whose key was pasted, by its shape and by the words around it. The script checks it |
 | `src-tauri/src/stores.rs`, `ebay.rs` | Shopify, Walmart, Amazon, and eBay |
@@ -108,7 +109,7 @@ OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   
 The full Kokoro is faster than its smaller int8 version, which took about three times as long here.
 OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
-**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs.
+**Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, and `python3 scripts/rules.py /tmp/out` for rules.
 
 **The whole app, with nothing real:** `python3 scripts/real.py /tmp/out` (Linux, needs `xvfb` and
 `webkit2gtk-driver`) starts a debug build, connects pretend stores and pretend postage from
