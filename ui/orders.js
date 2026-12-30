@@ -38,10 +38,10 @@ const sorted = list => {
   return [...list].sort((a, b) => { const x = v.get(a), y = v.get(b); return none(x) - none(y) || (none(x) ? 0 : (typeof x === 'number' ? x - y : compare(x, y)) * (down ? -1 : 1)) || b.id - a.id; });
 };
 
-Object.assign(S, { service: '', dueBy: '', door: '', sifting: false });
+Object.assign(S, { service: '', dueBy: '', door: '', byWho: '', sifting: false });
 const hoursLeft = o => o.due ? (new Date(o.due) - Date.now()) / 36e5 : NaN;
 const urgent = o => o.status !== 'ready' && o.status !== 'hold' ? '' : hoursLeft(o) < 0 ? 'late' : hoursLeft(o) < 24 ? 'today' : '';
-const passes = o => parcelOk(o) && (!S.door || (doorIn(o).id || 'main') === S.door) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : !!urgent(o)));
+const passes = o => parcelOk(o) && (!S.door || (doorIn(o).id || 'main') === S.door) && (!S.store || shopOf(o) === S.store) && (!S.service || o.service === S.service) && (!S.tag || o.tags?.includes(S.tag)) && (!S.byWho || (S.byWho === '-' ? !o.whose : o.whose === S.byWho)) && (!S.dueBy || (S.dueBy === 'late' ? urgent(o) === 'late' : S.dueBy === 'short' ? isShort(o) : S.dueBy === 'address' ? !!o.check : S.dueBy === 'customs' ? o.customs === 'need' : S.dueBy === 'said' ? !!(o.said || o.gift) : !!urgent(o)));
 const ordersIn = tab => S.orders.filter(o => o.status === tab && passes(o));
 const numbers = i => i ? [i.no, i.partNo, i.sku, i.upc, i.asin, i.alt, i.replaces] : [];
 const seen = () => {
@@ -49,7 +49,7 @@ const seen = () => {
   const list = ordersIn(S.tab).filter(o => {
     if (!words.length) return true;
     const parts = o.lines.map(l => items.get(l.item)), nos = [...(o.serials || []).map(s => s.no), ...o.lines.flatMap(l => [l.partNo, l.sku]), ...parts.flatMap(numbers)].filter(Boolean).join('\n');
-    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, o.resend ? 'replacement' : '', fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
+    const all = [o.no, o.to.name, o.to.city, o.to.state, o.to.zip, o.label.tracking, STORE[shopOf(o)], o.service, o.note, o.said, o.gift, o.whose, o.resend ? 'replacement' : '', fromList().length > 1 ? doorIn(o).title : '', ...o.lines.flatMap(l => [l.name, l.options, l.place]), ...parts.flatMap(i => i ? [i.name, i.brand, i.kind, i.place, i.fits] : []), nos].join('\n').toLowerCase();
     const flat = nos.toLowerCase().replace(/[-. ]/g, '');
     // Numbers are found with or without their dashes, even when typed with spaces.
     return words.every(w => all.includes(w) || flat.includes(squash(w) || w)) || (whole && flat.includes(whole));
@@ -104,7 +104,7 @@ const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.
 // neither the page nor the scrolling ever stands still.
 const ROWS = { first: 40, next: 50, most: 400 };
 let drawn_ = { of: '', n: ROWS.first };
-const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel, S.door].join('|');
+const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel, S.door, S.byWho].join('|');
 const moreOrders = l => {
   if (S.view !== 'orders' || !$('#orows') || l.scrollTop + l.clientHeight * 2.5 < l.scrollHeight) return;
   const was = drawn_.of === nowList() ? drawn_.n : ROWS.first; drawn_ = { of: nowList(), n: was + ROWS.next };
@@ -113,7 +113,7 @@ const moreOrders = l => {
 document.addEventListener('scroll', e => { const l = e.target; if (l.classList?.contains('olist') || l.id === 'main') moreOrders(l); }, true);
 const orows = (from = 0) => {
   const list = seen(), all = list.slice(0, ROWS.most), upto = drawn_.of === nowList() ? drawn_.n : ROWS.first;
-  if (!list.length) return from ? '' : `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || S.door || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
+  if (!list.length) return from ? '' : `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || S.door || S.byWho || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
   // Matching orders stand where their first one would.
   const groups = new Map();
   for (const o of all) groups.set(o.key, [...(groups.get(o.key) || []), o]);
@@ -131,7 +131,7 @@ const tools = () => {
   const { by, down } = sortNow(), shops = [...new Set(S.orders.map(shopOf))], ways = [...new Set(S.orders.map(o => o.service).filter(Boolean))].sort();
   return `<div class="otools"><label for="osort">Sort by</label><select id="osort">${SORTS.map(([k, t]) => `<option value="${k}"${k === by[0] ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn sq" data-osort="${by[0]}" aria-label="Turn the order around" title="Turn the order around">${icon(down ? 'down' : 'up')}</button>
     ${S.tab === 'ready' ? `<span class="ck"><input type="checkbox" id="ogroup"${pref('groupOrders') === '1' ? ' checked' : ''}><label for="ogroup">Group matching</label></span>` : ''}<span class="grow"></span>
-    ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${fromList().length > 1 ? pickOne('door', 'Ships from', 'Any address', fromList().map(d => [d.id || 'main', d.title])) : ''}${tagList().length ? pickOne('tag', 'Tag', 'Any tag', tagList().map(([t]) => [t, t])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check'], ['customs', 'Needs a customs form']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}${maySave() ? '<button class="btn" data-saveview>Save these filters</button>' : ''}</div>`;
+    ${shops.length > 1 || S.store ? pickOne('store', 'Store', 'All stores', shops.map(s => [s, STORE[s] || s])) : ''}${ways.length > 1 || S.service ? pickOne('service', 'Service', 'Any service', ways.map(w => [w, w])) : ''}${fromList().length > 1 ? pickOne('door', 'Ships from', 'Any address', fromList().map(d => [d.id || 'main', d.title])) : ''}${people().length ? pickOne('byWho', 'Who packs it', 'Anybody', [['-', 'Nobody yet'], ...people().map(n => [n, n])]) : ''}${tagList().length ? pickOne('tag', 'Tag', 'Any tag', tagList().map(([t]) => [t, t])) : ''}${['ready', 'hold'].includes(S.tab) ? pickOne('dueBy', 'Which orders', 'Any order', [['today', 'Due soon or late'], ['late', 'Late'], ['short', 'Parts missing'], ['address', 'Address to check'], ['customs', 'Needs a customs form'], ['said', 'With a message']]) : S.tab === 'shipped' ? pickOne('parcel', 'Parcel', 'Any parcel', PARCELS) : ''}${maySave() ? '<button class="btn" data-saveview>Save these filters</button>' : ''}</div>`;
 };
 
 // What is done with the whole list, and not with one order.
@@ -180,7 +180,7 @@ function shipPanel(list) {
   const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
   const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">${one.resend ? 'Made' : 'Placed'} ${esc(clockTime(one.placed))}</p>${one.packedBy && one.packedAt ? `<p class="dim sm">Packed by ${esc(one.packedBy)}</p>` : ''}` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
   const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
-  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}`;
+  const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}${toShip ? roomShort(list) : ''}`;
   const adds = weighs(open[0] || list[0]), late = one && urgent(one);
   const buy = !waiting ? '' : !open.length ? '' : `${doubts(open)}${customsPart(open)}<div class="sec"><h3>Box</h3>${keys.length === 1
       ? `<p class="dim sm" style="margin:2px 0 8px">${!open[0].parcel && adds.oz ? `The parts weigh ${weightShown(adds.oz)} without the box.` : 'Remembered for everything with the same things in it.'}${hasBox(open[0].carton) && ['fits', 'big'].includes(open[0].carton.why) ? ` <span class="boxwhy">${esc(open[0].carton.name ? `${open[0].carton.name}: ` : '')}${boxWhy(open[0].carton).toLowerCase()}.</span>` : ''}</p>${boxPick()}${box(open[0].parcel || usual(open[0]))}`
@@ -192,15 +192,15 @@ function shipPanel(list) {
       <div class="acts">${limited() && !nowHere()?.may ? '<p class="dim sm">Labels are made by somebody who may buy them.</p>' : post === 'none' ? '<button class="btn go wide" data-view="stores">Connect postage</button>' : q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : post === 'mockup' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
   const a = one && one.to, l = one && one.label;
   return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div><button class="btn sq" data-none aria-label="Close">${icon('close')}</button></div>
-    <div class="sec">${what}</div>
-    ${resendPart(one)}${returnPart(one)}${serialPart(one)}${boxPart(list, waiting)}
+    ${one ? saidBox(one) : ''}<div class="sec">${what}</div>
+    ${list.every(o => o.status === 'hold') ? holdPart(list) : ''}${toShip ? whosePart(list) : ''}${resendPart(one)}${returnPart(one)}${serialPart(one)}${boxPart(list, waiting)}
     ${l && l.state === 'bought' ? `<div class="sec"><h3>Label</h3><p>${esc(l.service)}, ${money(l.cost)}</p><p class="text">${esc(l.tracking)}</p><p class="dim sm">${one.resend ? `${STORE[shopOf(one)] || 'The store'} isn’t told about a replacement. ${one.mails?.some(m => m.kind === 'shipped') ? 'The buyer has the number by email.' : 'Send the buyer this number yourself, unless your emails do.'}` : l.told ? `${STORE[shopOf(one)] || 'The store'} has the tracking number.` : ['sample', 'file'].includes(one.store) ? 'Give the buyer this number on the site they bought from.' : one.again ? `${STORE[one.store]} still has the number of the label you cancelled. Put this one in there yourself.` : `Telling ${STORE[one.store]} soon.`}</p>${labelMore(one)}</div>` : one && labelMore(one) ? `<div class="sec"><h3>Label</h3>${labelMore(one)}</div>` : ''}
     ${one ? parcelPart(one) : ''}
     ${doorPart(list)}${buy}
     <div class="sec">${paper(list)}</div>
     ${one ? `<div class="sec"><h3>Ship to</h3><p class="text">${[a.name, a.company, a.street1, a.street2, [[a.city, a.state].filter(Boolean).join(', '), a.zip].filter(Boolean).join(' '), a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).map(esc).join('<br>')}</p>${a.street1 ? '' : S.far ? '<p class="dim sm">The street and the phone number stay on the PC.</p>' : one.status === 'shipped' ? `<p class="dim sm">No address any more. It is removed ${many(+pref('keepDays'), 'day')} after shipping.</p>` : ''}${toShip && !S.far && !(a.street1 && a.city && a.zip) ? `<p class="warn sm" style="margin-top:8px">The ${a.street1 ? a.city ? 'ZIP code' : 'city' : 'street'} is missing. Ask the buyer before you ship it.</p>` : ''}${buyerLine(one)}${toLink(one)}${blockLink(one)}</div>` : ''}
     <div class="sec"><div class="acts" style="margin:0">${waiting ? `<button class="btn" data-packthese="${ids}">Pack ${one ? 'this' : 'these'}</button>` : ''}${labelled.length ? `<button class="btn" data-again="${labelled.map(o => o.id)}">Print again</button>` : ''}<button class="btn" data-slips="${ids}">Packing slip${one ? '' : 's'}</button><button class="btn" data-picks="${ids}">Pick list</button>${maySplit(one) ? `<button class="btn" data-split="${one.id}">Split into boxes</button>` : ''}${mayResend(one) ? `<button class="btn" data-resend="${one.id}">Send a replacement</button>` : ''}${mayReturn(one) && !one.returned ? `<button class="btn" data-cameback="${one.id}">It came back</button>` : ''}
-      ${waiting ? `<button class="btn" data-hold="${ids}">Put on hold</button><button class="btn" data-sent="${ids}">Mark as shipped</button>` : list.every(o => o.status === 'hold') ? `<button class="btn" data-unhold="${ids}">Take off hold</button>` : ''}${handActs(one)}</div></div>
+      ${waiting ? `<button class="btn" data-hold="${ids}">Put on hold</button><button class="btn" data-sent="${ids}">Mark as shipped</button>` : ''}${handActs(one)}</div></div>
     ${mailPart(one)}${tagPart(list)}<div class="sec">
       ${one && !one.returned && (one.refunded || one.status === 'cancelled') ? `<div style="margin-top:14px"><label for="why" class="dim sm">${one.refunded ? 'Why it was refunded' : 'Why it was cancelled'}</label><select id="why" data-why="${one.id}"><option value="">Not filled in</option>${Object.entries(WHY).map(([k, t]) => `<option value="${k}"${k === one.why ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
       ${one ? `<div style="margin-top:14px"><label for="note" class="dim sm">Note to yourself</label><input id="note" data-note="${one.id}" value="${esc(one.note)}" autocomplete="off"></div>` : ''}</div>`;
@@ -257,7 +257,7 @@ Object.assign(A, {
   async slips(ids) { await call('slips', { ids: nums(ids) }); say('Printing.'); },
   async fast(v) { fresh(); await setting('fast', v); draw(); },
   async osort(k) { const { by, down } = sortNow(); await sortOrders(k, k === by[0] ? !down : SORTS.find(s => s[0] === k)[3] === 'down'); },
-  nofilter() { Object.assign(S, { store: '', service: '', dueBy: '', tag: '', parcel: '', door: '' }); draw(); },
+  nofilter() { Object.assign(S, { store: '', service: '', dueBy: '', tag: '', parcel: '', door: '', byWho: '' }); draw(); },
   async price() {
     const list = chosen().filter(o => !['bought', 'practice'].includes(o.label.state));
     if (new Set(list.map(o => o.key)).size === 1) {

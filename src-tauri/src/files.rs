@@ -169,6 +169,8 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
         col(&["variation details", "variations", "variation", "options"]),
         col(&["order item id", "transaction id", "item number", "listing id", "line#", "sku id"]),
         col(&["email", "buyer email", "customer email", "ship to email", "contact email"]),
+        col(&["buyer note", "buyer notes", "buyer message", "customer note", "customer notes", "message from buyer", "notes from buyer", "notes"]),
+        col(&["gift message"]),
     ];
     if c[10].is_none() {
         bail!("I can't find a column with the names of the things that sold.");
@@ -205,6 +207,8 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
             ext: no.clone(),
             no,
             mail: cell(16),
+            said: cell(17),
+            gift: cell(18),
             to: Address { name: cell(1), street1: cell(2), street2: cell(3), city: cell(4), state, zip: cell(6), country, phone: cell(8), ..Default::default() },
             total: line.price * line.count,
             placed: day(&cell(13)),

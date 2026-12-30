@@ -6,7 +6,7 @@
 
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
-use crate::stores::{list, s, MANY};
+use crate::stores::{list, s, wrote, MANY};
 use crate::web::{ask, cut, encode, host, keys, Answer, Body};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
@@ -177,6 +177,8 @@ fn order(r: &Value) -> Option<FromStore> {
         placed: time(if r["created_timestamp"].is_null() { &r["create_timestamp"] } else { &r["created_timestamp"] }),
         due: things.iter().map(|t| time(&t["expected_ship_date"])).filter(|t| !t.is_empty()).min().unwrap_or_default(),
         service: things.iter().map(|t| s(&t["shipping_upgrade"])).find(|t| !t.is_empty()).unwrap_or_default(),
+        said: plain(&wrote([&r["message_from_buyer"]])),
+        gift: plain(&wrote([&r["gift_message"]])),
         is,
         lines: things
             .iter()

@@ -5,7 +5,7 @@ const SENDWHY = { lost: 'Lost on the way', broken: 'Arrived broken', wrong: 'Wro
 const resentFor = o => S.orders.filter(x => x.resend?.of === o.id).sort((a, b) => a.id - b.id);
 const mayResend = o => o && o.status === 'shipped' && !(o.resend && S.orders.some(x => x.resend?.of === o.resend.of && ['ready', 'hold'].includes(x.status)));
 // What is written on an order besides its own tags.
-const marksOf = o => [...(o.resend ? ['Replacement'] : []), ...(o.tags || [])];
+const marksOf = o => [...(o.resend ? ['Replacement'] : []), ...(o.said || o.gift ? ['Message'] : []), ...(o.status === 'hold' && o.until ? [`Until ${untilDay(o.until)}`] : []), ...(o.whose && ['ready', 'hold'].includes(o.status) ? [o.whose] : []), ...(o.tags || [])];
 
 // In the side panel: what this one makes good, or what went out again for it.
 const resendPart = o => {

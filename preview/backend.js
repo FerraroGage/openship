@@ -50,7 +50,7 @@
     orders.push(...made.map((o, n) => {
       const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place }; });
       const shipped = o.status === 'shipped', ounces = lines.reduce((a, l) => a + l.count * (+mine.find(p => p.id === l.item).weight || 0), 0);
-      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
+      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, said: o.said || '', gift: '', until: '', whose: '', status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
     }));
     orders.sort((a, b) => b.placed.localeCompare(a.placed));
@@ -75,7 +75,7 @@
   let buys = [];
   const kits = () => {
     for (const i of items) if (i.kit?.length) i.count = Math.min(...i.kit.map(p => Math.floor((get(p.item)?.count || 0) / p.count)));
-    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place, serials: i.serials === '1' }; }); else delete l.inside; l.serials = get(l.item)?.serials === '1'; }
+    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place, serials: !!i.serials, lot: i.serials === 'lot' }; }); else delete l.inside; l.serials = !!get(l.item)?.serials; l.lot = get(l.item)?.serials === 'lot'; }
   };
   const keep = () => { before = structuredClone([items, history]); };
   const tidy = p => p.split(',').map(s => s.trim()).filter(Boolean).join(', ');
@@ -288,6 +288,8 @@
     news_now: () => ({ list: [{ id: 1, kind: 'holiday', title: 'New Year’s Day', subject: 'Happy New Year from {shop}', body: 'Hi {first},\n\nHappy New Year! Thank you for buying from us this year.\n\n{shop}', day: '2027-01-01', clock: '10:00', every: 'year', feast: 'newyear', before: 0, after: 0, word: '', live: true, since: '', last: '', woe: '', sent: 0 }, { id: 2, kind: 'reminder', title: 'Reminder: water filter', subject: 'Time for a new one?', body: 'Hi {first},\n\na while ago you bought this from us:\n\n{items}\n\n{shop}', day: '', clock: '10:00', every: '', feast: '', before: 0, after: 180, word: 'water filter', live: true, since: '', last: '2026-12-28', woe: '', sent: 31 }], people: 214, lacks: '', stands: '12 Example St, Boise, ID 83702', feasts: [['newyear', 'New Year’s Day', '2027-01-01'], ['valentine', 'Valentine’s Day', '2027-02-14'], ['easter', 'Easter', '2027-03-28'], ['christmas', 'Christmas', '2027-12-25']], a_day: 300, from: ['shopify'] }), people_now: () => [],
     mail_now: () => ({ address: '', name: '', host: '', port: 0, shipped: false, arrived: false, page: false, woe: '', words: {} }), mail_words: () => ({ subject: '', body: '' }),
     site_kind: () => real('looks at your website'), mail_link: () => real('links your email'), mail_unlink: () => {}, mail_auto: () => {}, mail_page: () => {}, mail_send: () => real('sends the email'), mail_try: () => real('sends a test'),
+    programs_now: () => ({ url: '', secret: '', buyer: false, woe: '', sent: 0, ask: '', at: '' }), tell_link: () => real('tells another program'), tell_unlink: () => null, ask_key: () => real('makes a key'),
+    room_set: ({ item, place, count }) => { const i = get(item); i.rooms = [...(i.rooms || []).filter(r => r.place !== place), ...(count ? [{ place, count }] : [])]; },
     stock_in: ({ lines, buy }) => {
       keep(); const b = buys.find(b => b.id === buy);
       for (const l of lines) { const i = get(l.item); log(i.id, `${l.count} came in${b?.who ? ` from ${b.who}` : ''}`); i.count += l.count; const w = b?.lines.find(x => x.item === l.item); if (w) w.came += l.count; }
@@ -325,7 +327,8 @@
     photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico', bigcommerce: 'https://www.bigcommerce.com/favicon.ico' })[store] || null,
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
-    hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
+    hold_until: ({ ids, day }) => { for (const i of ids) order(i).until = day; send(); }, order_whose: ({ ids, who }) => { for (const i of ids) order(i).whose = who; send(); },
+    hold: ({ ids, hold }) => { for (const i of ids) Object.assign(order(i), { status: hold ? 'hold' : 'ready', until: '' }); if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
     order_why: ({ id, why }) => { order(id).why = why; },
     order_tag: ({ ids, tag, on }) => { for (const i of ids) { const o = order(i); o.tags = [...(o.tags || []).filter(t => t !== tag), ...(on ? [tag] : [])]; } },
     tag_gone: ({ tag }) => { for (const o of orders) o.tags = (o.tags || []).filter(t => t !== tag); },

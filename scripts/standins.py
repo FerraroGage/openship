@@ -2,7 +2,7 @@
 tried without any account and without paying for anything. Run it, then start a debug build with
 OPENSHIP_WEB=http://127.0.0.1:9911 and OPENSHIP_EBAY=http://127.0.0.1:9911/ebay. Everything it was asked for
 is listed at /log."""
-import json, re, struct, sys, threading, time, zlib
+import json, os, re, struct, sys, threading, time, zlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -28,7 +28,7 @@ HERE = f"http://127.0.0.1:{PORT}"
 def shopify(n, thing, count=1):
     sku, name, price = thing
     return {"id": f"gid://shopify/Order/{n}", "name": f"#{n}", "createdAt": at(n % 40), "cancelledAt": None, "displayFinancialStatus": "PAID", "displayFulfillmentStatus": "UNFULFILLED",
-            "email": f"shopper{n}@example.com", "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
+            "note": "Back door, please" if n == 1003 and os.environ.get("NOTED") else None, "email": f"shopper{n}@example.com", "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
             "shippingAddress": {"name": f"Shopper {1001 if DOOR and n == 1002 else n}", "address1": f"{1001 if DOOR and n == 1002 else n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
             **({"shippingAddress": {"name": f"Shopper {n}", "address1": f"{n} Example Rd", "city": "Ottawa", "provinceCode": "ON", "zip": "K1A 0B1", "countryCodeV2": "CA"}} if ABROAD and n == 1003 else {}),
             "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
@@ -59,6 +59,7 @@ def drawing(name, size=600):
 
 
 PICKUPS = []
+HOOKS = {"down": False, "got": []}
 
 
 class Web(BaseHTTPRequestHandler):
@@ -89,6 +90,14 @@ class Web(BaseHTTPRequestHandler):
             return self.give(standins_sites.kept)
         if path == "/etsys":
             return self.give(etsy)
+        if path == "/hooks":
+            HOOKS["down"] = q.get("down", ["0"])[0] == "1"
+            return self.give(HOOKS["got"])
+        if path.startswith("/hook/"):
+            if HOOKS["down"]:
+                return self.give({}, 503)
+            HOOKS["got"].append([self.headers.get("X-OpenShip-Event"), self.headers.get("X-OpenShip-Signature"), raw])
+            return self.give({})
         if path == "/log":
             return self.give(log)
         with lock:

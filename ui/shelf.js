@@ -52,7 +52,7 @@ V.arrive = () => {
   const side = open.length ? open.map(o => { const all = sum(o.lines.map(l => l.count)), came = sum(o.lines.map(l => Math.min(l.came, l.count))); return `<div class="buyrow${o.id === SHELF.buy ? ' on' : ''}"><div class="split"><div><b>${esc(whoFrom(o))}</b><p class="dim sm">Ordered ${esc(when(o.at))}, ${came} of ${all} here</p></div></div><div class="bar"><i style="width:${all ? came / all * 100 : 0}%"></i></div><ul class="hist text">${o.lines.filter(lacking).slice(0, 5).map(l => `<li>${lacking(l)} × ${esc(find(l.item)?.name || 'a part that is gone')}</li>`).join('')}${o.lines.filter(lacking).length > 5 ? `<li class="dim">And ${many(o.lines.filter(lacking).length - 5, 'more part')}.</li>` : ''}</ul><div class="acts">${o.id === SHELF.buy ? '<button class="btn" data-buypick="0">Not this one</button>' : `<button class="btn go" data-buypick="${o.id}">This is it</button>`}<button class="btn" data-buyall="${o.id}">All of it came</button><button class="btn" data-buyend="${o.id}">${came ? 'The rest isn’t coming' : 'It isn’t coming'}</button></div></div>`; }).join('')
     : `<p class="dim" style="margin-top:4px">Nothing is on its way. Under Reports, “What to order” makes the list for each supplier, and what you order there waits here.</p><div class="acts"><button class="btn" data-toreorder>What to order</button></div>`;
   return `<div class="col">${shelfHead('')}<div class="two shelfwork"><div class="pane"><h2>Scan a delivery in</h2><p class="dim" style="margin:2px 0 12px">${b ? `From ${esc(whoFrom(b))}. ` : ''}Each scan is one more. Nothing changes until you press the button at the end.</p>${scanBox()}
-    ${l.length ? `<ul class="scanned">${l.map(row).join('')}</ul><div class="acts shelfend"><button class="btn go" data-shelfin>Put ${many(n, 'part')} on the shelf</button><button class="btn" data-shelfclear>Start over</button></div>` : '<p class="empty">Nothing scanned yet.</p>'}</div>
+    ${l.length ? `<ul class="scanned">${l.map(row).join('')}</ul>${roomPick()}<div class="acts shelfend"><button class="btn go" data-shelfin>Put ${many(n, 'part')} on the shelf</button><button class="btn" data-shelfclear>Start over</button></div>` : '<p class="empty">Nothing scanned yet.</p>'}</div>
     <div class="pane"><h2>On its way</h2>${side}</div></div></div>`;
 };
 V.count = () => {
@@ -99,7 +99,7 @@ Object.assign(A, {
   lostnew() { const code = SHELF.lost; SHELF.lost = ''; S.draft = { ...blank(), ...(/^\d{11,14}$/.test(code) ? { upc: code } : { partNo: code }), count: counting() ? 1 : 0 }; A.new(); say(counting() ? 'Fill in its name and save it.' : 'Fill in its name and save it. Then scan it again.'); },
   async lostis(id) { const i = find(+id), code = SHELF.lost, upc = /^\d{11,14}$/.test(code) && !i.upc; await change(i.id, upc ? { upc: code } : { alt: [...listOf(i.alt), code].join(', ') }); takeIn(i); say(`${code} is ${i.name} from now on.`); },
   async shelfin() {
-    const lines = SHELF.came.filter(l => find(l.item)), n = await call('stock_in', { lines, buy: SHELF.buy || null }), undo = !SHELF.buy;
+    const lines = SHELF.came.filter(l => find(l.item)), n = await call('stock_in', { lines, buy: SHELF.buy || null, at: roomsOn() ? S.roomTo || '' : '' }), undo = !SHELF.buy;
     Object.assign(SHELF, { came: [], buy: 0, found: '' }); keepShelf(); await reload(); await getBuys(); draw(); say(`${many(n, 'part')} on the shelf.`, undo ? { undo: true } : undefined);
   },
   async shelfcounted() {

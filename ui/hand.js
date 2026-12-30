@@ -35,7 +35,7 @@ const readPlace = text => {
 };
 const placeIn = (k, t, d, more = '') => `<div><label for="k-${k}">${t}</label><input id="k-${k}" data-key="${k}" maxlength="200" value="${esc(d.typed[k] || '')}" autocomplete="off" spellcheck="false"${more}></div>`;
 const placeForm = d => `${placeIn('name', 'Name', d, ' placeholder="Or paste a whole address here"')}<div class="rows guesses" id="whorows">${whoRows(d)}</div>
-  <div class="two2 street">${placeIn('street1', 'Street', d)}${placeIn('street2', 'Apartment or unit', d)}</div>
+  <div class="two2 street">${placeIn('street1', 'Street', d)}${placeIn('street2', 'Apt or unit', d)}</div>
   <div class="sizes">${placeIn('city', 'City', d)}${placeIn('state', 'State', d)}${placeIn('zip', 'ZIP code', d)}</div>
   <div class="two2">${placeIn('company', 'Company', d)}<div><label for="k-country">Country</label><select id="k-country" data-handland>${SHIPLANDS.map(c => `<option value="${c}"${c === (d.typed.country || 'US') ? ' selected' : ''}>${esc(landName(c))}</option>`).join('')}</select></div></div>
   <div class="two2">${d.kind === 'hand' ? placeIn('mail', 'Email', d) : ''}${placeIn('phone', 'Phone', d)}</div>`;

@@ -24,7 +24,7 @@ try:
     a.js("return reload().then(()=>past()).then(()=>{S.item=arguments[0];S.view='part';draw();return 1})", item)
     print("     what stops it:", a.js("try{const i=find(arguments[0]);return i?'':'no part '+arguments[0]+' in '+S.items.map(i=>i.id)}catch(e){return String(e)}", item))
     a.js("document.querySelector('#f-serials').scrollIntoView({block:'center'})")
-    a.click("#f-serials")
+    a.js("const s=document.querySelector('#f-serials');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}));return 1")
     wait("the tick", lambda: a.js("return S.orders.find(o=>o.id===arguments[0]).lines[0].serials", ids[0]))
     a.shot("serials-part")
     a.js("return invoke('pack_start',{ids:arguments[0]}).then(()=>1)", ids)
@@ -33,7 +33,7 @@ try:
     eq("a box for each one", wait("the boxes", lambda: a.js("return document.querySelectorAll('[data-serial]').length")), want)
     a.shot("serials-pack")
     a.js("return invoke('pack_do',{what:'next'}).then(()=>1)")
-    eq("it says what is missing", wait("the words", lambda: "missing" in a.pack()["saying"] and a.pack()["saying"]), lambda t: "serial number" in t)
+    eq("it says what is missing", wait("the words", lambda: "missing" in a.pack()["saying"] and a.pack()["saying"]), lambda t: "to note" in t)
     eq("and stays there", a.pack()["run"]["at"], 0)
     # A scanner types it and presses Enter
     a.js("return scan('  sn 0001 ').then(()=>1)")

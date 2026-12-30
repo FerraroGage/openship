@@ -123,7 +123,7 @@ impl Db {
         self.conn.execute_batch("SAVEPOINT split")?;
         let done = (|| -> Result<i64> {
             self.conn.execute(
-                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,ship_from,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,ship_from,? FROM orders WHERE id=?",
+                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,? FROM orders WHERE id=?",
                 params![format!("{}{BOX}{n}", first.ext), format!("{}-{n}", first.no), paid, whole, id],
             )?;
             let new = self.conn.last_insert_rowid();
@@ -221,6 +221,11 @@ impl Db {
         for mut o in all {
             for m in mates.get(&o.id).into_iter().flatten().filter_map(|id| there.remove(id)) {
                 o.total += m.total;
+                for (all, more) in [(&mut o.said, m.said), (&mut o.gift, m.gift)] {
+                    if !more.is_empty() && !all.contains(&more) {
+                        *all = [std::mem::take(all), more].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n");
+                    }
+                }
                 o.with.push(Mate { id: m.id, no: m.no, store: if m.via.is_empty() { m.store } else { m.via } });
                 for l in m.lines {
                     // Two of the same thing from two orders are one line here. Each order still has its own.

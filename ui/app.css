@@ -192,6 +192,8 @@ nav>button.here{margin-top:auto;border-top:1px solid var(--line);border-radius:0
 
 /* An order that somebody types in */
 .handy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 32px;margin-top:16px;align-items:start}.handy h3{margin-bottom:8px}.handy .two2,.handy .sizes,.handy section>div{margin-top:8px}.handy .two2.one_{grid-template-columns:minmax(0,1fr)}.handy label,#dlg [for=k-name]{font-size:14px;color:var(--dim);display:block;margin-bottom:3px}.handy input:not([type=checkbox]),.handy select{width:100%}.handy select{min-height:42px}
+.copyrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.rooms{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.rooms .split{min-height:46px;align-items:center}.rooms .step{width:150px}
 .hands{margin:0 0 10px}.hands li{grid-template-columns:minmax(0,1fr) 76px 96px auto!important;align-items:center}.dlg:has(.handy){width:min(940px,100%);max-width:none}.two2.street{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.two2.street label{white-space:nowrap}.hfield small{display:block;color:var(--dim);font-size:13px}.hname b,.hname small{display:block}.hname small{color:var(--dim);font-size:14px}.new_ svg.i{width:18px;height:18px}
 .guesses:empty{display:none}.guesses button b,.guesses button small{display:block}.guesses button small{color:var(--dim)}
 .placef>:is(.two2,.sizes){margin-top:8px}

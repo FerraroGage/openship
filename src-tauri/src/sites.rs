@@ -7,7 +7,7 @@
 use crate::carts;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
-use crate::stores::{list, now_utc, once, page, s, MANY};
+use crate::stores::{list, now_utc, once, page, s, wrote, MANY};
 use crate::web::{ask, basic, cents, cut, encode, fetch, host, https, Answer, Body};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -220,6 +220,7 @@ fn from_wix(o: &Value) -> Option<FromStore> {
         total: cents(&o["priceSummary"]["total"]["amount"]),
         placed: time(&[&o["purchasedDate"], &o["createdDate"]]),
         service: s(&o["shippingInfo"]["title"]),
+        said: wrote([&o["buyerNote"]]),
         is,
         lines,
         ..Default::default()
@@ -592,6 +593,7 @@ fn from_woo(o: &Value, back: &Value) -> Option<FromStore> {
         total: cents(&o["total"]),
         placed: time(&[&o["date_created_gmt"]]),
         service: s(&way["method_title"]),
+        said: wrote([&o["customer_note"]]),
         is,
         lines,
         ..Default::default()
@@ -733,6 +735,8 @@ fn from_squarespace(o: &Value) -> Option<FromStore> {
         total: cents(&o["grandTotal"]["value"]),
         placed: time(&[&o["createdOn"]]),
         service: s(&o["shippingLines"][0]["method"]),
+        // Whatever the shop asks at the checkout.
+        said: list(&o["formSubmission"]).filter(|f| !s(&f["value"]).is_empty()).map(|f| format!("{}: {}", s(&f["label"]), s(&f["value"]))).collect::<Vec<_>>().join("\n"),
         is,
         lines,
         ..Default::default()
@@ -841,6 +845,8 @@ fn from_site(o: roxmltree::Node) -> Option<FromStore> {
         total: cash(at(o, "OrderTotal")),
         placed: day(&at(o, "OrderDate")),
         service: at(o, "ShippingMethod"),
+        said: at(o, "CustomerNotes"),
+        gift: at(o, "GiftMessage"),
         is,
         lines,
         ..Default::default()

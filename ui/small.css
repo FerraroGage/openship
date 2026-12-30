@@ -141,3 +141,11 @@ main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 @media(max-width:900px){.handy select,.placef select{min-height:44px}}
 /* On a phone the title has room for one or two buttons beside it. The rest is behind the three dots. */
 @media(max-width:600px){.ohold .head .views,.filebtn span{display:none}.head:has(#iq) h1{flex:1 1 auto}.head:has(#iq) #iq{order:2;flex:1 1 100%;width:100%}.head:has(#iq) .tabs{order:3}.head:has(.filebtn){flex-wrap:nowrap}.head:has(.filebtn) .btn{padding:0 12px;flex:none}.ohold .head:first-child h1{flex:1 1 auto}.dlg>.views{margin-top:12px}.dlg>.views button{flex:1;justify-content:center}}
+/* While packing on a phone, the part itself has to be on the first screen, so what stands above it takes two rows. */
+@media(max-width:600px){
+.packhead.packhead{flex-wrap:wrap;gap:8px}.packhead h1{font-size:24px;margin-right:auto}.packhead :is(.left_,.grow){display:none}.packhead>[data-practice],.packhead>[data-flow]{display:none}
+.packhead .views button{padding:0 12px}.packhead>:is([data-packmenu],.micchip,.eyebtn){width:46px;min-width:46px;padding:0;justify-content:center;flex:none}.packhead>:is([data-packmenu],.micchip) span{display:none}
+.packhead .farbar{flex:1 1 50%;order:8}.packhead>.eyebtn{order:9}.packhead>[data-endpack]{order:10;flex:none;padding:0 16px}.packhead>[data-endpack] span{display:none}
+.titled .boxis:not(.tall,.wide){padding:5px 12px 5px 6px;gap:10px}.titled .boxis:not(.tall,.wide) .boxart{width:46px;height:37px}.titled .boxis:not(.tall,.wide) b{font-size:20px}.titled .boxis:not(.tall,.wide)>span{flex-flow:row wrap;gap:0 9px;align-items:baseline}.titled .boxis:not(.tall,.wide) small:last-child{display:none}
+.now h2.x{font-size:26px}
+}

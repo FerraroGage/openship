@@ -45,7 +45,9 @@ mod practice;
 mod printer;
 mod remote;
 mod resends;
+mod programs;
 mod returns;
+mod rooms;
 mod rules;
 mod shelf;
 mod since;
@@ -484,6 +486,31 @@ fn orders_now(s: St) -> Out<Vec<Order>> {
 fn hold(app: AppHandle, s: St, ids: Vec<i64>, hold: bool) -> Out<()> {
     say(s.with(|d| d.hold(&ids, hold)))?;
     station::arrived(&app);
+    Ok(())
+}
+
+/// Until a day, or until somebody takes them off when there is none.
+#[tauri::command(async)]
+fn hold_until(app: AppHandle, s: St, ids: Vec<i64>, day: String) -> Out<()> {
+    say(s.with(|d| d.hold_until(&ids, &day)))?;
+    wake(&app, &s);
+    let _ = app.emit("orders", ());
+    Ok(())
+}
+
+/// What waited for today is ready now.
+fn wake(app: &AppHandle, s: &App) {
+    if s.with(|d| d.wake_held()).is_ok_and(|n| n > 0) {
+        station::arrived(app);
+        let _ = app.emit("orders", ());
+    }
+}
+
+/// Who packs these. Nothing for nobody in particular.
+#[tauri::command(async)]
+fn order_whose(app: AppHandle, s: St, ids: Vec<i64>, who: String) -> Out<()> {
+    say(s.with(|d| d.give_to(&ids, &who)))?;
+    let _ = app.emit("orders", ());
     Ok(())
 }
 
@@ -975,6 +1002,7 @@ fn open_page(page: String) -> Out<()> {
         "usps" => "https://developers.usps.com/getting-started".into(),
         "shipping" => format!("https://github.com/{}/blob/main/docs/shipping.md", update::REPO),
         "shippo" => "https://apps.goshippo.com/settings/api".into(),
+        "programs" => format!("https://github.com/{}/blob/main/docs/help.md#other-programs", update::REPO),
         "apppass" => "https://myaccount.google.com/apppasswords".into(),
         "wix" => "https://manage.wix.com/account/api-keys".into(),
         "wixsites" => "https://manage.wix.com/account/sites".into(),
@@ -1060,9 +1088,9 @@ macro_rules! handler {
     () => {
         tauri::generate_handler![
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
-            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, order_why, parcel, carton,
+            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, order_why, hold_until, order_whose, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, rooms::room_set, programs::programs_now, programs::tell_link, programs::tell_unlink, programs::ask_key, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,
@@ -1148,6 +1176,8 @@ fn begin(app: &AppHandle, dir: PathBuf) {
     std::thread::spawn(move || mail::work(&app7));
     let app8 = app.clone();
     std::thread::spawn(move || inbox::work(&app8));
+    let app10 = app.clone();
+    std::thread::spawn(move || programs::work(&app10));
     let app9 = app.clone();
     std::thread::spawn(move || news::work(&app9));
     std::thread::spawn(move || loop {
@@ -1165,6 +1195,7 @@ fn begin(app: &AppHandle, dir: PathBuf) {
         let since = Instant::now();
         while since.elapsed() + Duration::from_secs(15) < Duration::from_secs(60) * s.with(|d| Ok(d.number("syncMinutes", 10))).unwrap_or(10).clamp(1, 1440) as u32 {
             std::thread::sleep(Duration::from_secs(5));
+            wake(&app2, &s);
         }
     });
 }

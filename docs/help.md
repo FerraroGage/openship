@@ -133,6 +133,18 @@ Tick **Keep this address for next time**, and the buyer stands in the address bo
 
 **Change the address**, beside an order from a store, sends that one order somewhere else. The store isn't told. If the buyer changes the address there later, theirs counts again.
 
+## What the buyer wrote
+
+A message that comes with an order stands on it, in the list as **Message** and big on the Pack page. The voice says that there is one. OpenShip reads it from eBay, Shopify, Etsy, Wix, WooCommerce, Squarespace, BigCommerce, Magento and order files. A gift message is printed on the packing slip.
+
+**Settings, Orders and packing** can hold every new order with a message until you've read it.
+
+## Waiting, and who packs it
+
+An order on hold can wait **until a day**. It goes back to **To ship** by itself that morning.
+
+When you've added people, **Who packs it** gives an order to one of them, by hand or by a rule. **Filter** shows somebody's orders, and the Pack page offers **Yours**.
+
 ## One-tap choices
 
 A box, a service, a signature and cover under one name, like "Small, ground". Set them up with the link above the label's price. After that one press sets them all, for one order or for all that you picked.
@@ -186,9 +198,9 @@ In the Android app the picture is live. In the web app you take a photo of each 
 
 ### Serial numbers
 
-Open a part in the bigger view and tick **Note the serial number of each one before it ships**. While you pack, OpenShip then asks for the number on each of them: scan it or type it. **Next** warns you once when one is missing. You can also fill them in beside an order.
+Open a part in the bigger view and pick under **Note before it ships** whether you want the serial number of each one, or one lot number for all of them in the box. While you pack, OpenShip then asks for it: scan it or type it. **Next** warns you once when one is missing. You can also fill them in beside an order.
 
-The number stands on the packing slip, and the search under Orders finds the order by it later. A number that is on another order already is refused.
+The number stands on the packing slip, and the search under Orders finds the order by it later. A serial number that is on another order already is refused. A lot number can go out as often as you like.
 
 ## Stock counts
 
@@ -261,6 +273,12 @@ Under **Settings, Shipping** press **Add another address**, for a second buildin
 From then on every order has **Ships from** beside it. Orders go from the main address until you pick another one there, for one order or for several at once, or a rule does it, like "When the store is eBay, ship it from Garage". The label, its price, return labels, the USPS form and the pickup all go by it. The Pack page and the filter on Orders can show the orders of one address by itself.
 
 If you remove an address, the orders that wait there go from the main one.
+
+### Stock at each address
+
+With more than one address, a part shows **Where they are** under its count. Say how many are at the other address, and the rest is at the main one. What ships comes off the shelf of the address it goes from, and a delivery asks where the parts go.
+
+**Settings, Shipping, Postage** can send new orders from the address that has the parts, when the main one doesn't have all of them. What you or a rule picks stays. An order says when something isn't at its address, and where it is.
 
 ## Sending abroad
 
@@ -463,6 +481,34 @@ The browser preview and the made-up shop in the Android app save nothing. They c
 ## The helper
 
 The app understands its commands and plain questions by itself. For the rest you can add Grok, ChatGPT or Gemini with your own key, or a small model on your own computer through [Ollama](https://ollama.com/download) or LM Studio. A model of 1 to 3 GB is plenty. Commands never wait for it.
+
+## Other programs
+
+**Settings, Advanced, Other programs.**
+
+**Telling.** OpenShip sends a message to one https address when an order comes in, ships or comes back. In Zapier pick **Webhooks, Catch Hook**, in Make pick **Webhooks, Custom webhook**, and paste the address they give you. It sends a test first. A service that is down gets its messages later.
+
+```json
+{ "event": "order.shipped", "sent": "2026-12-30T12:00:00Z",
+  "order": { "id": 12, "number": "1042", "store": "shopify", "status": "shipped", "total": "44.95",
+    "lines": [{ "part_number": "W10536347", "sku": "", "name": "Washer drain pump", "options": "", "count": 1, "price": "42.50" }],
+    "label": { "carrier": "USPS", "service": "Ground Advantage", "tracking": "9400...", "cost": "5.40" } } }
+```
+
+The events are `order.new`, `order.shipped`, `order.returned` and `test`. The buyer's name and address only go along when you tick that. The header `X-OpenShip-Signature` holds `sha256=` and the HMAC of the message with your secret.
+
+**Asking.** A program on your network can ask OpenShip, while phones can connect. Make a key and send it along:
+
+```
+curl -H "Authorization: Bearer YOUR_KEY" http://192.168.1.20:8717/api/orders?status=ready
+```
+
+- `GET /api/orders?status=` with ready, hold, shipped or cancelled
+- `GET /api/parts`
+- `POST /api/orders` with `buyer` (name, street1, city, state, zip, email), `lines` (part_number, count, price) and, if you like, number, shipping, service and note
+- `POST /api/count` with `part_number` and `count`
+
+It can't buy labels. Your network isn't encrypted, so use it only on a network that you trust.
 
 ## People
 

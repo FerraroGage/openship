@@ -53,6 +53,9 @@ pub struct Line {
     /// Whether the number on each one is noted before it ships.
     #[serde(skip_deserializing)]
     pub serials: bool,
+    /// One lot number for all of them, in place of a number on each.
+    #[serde(skip_deserializing)]
+    pub lot: bool,
     /// The parts that go into the box for it, when it is a kit.
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub inside: Vec<crate::shelf::Inside>,
@@ -75,6 +78,9 @@ pub struct FromStore {
     pub lines: Vec<Line>,
     /// For samples, the store that they pretend to come from.
     pub via: String,
+    /// What the buyer wrote with the order, and what is to be written on a card for whoever gets it.
+    pub said: String,
+    pub gift: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,6 +111,18 @@ pub struct Order {
     pub no: String,
     pub to: Address,
     pub mail: String,
+    /// What the buyer wrote with the order, and the words for a gift. Most orders have none of
+    /// these four, and 10,000 of them open sooner without.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gift: String,
+    /// The day that it comes off hold by itself.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub until: String,
+    /// Who packs it, when somebody was picked.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub whose: String,
     /// What was written to the buyer from here.
     pub mails: Vec<crate::mail::Sent>,
     pub total: i64,
@@ -214,7 +232,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by,ship_from";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by,ship_from,said,gift,until,whose";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -243,8 +261,12 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         extra: serde_json::from_str(&r.get::<_, String>(28)?).ok(),
         again: r.get(29)?,
         mail: r.get(31)?,
-        packed_by: r.get("packed_by")?,
-        from: r.get("ship_from")?,
+        packed_by: r.get(32)?,
+        from: r.get(33)?,
+        said: r.get(34)?,
+        gift: r.get(35)?,
+        until: r.get(36)?,
+        whose: r.get(37)?,
         ..Default::default()
     })
 }
@@ -273,11 +295,11 @@ impl Db {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM orders {a} ORDER BY placed DESC, id DESC"))?;
         let mut all: Vec<Order> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
         let mut q = self.conn.prepare(&format!(
-            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image,COALESCE(i.serials,'')='1' FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
+            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image,COALESCE(i.serials,'')<>'',COALESCE(i.serials,'')='lot' FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
         ))?;
         let mut lines: HashMap<i64, Vec<Line>> = HashMap::new();
         for l in q.query_map([], |r| {
-            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, serials: r.get(12)?, inside: vec![] }))
+            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, serials: r.get(12)?, lot: r.get(13)?, inside: vec![] }))
         })? {
             let (id, l): (i64, Line) = l?;
             lines.entry(id).or_default().push(l);
@@ -344,8 +366,8 @@ impl Db {
                 let id = match was {
                     None => {
                         self.conn.execute(
-                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via,mail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via, o.mail.trim()],
+                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via,mail,said,gift) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via, o.mail.trim(), o.said.trim(), o.gift.trim()],
                         )?;
                         new += usize::from(says == "ready");
                         let id = self.conn.last_insert_rowid();
@@ -377,6 +399,9 @@ impl Db {
                         if !o.mail.trim().is_empty() && is != "shipped" {
                             self.conn.execute("UPDATE orders SET mail=?1 WHERE id=?2 OR piece_of=?2", params![o.mail.trim(), id])?;
                         }
+                        if !(o.said.trim().is_empty() && o.gift.trim().is_empty()) && is != "shipped" {
+                            self.conn.execute("UPDATE orders SET said=?1, gift=?2 WHERE id=?3 OR piece_of=?3", params![o.said.trim(), o.gift.trim(), id])?;
+                        }
                         if !label.is_empty() || is == "shipped" {
                             continue;
                         }
@@ -407,6 +432,8 @@ impl Db {
             // What a rule trips over never keeps an order from coming in.
             let rules = self.rules();
             let _ = self.apply(&rules, &came);
+            let _ = self.hold_said(&came);
+            let _ = self.route(&came);
             let _ = self.stop_blocked(&came);
         }
         done
@@ -415,7 +442,40 @@ impl Db {
     pub fn hold(&self, ids: &[i64], hold: bool) -> Result<()> {
         for id in ids {
             let (to, from) = if hold { ("hold", "ready") } else { ("ready", "hold") };
-            self.conn.execute("UPDATE orders SET status=?1, note='' WHERE (id=?2 OR joined=?2) AND status=?3", params![to, id, from])?;
+            self.conn.execute("UPDATE orders SET status=?1, note='', until='' WHERE (id=?2 OR joined=?2) AND status=?3", params![to, id, from])?;
+        }
+        Ok(())
+    }
+
+    /// On hold until a day, or until somebody takes it off when there is none.
+    pub fn hold_until(&self, ids: &[i64], day: &str) -> Result<()> {
+        anyhow::ensure!(day.is_empty() || chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok(), "That isn't a day.");
+        for id in ids {
+            self.conn.execute("UPDATE orders SET until=?1 WHERE (id=?2 OR joined=?2) AND status='hold'", params![day, id])?;
+        }
+        Ok(())
+    }
+
+    /// Takes off hold whatever waited for today. Gives back how many that were.
+    pub fn wake_held(&self) -> Result<usize> {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        Ok(self.conn.execute("UPDATE orders SET status='ready', note='', until='' WHERE status='hold' AND until<>'' AND until<=?", [today])?)
+    }
+
+    /// Orders with a message wait until somebody has read it, for whoever wants that.
+    fn hold_said(&self, ids: &[i64]) -> Result<()> {
+        if self.number("holdSaid", 0) == 1 {
+            for id in ids {
+                self.conn.execute("UPDATE orders SET status='hold', note='Read what the buyer wrote' WHERE id=? AND status='ready' AND said<>''", [id])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives orders to somebody, or to nobody.
+    pub fn give_to(&self, ids: &[i64], who: &str) -> Result<()> {
+        for id in ids {
+            self.conn.execute("UPDATE orders SET whose=?1 WHERE id=?2 OR joined=?2", params![who.trim(), id])?;
         }
         Ok(())
     }
@@ -498,7 +558,7 @@ impl Db {
             self.conn.execute("UPDATE orders SET status='shipped', shipped=? WHERE id=?", params![now(), o.id])?;
             self.along(o.id)?;
             for l in o.lines.iter().filter(|l| l.item != 0) {
-                self.shelve(l, false, o.store != "sample", &o.no)?;
+                self.shelve(l, false, o.store != "sample", &o.no, &o.from)?;
             }
         }
         Ok(())
@@ -533,7 +593,7 @@ impl Db {
         for (id, addr, file) in old {
             let a: Address = serde_json::from_str(&addr).unwrap_or_default();
             let kept = Address { name: a.name, city: a.city, state: a.state, country: a.country, ..Default::default() };
-            self.conn.execute("UPDATE orders SET addr=?, l_file='', mail='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
+            self.conn.execute("UPDATE orders SET addr=?, l_file='', mail='', said='', gift='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
             self.conn.execute("DELETE FROM customs WHERE ord=?", [id])?;
             if !file.is_empty() && !file.contains(['/', '\\']) {
                 let _ = std::fs::remove_file(self.dir.join("labels").join(file));
@@ -598,6 +658,8 @@ impl Db {
                 is: match o.status.as_str() { "shipped" => Is::Shipped, "cancelled" => Is::Cancelled, _ => Is::Ready },
                 lines,
                 via: o.via.clone(),
+                said: o.said.clone(),
+                ..Default::default()
             });
         }
         self.take_orders("sample", &all)?;
@@ -650,6 +712,7 @@ struct Sample {
     why: String,
     postage: i64,
     carrier: String,
+    said: String,
     /// Which part, and how many.
     lines: Vec<(usize, i64)>,
 }
@@ -687,6 +750,8 @@ pub fn sample() -> Vec<FromStore> {
             due: at(hours - 48),
             service: "Standard".into(),
             is: Is::Ready,
+            said: String::new(),
+            gift: String::new(),
             via: String::new(),
             lines: things.into_iter().enumerate().map(|(k, (sku, name, options, count, price))| Line { ext: k.to_string(), sku: sku.into(), name: name.into(), options: options.into(), count, price, ..Default::default() }).collect(),
         })
@@ -849,5 +914,36 @@ mod tests {
         d.parcel(&o.key, &Parcel { ounces: 12.0, long: 6.0, wide: 6.0, high: 5.0 }).unwrap();
         assert_eq!(d.orders(None).unwrap().iter().filter(|o| o.parcel.is_some()).count(), 4);
         assert!(d.parcel("x", &Parcel { ounces: 0.0, ..Default::default() }).is_err());
+    }
+}
+
+#[cfg(test)]
+mod waits {
+    use super::*;
+
+    #[test]
+    fn what_the_buyer_wrote_and_when_it_waits() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        let one = |n: &str, said: &str| FromStore { ext: n.into(), no: n.into(), said: said.into(), lines: vec![Line { ext: "x".into(), name: "Belt".into(), count: 1, ..Default::default() }], ..Default::default() };
+        d.take_orders("etsy", &[one("1", " Back door, please ")]).unwrap();
+        assert_eq!((d.order(1).unwrap().said.as_str(), d.order(1).unwrap().status.as_str()), ("Back door, please", "ready"));
+        // An empty answer later doesn't take it away.
+        d.take_orders("etsy", &[one("1", "")]).unwrap();
+        assert_eq!(d.order(1).unwrap().said, "Back door, please");
+        d.set("holdSaid", "1").unwrap();
+        d.take_orders("etsy", &[one("2", "Is it black?"), one("3", "")]).unwrap();
+        let status = |d: &Db| (1..=3).map(|i| d.order(i).unwrap().status).collect::<Vec<_>>();
+        assert_eq!(status(&d), ["ready", "hold", "ready"]);
+        // Until a day, and then by itself. Without a day it waits for somebody.
+        let day = |n: i64| (chrono::Local::now() + chrono::Duration::days(n)).format("%Y-%m-%d").to_string();
+        assert!(d.hold_until(&[2], "soon").is_err());
+        d.hold(&[3], true).unwrap();
+        d.hold_until(&[2], &day(2)).unwrap();
+        assert_eq!((d.wake_held().unwrap(), status(&d)), (0, vec!["ready".to_string(), "hold".into(), "hold".into()]));
+        d.hold_until(&[2], &day(0)).unwrap();
+        assert_eq!((d.wake_held().unwrap(), status(&d)), (1, vec!["ready".to_string(), "ready".into(), "hold".into()]));
+        d.give_to(&[1, 2], " Ann ").unwrap();
+        assert_eq!((d.order(1).unwrap().whose, d.order(3).unwrap().whose), ("Ann".to_string(), String::new()));
     }
 }

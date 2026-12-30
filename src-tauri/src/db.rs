@@ -52,6 +52,9 @@ pub struct Item {
     pub sample: bool,
     /// What goes into it, when it is a kit. Changed by itself, never by saving the item.
     pub kit: Vec<crate::shelf::Piece>,
+    /// How many of them are at another address that orders ship from. The rest is at the main one.
+    #[serde(skip_deserializing)]
+    pub rooms: Vec<crate::rooms::Room>,
 }
 
 /// The columns that version 3 and later added. Older lists get them when they are opened.
@@ -141,6 +144,7 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         sample: r.get(24)?,
         size: r.get(25)?,
         kit: vec![],
+        rooms: vec![],
     })
 }
 
@@ -159,7 +163,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 21;
+pub const SCHEMA: i64 = 22;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -190,7 +194,7 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::books::TABLES,
             crate::parcels::TABLES,
@@ -206,6 +210,8 @@ impl Db {
             crate::serials::TABLES,
             crate::resends::TABLES,
             crate::returns::TABLES,
+            crate::rooms::TABLES,
+            crate::programs::TABLES,
             crate::cartons::TABLES
         ))?;
         let newer = || -> Result<()> {
@@ -226,6 +232,9 @@ impl Db {
             self.column("orders", "l_txn", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "packed_by", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "ship_from", "TEXT NOT NULL DEFAULT ''")?;
+            for c in ["said", "gift", "until", "whose"] {
+                self.column("orders", c, "TEXT NOT NULL DEFAULT ''")?;
+            }
             Ok(self.conn.execute_batch(&format!("PRAGMA user_version={SCHEMA}; COMMIT;"))?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
@@ -259,12 +268,14 @@ impl Db {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM items ORDER BY id DESC"))?;
         let mut v: Vec<Item> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
         self.fill_kits(&mut v)?;
+        self.fill_rooms(&mut v)?;
         Ok(v)
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Item>> {
         let mut i = self.conn.query_row(&format!("SELECT {COLS} FROM items WHERE id=?"), [id], read).optional()?;
         self.fill_kits(i.as_mut_slice())?;
+        self.fill_rooms(i.as_mut_slice())?;
         Ok(i)
     }
 
@@ -278,7 +289,9 @@ impl Db {
                 i.fits, i.cost, i.weight, i.photo, i.supplier, i.serials, i.sample, i.size
             ],
         )?;
-        Ok(id.unwrap_or_else(|| self.conn.last_insert_rowid()))
+        let id = id.unwrap_or_else(|| self.conn.last_insert_rowid());
+        self.trim_rooms(id)?;
+        Ok(id)
     }
 
     /// Typing 1, 12, 120 into a box is one change, so quick changes of one kind share a line.

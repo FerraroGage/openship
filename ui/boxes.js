@@ -55,12 +55,12 @@ D.newtag = d => `<h2>New tag</h2><div class="f"><label for="k-name">Name</label>
   <div class="acts"><button class="btn go" data-savetag>Add it</button><button class="btn" data-shut>Close</button></div>`;
 
 // Filters under a name. What is being searched for belongs to it too.
-const VIEWKEYS = ['tab', 'store', 'service', 'dueBy', 'tag', 'oq', 'door'];
+const VIEWKEYS = ['tab', 'store', 'service', 'dueBy', 'tag', 'oq', 'door', 'byWho'];
 const viewNow = () => JSON.stringify(VIEWKEYS.map(k => S[k] || ''));
 const viewIs = v => JSON.stringify(VIEWKEYS.map((_, i) => v.is[i] || ''));
 const inView = v => { const was = VIEWKEYS.map(k => S[k]); VIEWKEYS.forEach((k, i) => { S[k] = v.is[i] || ''; }); const n = seen().length; VIEWKEYS.forEach((k, i) => { S[k] = was[i]; }); return n; };
 const savedViews = () => { const all = savedList('views'); return all.length ? `<div class="saved" role="group" aria-label="Saved filters">${all.map((v, i) => { const on = viewIs(v) === viewNow(); return `<button data-saved="${i}" aria-pressed="${on}">${esc(v.name)}<span>${inView(v)}</span></button>${on ? `<button class="link" data-unsave="${i}">Remove</button>` : ''}`; }).join('')}</div>` : ''; };
-const maySave = () => (S.store || S.service || S.dueBy || S.tag || S.door || S.oq) && !savedList('views').some(v => viewIs(v) === viewNow());
+const maySave = () => (S.store || S.service || S.dueBy || S.tag || S.door || S.byWho || S.oq) && !savedList('views').some(v => viewIs(v) === viewNow());
 D.saveview = d => `<h2>Save these filters</h2><p class="dim" style="margin-top:4px">They stand above the list, one press away.</p><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" value="${esc(d.typed.name || '')}" autocomplete="off"></div><div class="acts"><button class="btn go" data-dosave>Save</button><button class="btn" data-shut>Cancel</button></div>`;
 
 // Everything to fetch for these orders, in the order of the shelves.

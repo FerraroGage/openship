@@ -106,6 +106,9 @@ impl Db {
             // The part that was picked counts, whatever number stands on it.
             self.conn.execute("UPDATE lines SET item=? WHERE ord=? AND ext=? AND EXISTS(SELECT 1 FROM items WHERE id=?1)", params![l.item, id, l.ext])?;
         }
+        if t.id == 0 {
+            let _ = self.route(&[id]);
+        }
         if t.id != 0 || !t.note.trim().is_empty() {
             self.note(id, &t.note)?;
         }

@@ -5,7 +5,7 @@ use crate::files::state;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::sites::{address, part, says, time, titled};
 use crate::stock::Listing;
-use crate::stores::{list, page, s, MANY};
+use crate::stores::{list, page, s, wrote, MANY};
 use crate::web::{ask, cents, encode, host, Answer, Body};
 use anyhow::{bail, ensure, Result};
 use serde_json::{json, Value};
@@ -93,6 +93,7 @@ fn from_big(o: &Value, lines: &Value, to: &Value) -> Option<FromStore> {
         total: cents(&o["total_inc_tax"]) - cents(&o["refunded_amount"]),
         placed: time(&[&o["date_created"]]),
         service: s(&a["shipping_method"]),
+        said: wrote([&o["customer_message"]]),
         is,
         lines,
         ..Default::default()
@@ -283,6 +284,8 @@ fn from_mage(o: &Value) -> Option<FromStore> {
         total: cents(&o["grand_total"]) - cents(&o["total_refunded"]),
         placed: time(&[&s(&o["created_at"]).replace(' ', "T").into()]),
         service: s(&o["shipping_description"]),
+        said: wrote([&o["customer_note"]]),
+        gift: wrote([&o["extension_attributes"]["gift_message"]["message"]]),
         is,
         lines,
         ..Default::default()

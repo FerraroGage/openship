@@ -23,6 +23,17 @@ pub fn name(store: &str) -> &str {
 #[derive(Default)]
 pub struct Passes(Mutex<HashMap<String, (String, Instant)>>);
 
+/// What people wrote, from the places where a store keeps it. The same words twice are there once.
+pub fn wrote<'a>(all: impl IntoIterator<Item = &'a Value>) -> String {
+    let mut out: Vec<String> = vec![];
+    for t in all.into_iter().map(|v| s(v).trim().chars().take(1000).collect::<String>()) {
+        if !t.is_empty() && !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out.join("\n")
+}
+
 pub fn s(v: &Value) -> String {
     v.as_str().unwrap_or("").trim().to_string()
 }
@@ -156,7 +167,7 @@ impl Passes {
     }
 
     fn shopify(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
-        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
+        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL note shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
         let (mut out, mut after) = (vec![], Value::Null);
         // A shop that keeps its pictures or its buyers' emails from the app still gives its orders.
         let asks = [("image{url} ", "email "), ("image{url} ", ""), ("", "")].map(|(p, e)| Q.replace("PICTURE ", p).replace("EMAIL ", e));
@@ -547,7 +558,8 @@ fn from_shopify(o: &Value) -> Option<FromStore> {
             _ => Is::Unpaid,
         },
         lines,
-        via: String::new(),
+        said: wrote([&o["note"]]),
+        ..Default::default()
     })
 }
 
@@ -583,7 +595,7 @@ fn from_walmart(o: &Value) -> Option<FromStore> {
         service: s(&o["shippingInfo"]["methodCode"]),
         is,
         lines,
-        via: String::new(),
+        ..Default::default()
     })
 }
 
@@ -648,7 +660,9 @@ fn from_amazon(o: &Value) -> Option<FromStore> {
                 Line { ext: s(&l["orderItemId"]), sku: s(&l["product"]["sellerSku"]), name: s(&l["product"]["title"]), count, price: cents(&l["proceeds"]["proceedsTotal"]["amount"]) / count, image: known_as("amazon", &l["product"]["asin"]), ..Default::default() }
             })
             .collect(),
-        via: String::new(),
+        // Where the buyer asked for a card with it.
+        gift: wrote(list(&o["orderItems"]).map(|l| &l["fulfillment"]["packing"]["giftOption"]["giftMessage"])),
+        ..Default::default()
     })
 }
 
@@ -679,7 +693,9 @@ pub fn from_ebay(o: &Value) -> Option<FromStore> {
                 Line { ext: s(&l["lineItemId"]), sku: s(&l["sku"]), name: s(&l["title"]), options: list(&l["variationAspects"]).map(|v| s(&v["value"])).collect::<Vec<_>>().join(", "), count, price: cents(&l["lineItemCost"]["value"]) / count, image: known_as("ebay", &l["legacyItemId"]), ..Default::default() }
             })
             .collect(),
-        via: String::new(),
+        said: wrote([&o["buyerCheckoutNotes"]]),
+        gift: wrote(list(&o["lineItems"]).map(|l| &l["giftDetails"]["message"])),
+        ..Default::default()
     })
 }
 

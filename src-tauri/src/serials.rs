@@ -1,5 +1,5 @@
-//! Serial numbers: which ones went out with which order. A part has them noted when its box "Note the serial number"
-//! is ticked. A number belongs to an order and a part, so it stays right when a store sends the order again, and it
+//! Serial and lot numbers: which ones went out with which order. A part says whether it wants one on each, or one for
+//! all of them in a box. A number belongs to an order and a part, so it stays right when a store sends the order again, and it
 //! works for the parts in a kit too.
 
 use crate::db::Db;
@@ -28,21 +28,30 @@ fn tidy(no: &str) -> String {
     no.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
 }
 
-/// How many of each part in this order need a number.
+/// How many of each part in this order need a number. Of a lot, one number is enough for all of them.
 pub fn needed(o: &Order) -> HashMap<i64, i64> {
     let mut all = HashMap::new();
+    let mut put = |item, n, lot| {
+        let x = all.entry(item).or_default();
+        *x = if lot { 1 } else { *x + n };
+    };
     for l in &o.lines {
         if l.inside.is_empty() {
             if l.serials {
-                *all.entry(l.item).or_default() += l.count;
+                put(l.item, l.count, l.lot);
             }
         } else {
             for p in l.inside.iter().filter(|p| p.serials) {
-                *all.entry(p.item).or_default() += p.count * l.count;
+                put(p.item, p.count * l.count, p.lot);
             }
         }
     }
     all
+}
+
+/// Whether this part has a lot number, which many orders share.
+fn lot(o: &Order, item: i64) -> bool {
+    o.lines.iter().any(|l| l.lot && l.item == item || l.inside.iter().any(|p| p.lot && p.item == item))
 }
 
 /// How many are still missing.
@@ -67,7 +76,7 @@ impl Db {
         let most = needed(&o).get(&item).copied().unwrap_or_default().max(o.serials.iter().filter(|s| s.item == item).count() as i64);
         let nos: Vec<String> = nos.iter().map(|n| tidy(n)).filter(|n| !n.is_empty()).collect();
         ensure!(nos.iter().all(|n| n.len() <= 60), "That is too long for a serial number.");
-        for (k, n) in nos.iter().enumerate() {
+        for (k, n) in nos.iter().enumerate().filter(|_| !lot(&o, item)) {
             ensure!(!nos[..k].contains(n), "{n} is there already.");
             // The same number can go out twice only when the first order came back or never left.
             let other: Option<String> = self
@@ -142,6 +151,17 @@ mod tests {
         // One that came back can be sold again.
         d.conn.execute("UPDATE orders SET why='wrong' WHERE id=1", []).unwrap();
         d.set_serials(2, pump, &["c3".into()]).unwrap();
+        // A lot is one number for all of them, and the next order may have the same one.
+        let as_ = |d: &mut Db, how: &str| { let i = Item { serials: how.into(), ..d.get(pump).unwrap().unwrap() }; d.save(i).unwrap(); };
+        as_(&mut d, "lot");
+        d.set_serials(1, pump, &[]).unwrap();
+        d.set_serials(2, pump, &[]).unwrap();
+        assert_eq!(left(&d), [1, 1, 0]);
+        d.set_serials(1, pump, &["l-7".into()]).unwrap();
+        d.set_serials(2, pump, &["l-7".into()]).unwrap();
+        assert_eq!(left(&d), [0, 0, 0]);
+        as_(&mut d, "1");
+        d.set_serials(1, pump, &["ab 12".into(), "c4".into()]).unwrap();
         // Unticked, nothing is asked for any more, and what was noted stays.
         let i = Item { serials: String::new(), ..d.get(pump).unwrap().unwrap() };
         d.save(i).unwrap();

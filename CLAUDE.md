@@ -88,6 +88,9 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/hand.rs`, `ui/hand.js` | Orders that are typed in (store "hand", never told to anybody), the address book (setting `book`), and another address for one order. That one is kept in `checks` as "taken", so the store's own doesn't undo it |
 | `src-tauri/src/blocked.rs`, `ui/blocked.js` | Buyers whose new orders go on hold (setting `blocked`) |
 | `src-tauri/src/slips.rs`, `ui/slips.js` | The packing slip, its settings and its picture. `preview/slip.js` draws the same for the preview. Scanning a code on the Orders page is in slips.js too |
+| `src-tauri/src/rooms.rs`, `ui/rooms.js` | Stock at more than one address, and shipping from the one that has it |
+| `src-tauri/src/programs.rs`, `ui/programs.js` | Telling other programs about orders, and answering them |
+| `ui/said.js` | What the buyer wrote, on hold until a day, and who packs it |
 | `src-tauri/src/returns.rs`, `ui/returns.js` | What came back, and how much of it is on the shelf again |
 | `src-tauri/src/carts.rs` | BigCommerce and Magento. sites.rs calls it |
 | `ui/presets.js`, `ui/buyers.js`, `ui/keys.js` | One-tap choices (setting `presets`), who bought what, and the keyboard |
@@ -112,7 +115,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 21: `returned` (returns.rs), `resends` (resends.rs), `cartons` and the column `size` on items (cartons.rs), `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 22: `said`, `gift`, `until` and `whose` on orders, `rooms` (rooms.rs), `hooked` (programs.rs), `returned` (returns.rs), `resends` (resends.rs), `cartons` and the column `size` on items (cartons.rs), `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.

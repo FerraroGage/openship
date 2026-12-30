@@ -91,7 +91,7 @@ impl Db {
             self.conn.execute("DELETE FROM mails WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             self.conn.execute("DELETE FROM tracks WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             for l in o.lines.iter().filter(|l| l.item != 0) {
-                self.shelve(l, true, o.store != "sample", &o.no)?;
+                self.shelve(l, true, o.store != "sample", &o.no, &o.from)?;
             }
             Ok(told)
         })();

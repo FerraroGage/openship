@@ -103,6 +103,7 @@ impl Test {
             "weight" => amount(parts.ounces(o)),
             "state" => words(vec![o.to.state.clone()]),
             "country" => words(vec![if o.to.country.is_empty() { "US".into() } else { o.to.country.clone() }]),
+            "said" => words(vec![o.said.clone(), o.gift.clone()]),
             "service" => words(vec![o.service.clone()]),
             "buyer" => words(vec![o.to.name.clone(), o.to.company.clone()]),
             "part" => {
@@ -183,6 +184,7 @@ impl Db {
             "cover" => self.set_extra(&[o.id], &Extra { cover: o.total.min(1_000_000), ..was()? })?,
             "sign" => self.set_extra(&[o.id], &Extra { sign: if v == "adult" { "adult".into() } else { "standard".into() }, ..was()? })?,
             "by" if crate::carriers::known_by(v) => self.set_extra(&[o.id], &Extra { by: v.into(), ..was()? })?,
+            "whose" if !v.is_empty() => self.give_to(&[o.id], v)?,
             "from" => {
                 let places = self.places();
                 if places.real(v) == v {

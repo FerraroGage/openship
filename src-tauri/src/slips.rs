@@ -169,7 +169,7 @@ pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
         let has = |x: &Line, item: i64| x.item == item || x.inside.iter().any(|p| p.item == item);
         let nos: Vec<&str> = o.serials.iter().filter(|x| x.item != 0 && has(line, x.item) && !o.lines[..n].iter().any(|b| has(b, x.item))).map(|x| x.no.as_str()).collect();
         if !nos.is_empty() {
-            small.extend(wrap(&format!("Serial no. {}", nos.join(", ")), wide, 9.5, Font::Plain, 3));
+            small.extend(wrap(&format!("{} {}", if line.lot || line.inside.iter().any(|p| p.lot) { "Lot" } else { "Serial no." }, nos.join(", ")), wide, 9.5, Font::Plain, 3));
         }
         s.room(18.0 + 14.0 * (name.len() as f64 - 1.0) + 13.0 * small.len() as f64 + 2.0, &o.no);
         s.y += 18.0;
@@ -205,6 +205,19 @@ pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
             let y = s.y;
             s.put(names, y, 11.0, f, t);
             s.right(w - pad, y, 11.0, f, &dollars(c));
+        }
+    }
+    // The words that go with a gift.
+    let gift: Vec<String> = o.gift.lines().take(12).flat_map(|t| wrap(t, w - 2.0 * pad, 12.0, Font::Plain, 6)).filter(|t| !t.is_empty()).take(16).collect();
+    if !gift.is_empty() {
+        s.room(20.0 + 16.0 * gift.len() as f64, &o.no);
+        s.y += 10.0;
+        s.rule();
+        s.y += 2.0;
+        for t in &gift {
+            s.y += 16.0;
+            let y = s.y;
+            s.put(pad, y, 12.0, Font::Plain, t);
         }
     }
     let note: Vec<String> = l.note.lines().take(6).flat_map(|t| wrap(t, w - 2.0 * pad, 10.5, Font::Plain, 4)).filter(|t| !t.is_empty()).take(8).collect();

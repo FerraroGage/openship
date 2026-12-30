@@ -24,9 +24,9 @@ pub const OPEN: &[&str] = &[
     // Looking
     "start", "items", "orders_now", "orders_since", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
     // Products
-    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
+    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "room_set", "buys_now",
     // Orders
-    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "came_back", "parcel", "carton", "reprint", "serial_set",
+    "hold", "hold_until", "order_whose", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "came_back", "parcel", "carton", "reprint", "serial_set",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
     // Its microphone and speaker instead of the ones here
@@ -58,7 +58,7 @@ pub const LEFT: &[&str] = &[
     // The voice and the helper
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "voice_more", "voice_file", "voice_drop", "voice_link", "voice_unlink", "voice_search", "voice_keep", "sound_now", "mic_find", "speaker_test", "bench", "test_page", "helper_now", "helper_link", "helper_pick", "helper_unlink",
     // The app itself
-    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let",
+    "set", "mockup", "move_take", "move_out", "move_back", "backups", "restore", "open_page", "check_update", "install_update", "screens_now", "screen_open", "screens_point", "phone_on", "phone_off", "phone_allow", "phone_now", "phone_let", "programs_now", "tell_link", "tell_unlink", "ask_key",
 ];
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
@@ -167,10 +167,11 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "raise" => crate::raise(s.clone(), want(a, "id")?, want(a, "by")?).map(|()| items(&s)).and(done),
         "trash" => crate::trash(s.clone(), want(a, "id")?, want(a, "away")?).map(|()| items(&s)).and(done),
         "stock_in" => {
-            let n = crate::shelf::stock_in(s.clone(), want(a, "lines")?, want(a, "buy").unwrap_or_default())?;
+            let n = crate::shelf::stock_in(s.clone(), want(a, "lines")?, want(a, "buy").unwrap_or_default(), want(a, "at").unwrap_or_default())?;
             items(&s);
             Ok(json!(n))
         }
+        "room_set" => crate::rooms::room_set(app.clone(), s.clone(), want(a, "item")?, want(a, "place")?, want(a, "count")?).map(|()| items(&s)).and(done),
         "stock_counted" => {
             let n = crate::shelf::stock_counted(s.clone(), want(a, "lines")?)?;
             items(&s);
@@ -192,6 +193,8 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "resend_drop" => crate::resends::resend_drop(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
         "box_unsplit" => crate::boxes::box_unsplit(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
         "serial_set" => crate::say(crate::serials::keep(app, &s, want(a, "id")?, want(a, "item")?, &want::<Vec<String>>(a, "nos")?)).and(done),
+        "hold_until" => crate::hold_until(app.clone(), s, want(a, "ids")?, want(a, "day")?).and(done),
+        "order_whose" => crate::order_whose(app.clone(), s, want(a, "ids")?, want(a, "who")?).and(done),
         "order_why" => crate::order_why(s, want(a, "id")?, want(a, "why")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
@@ -250,6 +253,9 @@ impl Desk for Here {
     fn voice(&self, who: &str, heard: &[u8]) -> Option<Vec<u8>> {
         // Once the voice is turned off here, the phone has to stop listening as well.
         station::voice_here(&self.0).then(|| crate::afar::swap(who, heard)).flatten()
+    }
+    fn program(&self, key: &str, how: &str, path: &str, asked: &str, body: &[u8]) -> Option<(u16, Value)> {
+        crate::programs::may_ask(key).then(|| crate::programs::answer(&self.0, how, path, asked, body))
     }
     fn met(&self) {
         let _ = self.0.emit("phone-met", ());

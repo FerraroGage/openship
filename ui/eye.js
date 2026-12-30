@@ -11,6 +11,8 @@ const EYES = [['look', 'Look up', 'Point at the bar code on a part, a serial num
 const eyeModes = () => S.eye?.mode === 'pc' ? [] : EYES.filter(m => m[0] !== 'pc' && (m[0] !== 'pack' || S.pack?.run && S.pack.run.mode !== 'finished' && S.pack.run.stops[S.pack.run.at]));
 // The button that opens it. An app from before 0.16 has a camera page of its own.
 const eyes = (mode = '') => window.Phone && !window.Phone.eyeOn ? window.Phone.code ? `<button class="btn" data-eyesold>${icon('scan')}Camera</button>` : '' : canEye() ? `<button class="btn" data-eyes="${mode}" aria-label="Scan with the camera">${icon('scan')}<span>Scan</span></button>` : '';
+// While packing it stands at the top instead, where it covers no command.
+const eyeBtn = () => canEye() && SMALL.matches ? `<button class="btn eyebtn" data-eyes="" aria-label="Scan">${icon('scan')}</button>` : '';
 const eyeFab = () => canEye() && SMALL.matches && !eyes().includes('eyesold') ? `<button class="fab" data-eyes="" aria-label="Scan">${icon('scan')}</button>` : '';
 
 const digitsOf = s => String(s).replace(/\D/g, '');
@@ -27,7 +29,7 @@ async function eyeTakes(code) {
     if (e.mode === 'pack') {
       const s = S.pack.run.stops[S.pack.run.at], had = left_(serialRows(boxOrders(s))); await scan(code);
       const now = scanOf(s), noted = left_(serialRows(boxOrders(s))) < had, all = toScan(s), k = s.things.findIndex((t, k) => isRight(s, k));
-      r = noted ? { good: true, title: 'Serial number noted', sub: code } : now.bad ? { title: now.stop >= 0 ? 'Not for this box' : i ? 'Wrong part' : 'Not known here', sub: now.bad } : i ? partCard(i, { said: now.right.size === all.length ? 'That’s everything for this box' : 'Right part' }) : { good: true, title: s.things[Math.max(0, k)].name, sub: now.right.size === all.length ? 'That’s everything for this box' : 'Right part' };
+      r = noted ? { good: true, title: 'Number noted', sub: code } : now.bad ? { title: now.stop >= 0 ? 'Not for this box' : i ? 'Wrong part' : 'Not known here', sub: now.bad } : i ? partCard(i, { said: now.right.size === all.length ? 'That’s everything for this box' : 'Right part' }) : { good: true, title: s.things[Math.max(0, k)].name, sub: now.right.size === all.length ? 'That’s everything for this box' : 'Right part' };
       beep(r.good);
     } else if (e.mode === 'look') {
       const o = i ? null : serialOrder(code), l = i || o ? null : labelOrder(code);
@@ -122,4 +124,4 @@ document.addEventListener('change', guard(async e => {
 // The phone's own Back closes the camera first, and leaving the page turns it off.
 stepBack = (plain => () => S.eye ? (A.eyeshut(), true) : plain())(stepBack);
 document.addEventListener('visibilitychange', () => { const e = S.eye; if (!e || e.how === 'photo') return; if (document.hidden) film.stop(); else eyeStart(e); });
-draw = (plain => () => { plain(); $('.fab')?.remove(); if (['home', 'orders', 'items', 'pack', 'part'].includes(S.view) && !S.dialog && !opened_() && !picking()) document.body.insertAdjacentHTML('beforeend', eyeFab()); if (S.eye) drawEye(); })(draw);
+draw = (plain => () => { plain(); $('.fab')?.remove(); if (['home', 'orders', 'items', 'pack', 'part'].includes(S.view) && !S.dialog && !$('.eyebtn') && !opened_() && !picking()) document.body.insertAdjacentHTML('beforeend', eyeFab()); if (S.eye) drawEye(); })(draw);

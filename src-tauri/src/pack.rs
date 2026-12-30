@@ -36,6 +36,8 @@ pub struct Box_ {
     pub store: String,
     /// How many serial numbers are still missing.
     pub lacks: i64,
+    /// Whether its buyer wrote something with the order.
+    pub wrote: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -362,6 +364,15 @@ impl Stop {
             all => all.iter().map(|t| format!("{}, part number {}.", upper(&short(&t.name)), spell(&t.part_no))).collect::<Vec<_>>().join(" "),
         }
     }
+    /// Somebody who packs by ear would never see a message, so it is said that there is one.
+    fn wrote(&self) -> String {
+        match self.boxes.iter().filter(|b| b.wrote).count() {
+            0 => String::new(),
+            1 if self.boxes.len() == 1 => "The buyer left a message.".into(),
+            1 => "One buyer left a message.".into(),
+            n => format!("{} buyers left a message.", upper(&count(n as i64))),
+        }
+    }
     /// Read out when the group comes up. `words` says how much of it, and `left` is how many orders are still to pack.
     fn script(&self, all: usize, at: usize, words: u8, left: usize, cm: bool) -> String {
         let n = self.boxes.len();
@@ -371,7 +382,7 @@ impl Stop {
                 (1, _) => String::new(),
                 (_, p) => p.strip_prefix("It's all in ").map_or(p.clone(), upper),
             };
-            return format!("{what}. {place} {}", self.carton.read(words, cm)).trim().to_string();
+            return [format!("{what}."), place, self.carton.read(words, cm), self.wrote()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
         }
         let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
         let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
@@ -388,6 +399,7 @@ impl Stop {
         if words >= 5 {
             more.push(if left == n { "Nothing else is left after this.".into() } else { format!("{} left, counting this one.", upper(&many(left, "order"))) });
         }
+        more.push(self.wrote());
         more.retain(|m| !m.is_empty());
         format!("{first}{who} {what}. {}", more.join(" ")).trim().to_string()
     }
@@ -398,7 +410,7 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     let mut out: Vec<Stop> = vec![];
     // Oldest first inside a group.
     for o in orders.iter().rev().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty()) {
-        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o) };
+        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o), wrote: !(o.said.is_empty() && o.gift.is_empty()) };
         let labels = if o.label.state == "practice" { Labels::Practice } else { Labels::No };
         if let Some(s) = out.iter_mut().find(|s| s.key == o.key && s.labels == labels) {
             s.boxes.push(b);
@@ -760,7 +772,7 @@ impl Run {
                 let lacks: i64 = s.boxes.iter().map(|b| b.lacks).sum();
                 if (!s.has_labels() || lacks > 0) && sure != Some(Cmd::Next) {
                     self.sure = Some(Cmd::Next);
-                    let what = if lacks == 1 { "a serial number is".to_string() } else { format!("{} serial numbers are", count(lacks)) };
+                    let what = if lacks == 1 { "a number to note is".to_string() } else { format!("{} numbers to note are", count(lacks)) };
                     // Everything that is missing at once, so that one more "next" is enough.
                     let (short, long) = match (s.has_labels(), lacks) {
                         (true, _) => (format!("{} missing.", upper(&what)), format!("{} still missing. To go on without {},", upper(&what), if lacks == 1 { "it" } else { "them" })),
@@ -1554,16 +1566,16 @@ mod tests {
         let o: Vec<Order> = (1..=2).map(|id| Order { id, status: "ready".into(), key: "k".into(), label: crate::orders::Label { state: "practice".into(), ..Default::default() }, lines: vec![crate::orders::Line { name: "Pump".into(), item: 7, count: 2, serials: true, ..Default::default() }], ..Default::default() }).collect();
         r.stops = stops(&o);
         r.mode = Mode::Going;
-        assert_eq!(said(&r.command(Cmd::Next)), "Four serial numbers are still missing. To go on without them, say next again.");
+        assert_eq!(said(&r.command(Cmd::Next)), "Four numbers to note are still missing. To go on without them, say next again.");
         r.lacks(1, 0);
         r.lacks(2, 1);
-        assert_eq!(said(&r.command(Cmd::Repeat)), "Four serial numbers are still missing. To go on without them, say next again.");
-        assert_eq!(said(&r.command(Cmd::Next)), "A serial number is still missing. To go on without it, say next again.");
+        assert_eq!(said(&r.command(Cmd::Repeat)), "Four numbers to note are still missing. To go on without them, say next again.");
+        assert_eq!(said(&r.command(Cmd::Next)), "A number to note is still missing. To go on without it, say next again.");
         assert!(matches!(r.command(Cmd::Next)[0], Do::Packed(..)));
         r.at = 0;
         r.mode = Mode::Going;
         r.stops[0].labels = Labels::No;
-        assert_eq!(said(&r.command(Cmd::Next)), "This one has no labels yet, and a serial number is missing. To go on anyway, say next again.");
+        assert_eq!(said(&r.command(Cmd::Next)), "This one has no labels yet, and a number to note is missing. To go on anyway, say next again.");
     }
 
     #[test]

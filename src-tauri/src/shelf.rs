@@ -34,6 +34,8 @@ pub struct Inside {
     pub place: String,
     /// Whether the number on each one is noted before it ships.
     pub serials: bool,
+    /// One lot number for all of them, in place of a number on each.
+    pub lot: bool,
 }
 
 /// What was ordered from a supplier.
@@ -105,8 +107,8 @@ impl Db {
         if kits.is_empty() {
             return Ok(());
         }
-        let mut q = self.conn.prepare("SELECT id,name,part_no,place,serials='1' FROM items WHERE id IN (SELECT item FROM kits)")?;
-        let parts: HashMap<i64, Inside> = q.query_map([], |r| Ok((r.get(0)?, Inside { item: r.get(0)?, count: 0, name: r.get(1)?, part_no: r.get(2)?, place: r.get(3)?, serials: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
+        let mut q = self.conn.prepare("SELECT id,name,part_no,place,serials<>'',serials='lot' FROM items WHERE id IN (SELECT item FROM kits)")?;
+        let parts: HashMap<i64, Inside> = q.query_map([], |r| Ok((r.get(0)?, Inside { item: r.get(0)?, count: 0, name: r.get(1)?, part_no: r.get(2)?, place: r.get(3)?, serials: r.get(4)?, lot: r.get(5)? })))?.collect::<rusqlite::Result<_>>()?;
         for l in orders.iter_mut().flat_map(|o| &mut o.lines) {
             if let Some(k) = kits.get(&l.item) {
                 l.inside = k.iter().filter_map(|p| parts.get(&p.item).map(|i| Inside { count: p.count, ..i.clone() })).collect();
@@ -116,7 +118,7 @@ impl Db {
     }
 
     /// Takes what one line of an order needs off the shelf, or puts it back.
-    pub fn shelve(&self, l: &Line, back: bool, real: bool, order: &str) -> Result<()> {
+    pub fn shelve(&self, l: &Line, back: bool, real: bool, order: &str, from: &str) -> Result<()> {
         let kit = self.kits()?.remove(&l.item);
         let parts = kit.clone().unwrap_or_else(|| vec![Piece { item: l.item, count: 1 }]);
         for p in parts {
@@ -125,6 +127,8 @@ impl Db {
             if self.conn.execute("UPDATE items SET count=MAX(0,count+?) WHERE id=? AND (sample=1 OR ?)", params![if back { n } else { -n }, p.item, real])? == 0 {
                 continue;
             }
+            self.room_by(p.item, from, if back { n } else { -n })?;
+            self.trim_rooms(p.item)?;
             if back {
                 self.log(p.item, "count", "", &format!("{n} back on the shelf, the label for order {order} was cancelled"))?;
             } else {
@@ -166,7 +170,7 @@ impl Db {
     }
 
     /// Puts what came on the shelf. With the order it belongs to, that knows what is still on its way.
-    pub fn stock_in(&mut self, lines: &[Piece], buy: Option<i64>) -> Result<i64> {
+    pub fn stock_in(&mut self, lines: &[Piece], buy: Option<i64>, at: &str) -> Result<i64> {
         let lines = together(lines);
         let who: Option<String> = match buy {
             Some(id) => Some(self.conn.query_row("SELECT who FROM buys WHERE id=? AND done=''", [id], |r| r.get(0)).context("This order isn't open any more.")?),
@@ -179,6 +183,7 @@ impl Db {
                 let old = d.get(l.item)?.filter(|i| i.deleted.is_none()).context("One of these parts is gone.")?;
                 ensure!(old.kit.is_empty(), "{}: {KIT}", old.name);
                 d.conn.execute("UPDATE items SET count=count+? WHERE id=?", params![l.count, l.item])?;
+                d.room_by(l.item, at, l.count)?;
                 d.log(l.item, "in", "", &match who.as_deref() {
                     Some(w) if !w.is_empty() => format!("{} came in from {w}", l.count),
                     _ => format!("{} came in", l.count),
@@ -270,8 +275,8 @@ pub fn enough(kit: &[Piece], there: impl Fn(i64) -> i64) -> i64 {
 }
 
 #[tauri::command(async)]
-pub fn stock_in(s: St, lines: Vec<Piece>, buy: Option<i64>) -> Out<i64> {
-    say(s.with(|d| d.stock_in(&lines, buy)))
+pub fn stock_in(s: St, lines: Vec<Piece>, buy: Option<i64>, at: Option<String>) -> Out<i64> {
+    say(s.with(|d| d.stock_in(&lines, buy, at.as_deref().unwrap_or(""))))
 }
 
 #[tauri::command(async)]
@@ -332,13 +337,13 @@ mod tests {
     #[test]
     fn deliveries_and_counting() {
         let (_t, mut d) = db();
-        assert_eq!(d.stock_in(&[p(1, 2), p(2, 1), p(1, 1)], None).unwrap(), 4);
+        assert_eq!(d.stock_in(&[p(1, 2), p(2, 1), p(1, 1)], None, "").unwrap(), 4);
         assert_eq!(counts(&d), [8, 10, 0]);
         d.undo().unwrap();
         assert_eq!(counts(&d), [5, 9, 0]);
         // One that can't be counted in leaves everything as it was.
-        assert!(d.stock_in(&[p(1, 2), p(99, 1)], None).is_err());
-        assert!(d.stock_in(&[p(1, -2)], None).is_err());
+        assert!(d.stock_in(&[p(1, 2), p(99, 1)], None, "").is_err());
+        assert!(d.stock_in(&[p(1, -2)], None, "").is_err());
         assert_eq!(counts(&d), [5, 9, 0]);
         assert_eq!(d.stock_counted(&[p(1, 4), p(2, 9)]).unwrap(), 1);
         assert_eq!((counts(&d), d.history(1).unwrap()[0].what.as_str()), (vec![4, 9, 0], "Counted 4, there should have been 5"));
@@ -348,15 +353,15 @@ mod tests {
     fn what_was_ordered_comes_in_parts() {
         let (_t, mut d) = db();
         let id = d.buy_add(" Marcone ", &[p(1, 10), p(2, 4)]).unwrap();
-        d.stock_in(&[p(1, 6)], Some(id)).unwrap();
+        d.stock_in(&[p(1, 6)], Some(id), "").unwrap();
         let b = &d.buys().unwrap()[0];
         assert_eq!((b.who.as_str(), b.done.as_str(), b.lines[0].came, b.lines[1].came), ("Marcone", "", 6, 0));
         assert!(d.history(1).unwrap()[0].what.contains("6 came in from Marcone"));
-        d.stock_in(&[p(1, 4), p(2, 5)], Some(id)).unwrap();
+        d.stock_in(&[p(1, 4), p(2, 5)], Some(id), "").unwrap();
         assert!(!d.buys().unwrap()[0].done.is_empty());
         assert_eq!(counts(&d), [15, 14, 0]);
         // It is closed, and nothing is counted twice.
-        assert!(d.stock_in(&[p(1, 4)], Some(id)).is_err());
+        assert!(d.stock_in(&[p(1, 4)], Some(id), "").is_err());
         assert_eq!(counts(&d), [15, 14, 0]);
         let two = d.buy_add("", &[p(1, 1)]).unwrap();
         d.buy_end(two).unwrap();
@@ -372,7 +377,7 @@ mod tests {
         d.kit_set(3, &[p(1, 1), p(2, 2)]).unwrap();
         assert_eq!(counts(&d), [5, 9, 4]);
         assert!(d.kit_set(1, &[p(3, 1)]).is_err() && d.kit_set(1, &[p(2, 1)]).is_err());
-        assert!(d.stock_in(&[p(3, 1)], None).is_err() && d.stock_counted(&[p(3, 1)]).is_err() && d.buy_add("", &[p(3, 1)]).is_err());
+        assert!(d.stock_in(&[p(3, 1)], None, "").is_err() && d.stock_counted(&[p(3, 1)]).is_err() && d.buy_add("", &[p(3, 1)]).is_err());
         assert!(d.raise(3, 1).is_err());
         // The rest of it can still be changed.
         let k = d.get(3).unwrap().unwrap();
