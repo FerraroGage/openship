@@ -545,6 +545,7 @@ impl Db {
     /// Nothing was bought after all.
     pub fn not_bought(&self, id: i64) -> Result<()> {
         self.conn.execute("UPDATE orders SET l_state='', l_rate='', l_at='', l_carrier='', l_service='', l_cost=0 WHERE id=? AND l_state='buying'", [id])?;
+        self.goes_in(id, None)?;
         Ok(())
     }
 

@@ -535,7 +535,7 @@ fn order_note(s: St, id: i64, note: String) -> Out<()> {
 
 #[tauri::command(async)]
 fn parcel(app: AppHandle, s: St, key: String, parcel: Parcel) -> Out<()> {
-    say(s.with(|d| d.parcel(&key, &parcel)))?;
+    say(s.with(|d| d.parcel_typed(&key, &parcel)))?;
     if let Some(r) = &mut *s.station.run.lock().unwrap() {
         r.weighed(&key, &parcel);
     }
@@ -543,10 +543,10 @@ fn parcel(app: AppHandle, s: St, key: String, parcel: Parcel) -> Out<()> {
     Ok(())
 }
 
-/// Which box these things go in, also before anybody knows what they weigh.
+/// Which box these things go in, also before anybody knows what they weigh. Without a size the app picks it again.
 #[tauri::command(async)]
 fn carton(app: AppHandle, s: St, key: String, long: f64, wide: f64, high: f64) -> Out<cartons::Carton> {
-    let c = say(s.with(|d| d.carton(&key, long, wide, high)))?;
+    let c = say(s.with(|d| if (long, wide, high) == (0.0, 0.0, 0.0) { d.carton_free(&key) } else { d.carton(&key, long, wide, high) }))?;
     if let Some(r) = &mut *s.station.run.lock().unwrap() {
         r.boxed(&key, &c);
     }

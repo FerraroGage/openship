@@ -418,7 +418,9 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
         bail!(e);
     }
     crate::parcels::check_first(&s, &all).inspect_err(|_| _ = app.emit("orders", ()))?;
-    let mut q = ship::quote(&all, &crate::origins::all(&s), &want(&s, fast, only))?;
+    // A box that somebody picked stays, and that is known in there.
+    let boxes = if on(&s, "tryBoxes", true) { s.with(|d| d.boxes()).ok() } else { None };
+    let mut q = ship::quote(&all, crate::origins::all(&s), &want(&s, fast, only), boxes.as_ref())?;
     q.id = id;
     let get = |k: &str| setting(&s, k).parse::<i64>().unwrap_or(0);
     let (each, day) = (get("limitEach"), get("limitDay"));
@@ -463,7 +465,7 @@ pub fn buy(app: &AppHandle, q: &Quote) -> (Vec<i64>, String) {
     let _one = s.buying.lock().unwrap_or_else(|e| e.into_inner());
     if q.practice {
         for r in &q.rates {
-            let _ = s.with(|d| d.labelled(r.0, &Label { state: "practice".into(), service: "Practice".into(), ..Default::default() }));
+            let _ = s.with(|d| d.goes_in(r.0, None).and_then(|()| d.labelled(r.0, &Label { state: "practice".into(), service: "Practice".into(), ..Default::default() })));
         }
         let ids: Vec<i64> = q.rates.iter().map(|r| r.0).collect();
         let why = reprint(app, &ids, true).err().map(|e| e.to_string()).unwrap_or_default();
@@ -483,7 +485,7 @@ pub fn buy(app: &AppHandle, q: &Quote) -> (Vec<i64>, String) {
                 .map(|(id, rate, cost)| {
                     let s = &s;
                     let (_, carrier, service) = q.named.iter().find(|n| n.0 == *id).cloned().unwrap_or_default();
-                    t.spawn(move || match s.with(|d| d.buying(*id, rate).and_then(|()| d.expects(*id, &carrier, &service, *cost))) {
+                    t.spawn(move || match s.with(|d| d.buying(*id, rate).and_then(|()| d.expects(*id, &carrier, &service, *cost)).and_then(|()| d.goes_in(*id, q.box_of(*id)))) {
                         Err(e) => (*id, Bought::No(e.to_string())),
                         Ok(()) => (*id, ship::buy(rate, &format!("OpenShip order {id}"), s.with(|d| d.order(*id)).is_ok_and(|o| customs::needs(&o.to)))),
                     })

@@ -2,14 +2,18 @@
 //! can't be used. With no key at all, the app draws its own practice labels.
 
 use crate::customs;
-use crate::carriers::{self, Place, Rate, Sent, Service, Track, Want, NOBODY_SAYS};
+use crate::carriers::{self, Batch, Offer, Place, Rate, Sent, Service, Track, Want, NOBODY_SAYS};
+use crate::cartons::{Boxes, Carton};
 use crate::orders::{Address, Label, Order, Parcel};
 use crate::origins::Places;
 use crate::pack::Quote;
 use crate::web::{ask, ask_within, cents, cut, host, keys, Body};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{mpsc::channel, Arc, Mutex};
+use std::time::{Duration, Instant};
 
 fn base() -> String {
     host("shippo", "https://api.goshippo.com")
@@ -192,20 +196,113 @@ fn price(body: Value, what: &str) -> Result<Vec<Rate>> {
     Ok(out)
 }
 
-/// Prices for a whole group, asked for side by side.
-pub fn quote(orders: &[Order], places: &Places, want: &Want) -> Result<Quote> {
-    let mut found: Vec<(i64, Vec<Rate>)> = vec![];
-    for some in orders.chunks(6) {
-        let got: Vec<Result<(i64, Vec<Rate>)>> = std::thread::scope(|s| {
-            let all: Vec<_> = some.iter().map(|o| { let p = places.of(o); s.spawn(move || Ok((o.id, rates(o, &p.at, &p.email)?))) }).collect();
-            all.into_iter().map(|t| t.join().unwrap_or_else(|_| bail!("Couldn't get a price. Try again."))).collect()
+/// How many orders are asked about side by side, and how many questions about other boxes one price may lead to.
+const BESIDE: usize = 6;
+const EXTRA: usize = 30;
+/// How long the other boxes may take after the usual ones have their prices.
+const PATIENCE: Duration = Duration::from_secs(4);
+
+type Asks = Arc<dyn Fn(&Order) -> Result<Vec<Rate>> + Send + Sync>;
+
+/// Prices for these orders, asked for side by side. With `boxes`, other boxes that the parts fit in are asked about too,
+/// and the cheapest one is taken. All orders with the same things in them go in the same box.
+pub fn quote(orders: &[Order], places: Places, want: &Want, boxes: Option<&Boxes>) -> Result<Quote> {
+    let ask = move |o: &Order| { let p = places.of(o); rates_kept(o, &p.at, &p.email) };
+    quote_by(orders, want, &|o| boxes.map_or(vec![], |b| b.others(o)), Arc::new(ask), PATIENCE)
+}
+
+/// Orders with the same things in them, while their prices come in.
+struct Same<'a> {
+    orders: Vec<&'a Order>,
+    /// The first is the one that they go in anyway, with the parcel as it is.
+    boxes: Vec<(Carton, Option<Parcel>)>,
+    /// What each box has so far. One without an answer for every order is out.
+    got: Vec<Option<HashMap<i64, Vec<Rate>>>>,
+}
+
+impl Same<'_> {
+    /// The orders that have all of their prices, in the boxes that are still in it.
+    fn batch(&self) -> (Batch, Vec<usize>) {
+        let first = self.got[0].as_ref();
+        let ids: Vec<i64> = self.orders.iter().map(|o| o.id).filter(|i| first.is_some_and(|g| g.contains_key(i))).collect();
+        let in_: Vec<usize> = (0..self.boxes.len()).filter(|b| self.got[*b].as_ref().is_some_and(|g| ids.iter().all(|i| g.contains_key(i)))).collect();
+        let offers = in_.iter().map(|b| Offer { carton: self.boxes[*b].0.clone(), found: ids.iter().filter_map(|i| Some((*i, self.got[*b].as_ref()?.get(i)?.clone()))).collect() }).collect();
+        (Batch { offers }, in_)
+    }
+}
+
+fn quote_by(orders: &[Order], want: &Want, others: &dyn Fn(&Order) -> Vec<(Carton, Parcel)>, ask: Asks, patience: Duration) -> Result<Quote> {
+    let by = orders.iter().filter_map(|o| Some((o.id, o.extra.as_ref()?.by.clone()))).collect();
+    let mut all: Vec<Same> = vec![];
+    let mut jobs = vec![];
+    for o in orders {
+        let k = all.iter().position(|s| s.orders[0].key == o.key).unwrap_or_else(|| {
+            all.push(Same { orders: vec![], boxes: vec![(o.carton.clone(), None)], got: vec![] });
+            all.len() - 1
         });
-        for g in got {
-            found.push(g?);
+        all[k].orders.push(o);
+        jobs.push((k, o));
+    }
+    // With many kinds of orders at once, the first ones get the other boxes, so that Shippo doesn't turn anything away.
+    let mut left = EXTRA;
+    for s in &mut all {
+        let each = s.orders.len().min(BESIDE);
+        s.boxes.extend(others(s.orders[0]).into_iter().take(left / each).map(|(c, p)| (c, Some(p))));
+        left -= each * (s.boxes.len() - 1);
+        s.got = vec![Some(HashMap::new()); s.boxes.len()];
+    }
+    for some in jobs.chunks(BESIDE) {
+        let (tell, hear) = channel();
+        let (mut first, mut more) = (some.len(), 0);
+        for (k, o) in some {
+            for (n, (_, parcel)) in all[*k].boxes.iter().enumerate().filter(|(n, _)| all[*k].got[*n].is_some()) {
+                more += usize::from(n > 0);
+                let mut o = (*o).clone();
+                if let Some(p) = parcel {
+                    o.parcel = Some(p.clone());
+                }
+                let (k, ask, tell) = (*k, ask.clone(), tell.clone());
+                std::thread::spawn(move || _ = tell.send((k, n, o.id, ask(&o))));
+            }
+        }
+        drop(tell);
+        let mut until = Instant::now() + patience;
+        while first + more > 0 {
+            let next = if first > 0 { hear.recv().ok() } else { hear.recv_timeout(until.saturating_duration_since(Instant::now())).ok() };
+            let Some((k, n, id, r)) = next else { break };
+            let got = &mut all[k].got[n];
+            if n > 0 {
+                more -= 1;
+                // It was only a try. Without this one, the box is out for all of them.
+                match (r, &mut *got) {
+                    (Ok(r), Some(g)) => _ = g.insert(id, r),
+                    _ => *got = None,
+                }
+                continue;
+            }
+            got.get_or_insert_default().insert(id, r?);
+            first -= 1;
+            if first == 0 {
+                until = Instant::now() + patience;
+            }
+        }
+        if first > 0 {
+            bail!("Couldn't get a price. Try again.");
+        }
+        for s in &mut all {
+            let (batch, in_) = s.batch();
+            let had = batch.offers.first().map_or(0, |o| o.found.len());
+            let ahead = if had >= BESIDE && had < s.orders.len() { in_.get(batch.ahead(want, &by)).copied() } else { None };
+            for n in 1..s.boxes.len() {
+                // In a big group, only the box that is ahead after the first few is asked about for the rest.
+                if !in_.contains(&n) || ahead.is_some_and(|a| a != n) {
+                    s.got[n] = None;
+                }
+            }
         }
     }
-    let by = orders.iter().filter_map(|o| Some((o.id, o.extra.as_ref()?.by.clone()))).collect();
-    carriers::quote(&found, want, &by)
+    let ids: Vec<i64> = orders.iter().map(|o| o.id).collect();
+    carriers::quote(&all.iter().map(|s| s.batch().0).collect::<Vec<_>>(), &ids, want, &by)
 }
 
 pub struct Shippo;
@@ -322,8 +419,38 @@ pub fn look_up(rate: &str) -> Bought {
     look().unwrap_or(Bought::Unsure)
 }
 
+/// Prices from a moment ago: what was asked, when, and the answer. Shippo keeps them much longer than this.
+static KEPT: Mutex<Vec<(u64, Instant, Vec<Rate>)>> = Mutex::new(vec![]);
+const FRESH: Duration = Duration::from_secs(180);
+
+/// The same as `rates`, without asking twice for the same order in the same box within a few minutes. Each order has
+/// answers of its own, because a rate only buys one label.
+fn rates_kept(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+    let mut h = DefaultHasher::new();
+    // Everything that ends up in the question, and whose account it is.
+    (token()?, o.id, &o.no, &o.mail, address(from, email).to_string(), address(&o.to, "").to_string(), o.parcel.as_ref().map(size).map(|s| s.to_string()), extra(o).to_string(), format!("{:?}", o.form)).hash(&mut h);
+    let what = h.finish();
+    let all = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut all = all();
+        all.retain(|k| k.1.elapsed() < FRESH);
+        if let Some(k) = all.iter().find(|k| k.0 == what) {
+            return Ok(k.2.clone());
+        }
+    }
+    let got = rates(o, from, email)?;
+    all().push((what, Instant::now(), got.clone()));
+    Ok(got)
+}
+
+/// A rate that was used, or that didn't work, is no answer any more.
+fn forget(rate: &str) {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| !k.2.iter().any(|r| r.id == rate));
+}
+
 /// Pays for one label. One for abroad can have several pages, so it comes as a PDF.
 pub fn buy(rate: &str, note: &str, abroad: bool) -> Bought {
+    forget(rate);
     let Ok(me) = token() else { return Bought::No("Add your Shippo key under Stores first.".into()) };
     let body = json!({ "rate": rate, "label_file_type": if abroad { "PDF_4x6" } else { "PNG" }, "async": false, "metadata": note });
     match ask_within("Shippo", "POST", &format!("{}/transactions/", base()), &[("Authorization", &me)], Some(&Body::Json(body)), 60) {
@@ -466,6 +593,104 @@ mod tests {
         }
         assert_eq!(t("TRANSIT", "", false), Track { state: Place::Moving, what: "Seen.".into(), place: "Spokane Valley, WA".into(), at: "2026-12-28T13:03:00Z".into(), due: "2026-12-31".into(), looked: String::new() });
         assert_eq!(read_track(&json!({ "tracking_status": null })), Track::default());
+    }
+
+    /// Asks about boxes with a made-up carrier, and says which boxes it was asked about.
+    fn tried(orders: &[Order], others: &[f64], want: &Want, price: impl Fn(&Order, f64) -> Result<Vec<(&'static str, i64)>> + Send + Sync + 'static) -> (Result<Quote>, Vec<(i64, f64)>) {
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        let ask = move |o: &Order| {
+            let long = o.parcel.as_ref().map_or(0.0, |p| p.long);
+            log.lock().unwrap().push((o.id, long));
+            Ok(price(o, long)?.into_iter().map(|(n, cents)| { let (carrier, service) = n.split_once(' ').unwrap(); Rate { id: format!("{}-{long}-{n}", o.id), carrier: carrier.into(), service: service.into(), cents, days: if n.contains("Air") { 2 } else { 4 } } }).collect())
+        };
+        let more: Vec<(Carton, Parcel)> = others.iter().map(|l| { let c = Carton { long: *l, wide: 10.0, high: 3.0, why: "cheap".into(), ..Default::default() }; let p = c.weighing(20.0); (c, p) }).collect();
+        let q = quote_by(orders, want, &|_| more.clone(), Arc::new(ask), Duration::from_millis(300));
+        let mut seen = seen.lock().unwrap().clone();
+        seen.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        (q, seen)
+    }
+    fn some(n: i64) -> Vec<Order> {
+        let carton = Carton { long: 12.0, wide: 9.0, high: 4.0, why: "usual".into(), ..Default::default() };
+        (1..=n).map(|id| Order { id, no: id.to_string(), key: "belt".into(), parcel: Some(carton.weighing(20.0)), carton: carton.clone(), ..Default::default() }).collect()
+    }
+    /// The box that it is for, what it saves, the total and the service.
+    fn got(q: Result<Quote>) -> (Option<f64>, i64, i64, String) {
+        let q = q.unwrap();
+        (q.box_of(1).map(|c| c.long), q.swaps.first().map_or(0, |s| s.saves), q.total, q.service.clone())
+    }
+
+    #[test]
+    fn a_bigger_box_that_costs_less_wins() {
+        let w = Want::default();
+        let (q, seen) = tried(&some(1), &[14.0, 20.0], &w, |_, l| Ok(if l == 14.0 { vec![("UPS Ground", 812), ("USPS Priority Mail", 1010)] } else { vec![("UPS Ground", 1100), ("USPS Priority Mail", 1002)] }));
+        assert_eq!(seen, [(1, 12.0), (1, 14.0), (1, 20.0)]);
+        let q = q.unwrap();
+        assert_eq!((q.rates[0].1.as_str(), q.swaps[0].was.long, q.swaps[0].ids.clone()), ("1-14-UPS Ground", 12.0, vec![1]));
+        // The other service costs less in the usual box, so it stays in that one.
+        let p = q.with("USPS Priority Mail").unwrap();
+        assert_eq!((p.rates[0].1.as_str(), p.total, p.swaps.len()), ("1-12-USPS Priority Mail", 1002, 0));
+        assert_eq!(got(Ok(q)), (Some(14.0), 190, 812, "UPS Ground".into()));
+    }
+
+    #[test]
+    fn at_the_same_price_it_stays_the_usual_box() {
+        let (q, _) = tried(&some(1), &[14.0, 20.0], &Want::default(), |_, l| Ok(vec![("UPS Ground", if l == 20.0 { 900 } else { 800 })]));
+        assert_eq!(got(q), (None, 0, 800, "UPS Ground".into()));
+    }
+
+    #[test]
+    fn a_box_without_an_answer_changes_nothing() {
+        let alone = got(tried(&some(2), &[], &Want::default(), |_, _| Ok(vec![("UPS Ground", 800)])).0);
+        // One fails, one is far too slow, and one only has a price for the first order.
+        let began = Instant::now();
+        let (q, _) = tried(&some(2), &[14.0, 15.0, 16.0], &Want::default(), |o, l| match l as i64 {
+            14 => bail!("No."),
+            15 => { std::thread::sleep(Duration::from_secs(3)); Ok(vec![("UPS Ground", 100)]) }
+            16 if o.id == 2 => bail!("No."),
+            16 => Ok(vec![("UPS Ground", 100)]),
+            _ => Ok(vec![("UPS Ground", 800)]),
+        });
+        assert_eq!(got(q), alone);
+        assert!(began.elapsed() < Duration::from_secs(2));
+        // Without the usual box there is no price, as before.
+        let (q, _) = tried(&some(1), &[14.0], &Want::default(), |_, l| if l == 12.0 { bail!("Shippo said no.") } else { Ok(vec![("UPS Ground", 100)]) });
+        assert_eq!(q.unwrap_err().to_string(), "Shippo said no.");
+    }
+
+    #[test]
+    fn a_group_goes_in_one_box() {
+        // The first one would be cheaper in the usual box, and both together aren't.
+        let (q, _) = tried(&some(2), &[14.0], &Want::default(), |o, l| Ok(vec![("UPS Ground", match (o.id, l as i64) { (1, 12) => 700, (1, _) => 750, (_, 12) => 900, _ => 600 })]));
+        let q = q.unwrap();
+        assert_eq!((q.total, q.swaps[0].saves, q.swaps[0].ids.clone(), q.rates.iter().map(|r| r.1.as_str()).collect::<Vec<_>>()), (1350, 250, vec![1, 2], vec!["1-14-UPS Ground", "2-14-UPS Ground"]));
+        // In a big group only the box that is ahead is asked about to the end, and it has to win over all of them.
+        let (q, seen) = tried(&some(9), &[14.0, 20.0], &Want::default(), |_, l| Ok(vec![("UPS Ground", match l as i64 { 12 => 800, 14 => 700, _ => 750 })]));
+        assert_eq!((got(q), seen.len()), ((Some(14.0), 900, 6300, "UPS Ground".into()), 9 + 9 + 6));
+        // Another kind of order has a box of its own, and there is an end to the questions.
+        let mut all = some(2);
+        all[1].key = "bin".into();
+        let (q, _) = tried(&all, &[14.0], &Want::default(), |o, l| Ok(vec![("UPS Ground", if o.id == 2 && l == 14.0 { 500 } else { 700 })]));
+        assert_eq!(q.unwrap().swaps.iter().map(|s| (s.ids.clone(), s.saves)).collect::<Vec<_>>(), [(vec![2], 200)]);
+        let mut many = some(40);
+        many.iter_mut().for_each(|o| o.key = o.no.clone());
+        assert_eq!(tried(&many, &[14.0, 20.0, 22.0], &Want::default(), |_, _| Ok(vec![("UPS Ground", 700)])).1.len(), 40 + EXTRA);
+    }
+
+    #[test]
+    fn what_was_asked_for_counts_in_every_box() {
+        let price = |_: &Order, l: f64| Ok(if l == 12.0 { vec![("USPS Ground Advantage", 540), ("UPS Ground", 700), ("UPS Next Day Air", 2000)] } else { vec![("USPS Ground Advantage", 600), ("UPS Ground", 500), ("UPS Next Day Air", 1800)] });
+        let usps = Want { prefer: Some(carriers::Carrier::Usps), up_to: 50, ..Default::default() };
+        // USPS costs 40 cents more than the other box, which is little enough.
+        assert_eq!(got(tried(&some(1), &[14.0], &usps, price).0), (None, 0, 540, "USPS Ground Advantage".into()));
+        assert_eq!(got(tried(&some(1), &[14.0], &Want { up_to: 39, ..usps }, price).0), (Some(14.0), 40, 500, "UPS Ground".into()));
+        // The fastest stays the fastest, in the box where that costs less.
+        assert_eq!(got(tried(&some(1), &[14.0], &Want { fast: true, ..usps }, price).0), (Some(14.0), 200, 1800, "UPS Next Day Air".into()));
+        // A rule's service stays, and so does a company that was asked for by name.
+        let mut o = some(1);
+        o[0].extra = Some(crate::extras::Extra { by: "usps ground".into(), ..Default::default() });
+        assert_eq!(got(tried(&o, &[14.0], &Want::default(), price).0), (None, 0, 540, "USPS Ground Advantage".into()));
+        assert_eq!(got(tried(&some(1), &[14.0], &Want { only: Some(carriers::Carrier::Ups), said: true, ..usps }, price).0), (Some(14.0), 200, 500, "UPS Ground".into()));
     }
 
     #[test]

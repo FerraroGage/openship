@@ -195,7 +195,11 @@ impl Db {
                 // A box is remembered for everything with the same things in it, so one that was typed in stays.
                 let Some(b) = self.boxes_saved().into_iter().find(|b| b.name == v) else { return Ok(()) };
                 match (&o.parcel, parts.ounces(o)) {
-                    (None, Some(oz)) => self.parcel(&o.key, &Parcel { ounces: oz + b.weight.max(0.0), long: b.long, wide: b.wide, high: b.high })?,
+                    (None, Some(oz)) => {
+                        self.parcel(&o.key, &Parcel { ounces: oz + b.weight.max(0.0), long: b.long, wide: b.wide, high: b.high })?;
+                        // A rule's box stays, so no other one is tried for a lower price.
+                        self.carton(&o.key, b.long, b.wide, b.high)?;
+                    }
                     // Without a weight, at least the box is known.
                     (None, None) if o.carton.why != "kept" => _ = self.carton(&o.key, b.long, b.wide, b.high)?,
                     _ => {}

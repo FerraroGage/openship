@@ -88,6 +88,7 @@ impl Db {
                 "UPDATE orders SET status='ready', shipped='', packed=0, packed_at='', again=(l_told OR again), l_told=0, l_state='', l_rate='', l_file='', l_carrier='', l_service='', l_tracking='', l_cost=0, l_at='', l_txn='' WHERE id=?1 OR joined=?1",
                 [id],
             )?;
+            self.goes_in(id, None)?;
             self.conn.execute("DELETE FROM mails WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             self.conn.execute("DELETE FROM tracks WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)", [id])?;
             for l in o.lines.iter().filter(|l| l.item != 0) {

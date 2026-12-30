@@ -6,6 +6,7 @@
 //! `buy` and `look_up`, and its name kept next to `l_rate`, so that an unfinished purchase is cleared up at the right place.
 //! docs/shipping.md says what each company asks for.
 
+use crate::cartons::Carton;
 use crate::orders::{Address, Order};
 use crate::pack::Quote;
 use anyhow::{bail, Result};
@@ -167,6 +168,8 @@ pub struct Choice {
     pub days: Option<i64>,
     pub cheapest: bool,
     pub quickest: bool,
+    /// Where it takes another box than the orders would go in otherwise.
+    pub swaps: Vec<Swap>,
     /// The order, the rate and what it costs.
     #[serde(skip)]
     pub rates: Vec<(i64, String, i64)>,
@@ -175,7 +178,102 @@ pub struct Choice {
     pub named: Vec<(i64, String, String)>,
 }
 
-fn choice(key: String, each: &[(i64, &Rate)]) -> Choice {
+/// Another box, because these orders cost less to send in it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Swap {
+    pub ids: Vec<i64>,
+    pub to: Carton,
+    /// The one that they would have gone in.
+    pub was: Carton,
+    /// Cents less for all of them together, or 0 when there was nothing to compare with.
+    pub saves: i64,
+}
+
+/// What all carriers ask for some orders in one box.
+#[derive(Clone, Debug, Default)]
+pub struct Offer {
+    pub carton: Carton,
+    pub found: Vec<(i64, Vec<Rate>)>,
+}
+
+/// Orders with the same things in them, so they all go in the same box. The first offer is for the box that they would
+/// go in anyway, and every offer has all of the orders.
+#[derive(Clone, Debug, Default)]
+pub struct Batch {
+    pub offers: Vec<Offer>,
+}
+
+type By = std::collections::HashMap<i64, String>;
+
+/// What would be bought for these orders in one box.
+struct Picks<'a> {
+    each: Vec<(i64, &'a Rate)>,
+    /// How many don't get what a rule or a person picked for them.
+    missed: usize,
+    /// Only counts for those that go the fastest way.
+    days: i64,
+    cents: i64,
+    /// How many are free to go with the preferred company, and whether all of those do.
+    free: i64,
+    preferred: bool,
+}
+
+fn picks<'a>(found: &'a [(i64, Vec<Rate>)], w: &Want, by: &By) -> Option<Picks<'a>> {
+    let mut p = Picks { each: vec![], missed: 0, days: 0, cents: 0, free: 0, preferred: true };
+    for (order, rates) in found {
+        let said = by.get(order).filter(|b| !b.is_empty() && !w.said);
+        let mine = said.and_then(|b| pick_by(rates, b));
+        p.missed += usize::from(said.is_some() && mine.is_none());
+        let r = mine.or_else(|| pick(rates, w))?;
+        if if mine.is_some() { said.is_some_and(|b| b == "fast") } else { w.fast } {
+            p.days += r.days;
+        }
+        if mine.is_none() {
+            p.free += 1;
+            p.preferred &= w.prefer.is_some_and(|c| r.is(c));
+        }
+        p.cents += r.cents;
+        p.each.push((*order, r));
+    }
+    Some(p)
+}
+
+/// The box that these orders cost the least in, by the same rules that pick a price. At the same price it stays the
+/// first one. `None` when nobody has a price that will do.
+fn lead<'a>(b: &'a Batch, w: &Want, by: &By) -> Option<(usize, Picks<'a>)> {
+    let all: Vec<(usize, Picks)> = b.offers.iter().enumerate().filter_map(|(n, o)| Some((n, picks(&o.found, w, by)?))).collect();
+    let best = all.iter().min_by_key(|(n, p)| (p.missed, p.days, p.cents, *n))?;
+    // The preferred company may cost a little more, in whichever box.
+    let (most, same) = (best.1.cents + w.up_to.max(0) * best.1.free, (best.1.missed, best.1.days));
+    let near = all.iter().filter(|(_, p)| p.free > 0 && p.preferred && (p.missed, p.days) == same && p.cents <= most).min_by_key(|(n, p)| (p.cents, *n));
+    let at = near.unwrap_or(best).0;
+    all.into_iter().find(|(n, _)| *n == at)
+}
+
+impl Batch {
+    /// Which box is ahead so far.
+    pub fn ahead(&self, w: &Want, by: &By) -> usize {
+        lead(self, w, by).map_or(0, |l| l.0)
+    }
+    /// What there is to say about another box, when it is one. `was` is what they would have cost in the first one.
+    fn swap(&self, at: usize, cents: i64, was: Option<i64>) -> Option<Swap> {
+        let (first, to) = (self.offers.first()?, self.offers.get(at).filter(|_| at > 0)?);
+        Some(Swap { ids: to.found.iter().map(|f| f.0).collect(), to: to.carton.clone(), was: first.carton.clone(), saves: was.map_or(0, |w| (w - cents).max(0)) })
+    }
+    /// All of them with one service, in the box where that costs the least.
+    fn with(&self, name: &str) -> Option<(Vec<(i64, &Rate)>, Option<Swap>)> {
+        let sums: Vec<Option<(Vec<(i64, &Rate)>, i64)>> = self.offers.iter().map(|o| {
+            let each: Option<Vec<(i64, &Rate)>> = o.found.iter().map(|(id, r)| r.iter().filter(|r| r.name() == name).min_by_key(|r| r.cents).map(|r| (*id, r))).collect();
+            each.map(|e| { let sum = e.iter().map(|e| e.1.cents).sum(); (e, sum) })
+        }).collect();
+        let was = sums.first()?.as_ref().map(|s| s.1);
+        let (at, (each, sum)) = sums.into_iter().enumerate().filter_map(|(n, s)| Some((n, s?))).min_by_key(|(n, s)| (s.1, *n))?;
+        Some((each, self.swap(at, sum, was)))
+    }
+}
+
+fn choice(key: String, each: &[(i64, &Rate)], swaps: Vec<Swap>) -> Choice {
     let companies: Vec<Option<Carrier>> = each.iter().map(|e| Carrier::of(&e.1.carrier)).collect();
     let days = each.iter().map(|e| e.1.days).max().filter(|d| *d < NOBODY_SAYS);
     Choice {
@@ -184,6 +282,7 @@ fn choice(key: String, each: &[(i64, &Rate)]) -> Choice {
         service: each.first().map(|e| e.1.name()).unwrap_or_default(),
         total: each.iter().map(|e| e.1.cents).sum(),
         days,
+        swaps,
         rates: each.iter().map(|(o, r)| (*o, r.id.clone(), r.cents)).collect(),
         named: each.iter().map(|(o, r)| (*o, r.carrier.clone(), r.name())).collect(),
         ..Default::default()
@@ -192,31 +291,39 @@ fn choice(key: String, each: &[(i64, &Rate)]) -> Choice {
 
 /// Every way to send these orders, the cheapest first, with one of them picked.
 /// `by` has the orders that something was picked for. What was just asked for comes before it.
-pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want, by: &std::collections::HashMap<i64, String>) -> Result<Quote> {
-    let mut best = vec![];
-    let mut missed = false;
-    for (order, rates) in found {
-        let said = by.get(order).filter(|b| !b.is_empty() && !w.said);
-        let mine = said.and_then(|b| pick_by(rates, b));
-        missed |= said.is_some() && mine.is_none();
-        let Some(r) = mine.or_else(|| pick(rates, w)) else { bail!("{} gave no price for {}.", w.only.map_or("No carrier", Carrier::name), if found.len() == 1 { "this one" } else { "one of these" }) };
-        best.push((*order, r));
+/// `ids` is every order once, in the order that they were asked for.
+pub fn quote(batches: &[Batch], ids: &[i64], w: &Want, by: &By) -> Result<Quote> {
+    let place = |each: &mut Vec<(i64, &Rate)>| each.sort_by_key(|e| ids.iter().position(|i| *i == e.0));
+    let (mut best, mut swaps, mut missed) = (vec![], vec![], false);
+    for b in batches {
+        let Some((at, p)) = lead(b, w, by) else { bail!("{} gave no price for {}.", w.only.map_or("No carrier", Carrier::name), if ids.len() == 1 { "this one" } else { "one of these" }) };
+        // What would have been bought in the first box, and not only what the same service costs there.
+        swaps.extend(b.swap(at, p.cents, b.offers.first().and_then(|o| picks(&o.found, w, by)).map(|p| p.cents)));
+        missed |= p.missed > 0;
+        best.extend(p.each);
     }
+    place(&mut best);
     // The services that every one of the orders can go with.
-    let mut names: Vec<String> = found.first().map(|f| f.1.iter().map(Rate::name).collect()).unwrap_or_default();
+    let mut names: Vec<String> = batches.first().into_iter().flat_map(|b| &b.offers).filter_map(|o| o.found.first()).flat_map(|f| f.1.iter().map(Rate::name)).collect();
     names.sort();
     names.dedup();
     let mut all: Vec<Choice> = names
         .into_iter()
         .filter_map(|n| {
-            let each: Option<Vec<(i64, &Rate)>> = found.iter().map(|(o, r)| r.iter().filter(|r| r.name() == n).min_by_key(|r| r.cents).map(|r| (*o, r))).collect();
-            Some(choice(n, &each?))
+            let (mut each, mut swaps) = (vec![], vec![]);
+            for b in batches {
+                let (e, s) = b.with(&n)?;
+                each.extend(e);
+                swaps.extend(s);
+            }
+            place(&mut each);
+            Some(choice(n, &each, swaps))
         })
         .collect();
-    let mut picked = best[0].1.name();
+    let mut picked = best.first().map(|b| b.1.name()).unwrap_or_default();
     if best.iter().any(|b| b.1.name() != picked) {
         // Different ones for different boxes, so that is a choice of its own.
-        let mut mix = choice("mix".into(), &best);
+        let mut mix = choice("mix".into(), &best, swaps);
         let mut companies: Vec<&str> = vec![];
         for b in &best {
             if !companies.contains(&b.1.carrier.as_str()) {
@@ -226,6 +333,11 @@ pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want, by: &std::collections::HashMa
         mix.service = format!("{}, the best for each", companies.join(" and "));
         picked = mix.key.clone();
         all.push(mix);
+    } else if let Some(c) = all.iter_mut().find(|c| c.key == picked) {
+        let mine = choice(picked.clone(), &best, swaps);
+        if mine.total <= c.total {
+            *c = mine;
+        }
     }
     let first = w.prefer.unwrap_or(Carrier::Usps);
     all.sort_by_key(|c| (c.total, c.carrier != Some(first), c.carrier != Some(Carrier::Usps), c.days.unwrap_or(NOBODY_SAYS)));
@@ -241,11 +353,18 @@ pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want, by: &std::collections::HashMa
     q.with(&picked).map(|q| Quote { missed, ..q }).ok_or_else(|| anyhow::anyhow!("Couldn't get a price. Try again."))
 }
 
+/// Every order by itself, with only the box that it would go in.
+#[cfg(test)]
+pub fn one_box(found: &[(i64, Vec<Rate>)], w: &Want, by: &By) -> Result<Quote> {
+    let ids: Vec<i64> = found.iter().map(|f| f.0).collect();
+    quote(&found.iter().map(|f| Batch { offers: vec![Offer { found: vec![f.clone()], ..Default::default() }] }).collect::<Vec<_>>(), &ids, w, by)
+}
+
 impl Quote {
     /// The same prices with another one picked. It needs a yes of its own, so it is never allowed ahead of time.
     pub fn with(&self, key: &str) -> Option<Quote> {
         let c = self.choices.iter().find(|c| c.key == key)?;
-        Some(Quote { id: 0, total: c.total, service: c.service.clone(), rates: c.rates.clone(), named: c.named.clone(), picked: c.key.clone(), missed: false, allowed: false, practice: false, choices: self.choices.clone() })
+        Some(Quote { id: 0, total: c.total, service: c.service.clone(), rates: c.rates.clone(), named: c.named.clone(), swaps: c.swaps.clone(), picked: c.key.clone(), missed: false, allowed: false, practice: false, choices: self.choices.clone() })
     }
     /// What this company would do it for: its cheapest, or its quickest when that is wanted.
     pub fn from(&self, c: Carrier, fast: bool) -> Option<&Choice> {
@@ -382,7 +501,7 @@ mod tests {
         let v = [rate("UPS", "Ground", 600, 2), rate("USPS", "Ground Advantage", 600, 4), rate("USPS", "Priority Mail", 600, 3)];
         assert_eq!(pick(&v, &Want::default()).unwrap().service, "Priority Mail");
         assert_eq!(pick(&v, &Want { prefer: Some(Carrier::Ups), ..Default::default() }).unwrap().service, "Ground");
-        let q = quote(&[(1, v.to_vec())], &Want::default(), &Default::default()).unwrap();
+        let q = one_box(&[(1, v.to_vec())], &Want::default(), &Default::default()).unwrap();
         assert_eq!(q.choices.iter().map(|c| c.service.as_str()).collect::<Vec<_>>(), ["USPS Priority Mail", "USPS Ground Advantage", "UPS Ground"]);
         assert!(q.choices[0].cheapest && !q.choices[0].quickest && q.choices[2].quickest);
     }
@@ -391,14 +510,14 @@ mod tests {
     fn a_carrier_asked_for_by_name_is_the_only_one() {
         assert_eq!(picked(Want { only: Some(Carrier::Fedex), prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }), 840);
         assert_eq!(picked(Want { only: Some(Carrier::Dhl), ..Default::default() }), 0);
-        assert_eq!(quote(&[(1, some())], &Want { only: Some(Carrier::Dhl), ..Default::default() }, &Default::default()).unwrap_err().to_string(), "DHL gave no price for this one.");
+        assert_eq!(one_box(&[(1, some())], &Want { only: Some(Carrier::Dhl), ..Default::default() }, &Default::default()).unwrap_err().to_string(), "DHL gave no price for this one.");
     }
 
     #[test]
     fn a_group_shows_what_all_of_it_can_go_with() {
         let near = vec![rate("USPS", "Ground Advantage", 540, 3), rate("UPS", "Ground", 900, 2)];
         let far = vec![rate("USPS", "Ground Advantage", 640, 5), rate("UPS", "Ground", 1100, 4), rate("DHL Express", "Worldwide", 5000, 1)];
-        let q = quote(&[(7, near.clone()), (8, far)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
+        let q = one_box(&[(7, near.clone()), (8, far)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
         assert_eq!((q.total, q.service.as_str(), q.rates.len(), q.choices.len()), (1180, "USPS Ground Advantage", 2, 2));
         assert_eq!(q.choices[0].days, Some(5));
         // Another one takes its own rates along, and asks for its own yes.
@@ -409,7 +528,7 @@ mod tests {
         assert_eq!((q.from(Carrier::Ups, false).unwrap().total, q.from(Carrier::Dhl, false)), (2000, None));
         // The best for each can be a mix.
         let odd = vec![rate("USPS", "Ground Advantage", 2000, 5), rate("UPS", "Ground", 1100, 4)];
-        let q = quote(&[(7, near), (8, odd)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
+        let q = one_box(&[(7, near), (8, odd)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
         assert_eq!((q.total, q.service.as_str(), q.picked.as_str(), q.choices.len()), (1640, "USPS and UPS, the best for each", "mix", 3));
         assert_eq!(q.named[1].1, "UPS");
     }
@@ -437,7 +556,7 @@ mod tests {
         let r = |id: &str, carrier: &str, service: &str, cents, days| Rate { id: id.into(), carrier: carrier.into(), service: service.into(), cents, days };
         let all = vec![r("a", "USPS", "Ground Advantage", 700, 4), r("b", "USPS", "Priority Mail", 900, 2), r("c", "USPS", "Priority Mail Express", 3000, 1), r("d", "UPS", "Ground Saver", 650, 5), r("e", "UPS", "Ground", 1100, 3), r("f", "UPS", "2nd Day Air® A.M.", 2500, 2), r("g", "UPS", "2nd Day Air®", 2600, 2), r("h", "FedEx", "Home Delivery", 1200, 3)];
         let w = Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() };
-        let got = |by: &str, w: &Want| { let q = quote(&[(7, all.clone())], w, &[(7, by.to_string())].into()).unwrap(); (q.rates[0].1.clone(), q.missed) };
+        let got = |by: &str, w: &Want| { let q = one_box(&[(7, all.clone())], w, &[(7, by.to_string())].into()).unwrap(); (q.rates[0].1.clone(), q.missed) };
         for (by, id) in [("", "a"), ("cheap", "d"), ("fast", "c"), ("usps ground", "a"), ("usps priority", "b"), ("usps express", "c"), ("ups", "d"), ("ups ground", "e"), ("ups 2", "g"), ("fedex ground", "h")] {
             assert_eq!(got(by, &w), (id.to_string(), false), "{by}");
             assert!(known_by(by));

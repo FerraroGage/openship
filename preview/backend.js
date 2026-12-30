@@ -26,16 +26,24 @@
     if (n % 23 === 5) return t('moving', 'Arrived at the regional facility', 'Denver, CO', gone - 20);
     return t('delivered', 'Delivered', `${city}, ${state}`, gone - 78);
   };
-  // Made-up prices that only follow the weight.
+  // Made-up prices that follow the weight and the box. One that is higher than 5 inches costs more, so a flat one can win.
   const PRICES = [['USPS', 'USPS Ground Advantage', 480, 7, 4], ['UPS', 'UPS Ground Saver', 462, 7, 5], ['UPS', 'UPS Ground', 830, 9, 3], ['FedEx', 'FedEx Home Delivery', 815, 10, 3], ['USPS', 'USPS Priority Mail', 790, 14, 2], ['UPS', 'UPS 2nd Day Air', 1760, 22, 2], ['FedEx', 'FedEx 2Day', 1910, 24, 2]];
+  const airOf = c => { const s = sidesOf(c); return Math.round(Math.max(0, s[0] * s[1] * s[2] - 216) * .05) + (s[2] > 5 ? 240 : 0); };
+  let kinds = [];
   const priced = ids => {
-    const v = PRICES.map(([c, service, base, oz, days]) => ({ key: service, carrier: c.toLowerCase(), service, days, cheapest: false, quickest: false, total: ids.reduce((a, id) => a + base + Math.round(oz * (order(id).parcel?.ounces || 16)), 0) })).sort((a, b) => a.total - b.total || (b.carrier === 'usps') - (a.carrier === 'usps'));
+    // Everything with the same things in it goes in the same box: the first one, unless another costs less.
+    kinds = [...new Set(ids.map(id => order(id).key))].map(key => { const l = ids.filter(id => order(id).key === key), o = order(l[0]), c = cartonOf(o); return { ids: l, boxes: [{ c, oz: o.parcel?.ounces || 16 }, ...othersFor(o, c)] }; });
+    const v = PRICES.map(([c, service, base, oz, days]) => {
+      const sum = (k, b) => k.ids.length * (base + Math.round(oz * b.oz) + airOf(b.c)), swaps = [];
+      const total = kinds.reduce((a, k) => { const all = k.boxes.map(b => sum(k, b)), low = Math.min(...all), at = all.indexOf(low); if (at) swaps.push({ ids: k.ids, to: k.boxes[at].c, was: k.boxes[0].c, saves: all[0] - low }); return a + low; }, 0);
+      return { key: service, carrier: c.toLowerCase(), service, days, cheapest: false, quickest: false, total, swaps };
+    }).sort((a, b) => a.total - b.total || (b.carrier === 'usps') - (a.carrier === 'usps'));
     v[0].cheapest = true;
     v.filter(c => c.days === Math.min(...v.map(c => c.days)))[0].quickest = true;
     return v;
   };
   let quotes = 0, shown = null;
-  const quoteOf = (ids, choices, key) => { const c = choices.find(c => c.key === key); quoted = ids; return shown = { id: ++quotes, practice: false, allowed: false, total: c.total, service: c.service, picked: key, rates: ids.map(id => [id, '', 0]), choices }; };
+  const quoteOf = (ids, choices, key) => { const c = choices.find(c => c.key === key); quoted = ids; return shown = { id: ++quotes, practice: false, allowed: false, total: c.total, service: c.service, picked: key, rates: ids.map(id => [id, '', 0]), choices, swaps: c.swaps }; };
   // The same rule as in carriers.rs.
   const best = (v, fast) => {
     const p = settings.prefer ?? 'usps', up = +(settings.preferUpTo ?? 50), soon = Math.min(...v.map(c => c.days)), fit = v.filter(c => !fast || c.days === soon), mine = fit.find(c => c.carrier === p);
@@ -59,14 +67,23 @@
   fill();
   const get = id => items.find(i => i.id === id);
   // The box, the way cartons.rs picks it.
-  const boxesFor = new Map(), usualBox = () => ({ long: +(settings.boxLong || 9), wide: +(settings.boxWide || 6), high: +(settings.boxHigh || 4) }), sidesOf = b => [+b.long, +b.wide, +b.high].sort((a, b) => b - a), myBoxes = () => { try { return JSON.parse(settings.boxes || '[]'); } catch { return []; } };
+  const boxesFor = new Map(), pickedFor = new Set(), usualBox = () => ({ long: +(settings.boxLong || 9), wide: +(settings.boxWide || 6), high: +(settings.boxHigh || 4) }), sidesOf = b => [+b.long, +b.wide, +b.high].sort((a, b) => b - a), myBoxes = () => { try { return JSON.parse(settings.boxes || '[]'); } catch { return []; } };
   const namedBox = (b, why) => ({ long: +b.long, wide: +b.wide, high: +b.high, name: myBoxes().find(m => sidesOf(m).join() === sidesOf(b).join())?.name || '', why });
+  const partSizes = o => { const all = o.lines.flatMap(l => { const n = (String(get(l.item)?.size || '').match(/[\d.]+/g) || []).map(Number); return Array(l.count).fill(n.length === 3 ? n.sort((a, b) => b - a) : null); }); return all.length && !all.includes(null) ? all : null; };
+  const pileOf = all => [Math.max(...all.map(s => s[0])), Math.max(...all.map(s => s[1])), all.reduce((a, s) => a + s[2], 0)].sort((a, b) => b - a), vol = s => s[0] * s[1] * s[2], into = (s, r) => s.every((n, i) => n <= r[i] + .01);
+  const theyFit = (all, b) => { const r = sidesOf(b); return all.every(s => into(s, r)) && (into(pileOf(all), r) || all.reduce((a, s) => a + vol(s), 0) <= vol(r) * .6); };
+  // The other boxes worth asking about, as cartons.rs has them, each with its own weight.
+  const othersFor = (o, c) => {
+    if (settings.tryBoxes === '0' || pickedFor.has(o.key) || !o.parcel) return [];
+    const now = sidesOf(c), all = partSizes(o), of = b => +myBoxes().find(m => sidesOf(m).join() === sidesOf(b).join())?.weight || 0, seen = new Set([now.join()]);
+    const can = [...myBoxes(), usualBox()].filter(b => { const s = sidesOf(b), k = s.join(); if (seen.has(k) || !(all ? theyFit(all, b) : into(now, s))) return false; return seen.add(k); }).sort((a, b) => vol(sidesOf(a)) - vol(sidesOf(b)));
+    return [...can.slice(0, 2), ...can.slice(2).sort((a, b) => sidesOf(a)[2] - sidesOf(b)[2]).slice(0, 1)].map(b => ({ c: namedBox(b, 'cheap'), oz: o.parcel.ounces + (of(b) ? of(b) - of(c) : 0) }));
+  };
   const cartonOf = o => {
+    if (o.label.state && o.boughtBox) return o.boughtBox;
     if (boxesFor.has(o.key)) return namedBox(boxesFor.get(o.key), 'kept');
-    const all = o.lines.flatMap(l => { const n = (String(get(l.item)?.size || '').match(/[\d.]+/g) || []).map(Number); return Array(l.count).fill(n.length === 3 ? n.sort((a, b) => b - a) : null); });
-    if (!all.length || all.includes(null)) return namedBox(usualBox(), 'usual');
-    const pile = [Math.max(...all.map(s => s[0])), Math.max(...all.map(s => s[1])), all.reduce((a, s) => a + s[2], 0)].sort((a, b) => b - a), vol = s => s[0] * s[1] * s[2], into = (s, r) => s.every((n, i) => n <= r[i] + .01);
-    const fit = [...myBoxes(), usualBox()].filter(b => { const r = sidesOf(b); return all.every(s => into(s, r)) && (into(pile, r) || all.reduce((a, s) => a + vol(s), 0) <= vol(r) * .6); }).sort((a, b) => vol(sidesOf(a)) - vol(sidesOf(b)))[0];
+    const all = partSizes(o); if (!all) return namedBox(usualBox(), 'usual');
+    const pile = pileOf(all), fit = [...myBoxes(), usualBox()].filter(b => theyFit(all, b)).sort((a, b) => vol(sidesOf(a)) - vol(sidesOf(b)))[0];
     return fit ? namedBox(fit, 'fits') : { long: Math.ceil(pile[0]), wide: Math.ceil(pile[1]), high: Math.ceil(pile[2]), name: '', why: 'big' };
   };
   const withBox = o => { o.carton = cartonOf(o); if (o.parcel && o.status !== 'shipped') Object.assign(o.parcel, { long: o.carton.long, wide: o.carton.wide, high: o.carton.high }); return o; };
@@ -384,14 +401,17 @@
     pick_print: ({ ids }) => news('pretend-print', ids),
     serial_set: ({ id, item, nos }) => { const o = order(id), l = nos.map(n => n.trim().toUpperCase()).filter(Boolean); if (new Set(l).size < l.length) throw `${l.at(-1)} is there already.`; const x = orders.find(x => x !== o && x.status !== 'cancelled' && !x.refunded && !x.why && x.serials?.some(s => s.item === item && l.includes(s.no))); if (x) throw `That number is already on order ${x.no}.`; o.serials = [...(o.serials || []).filter(s => s.item !== item), ...l.map(no => ({ item, no }))]; },
     order_note: ({ id, note }) => { order(id).note = note; },
-    parcel: ({ key, parcel }) => { boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
-    carton: ({ key, ...b }) => { boxesFor.set(key, b); boxed(key); send(); return namedBox(b, 'kept'); },
+    parcel: ({ key, parcel }) => { const o = orders.find(o => o.key === key); if (o && sidesOf(cartonOf(o)).join() !== sidesOf(parcel).join()) pickedFor.add(key); boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
+    carton: ({ key, ...b }) => { if (b.long) { boxesFor.set(key, b); pickedFor.add(key); } else { boxesFor.delete(key); pickedFor.delete(key); } boxed(key); send(); return orders.find(o => o.key === key)?.carton || namedBox(b, 'kept'); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },
-    price: ({ ids, fast }) => { quoted = ids; const v = priced(ids); return quoteOf(ids, v, best(v, fast)); },
+    price: ({ ids, fast }) => { quoted = ids; const v = priced(ids), key = best(v, fast), c = v.find(c => c.key === key), kept = kinds.map(k => ({ ...k, boxes: k.boxes.slice(0, 1) }));
+      // What it is cheaper than is the price that would have been picked in the first box.
+      if (kinds.length === 1 && c.swaps.length) { const k = kept[0], b = k.boxes[0], own = PRICES.map(([w, service, base, oz, days]) => ({ key: service, carrier: w.toLowerCase(), days, total: k.ids.length * (base + Math.round(oz * b.oz) + airOf(b.c)) })).sort((a, b) => a.total - b.total), was = own.find(x => x.key === best(own, fast)); c.swaps[0].saves = was.total - c.total; }
+      return quoteOf(ids, v, key); },
     pick_rate: ({ quote, key }) => { if (quote !== shown?.id) throw 'That price is too old. Ask for it again.'; return quoteOf(quoted, shown.choices, key); },
     usps_prices: () => [], carriers_now: () => [{ id: 'usps', name: 'USPS', linked: false, woe: '' }], carrier_link: () => real('connects USPS'), address_decide: ({ id, take }) => { const o = order(id); if (take) Object.assign(o.to, o.check.other); o.check = null; },
     track_now: ({ id }) => { order(id).track.looked = utc(0); }, track_page: () => real('opens the carrier’s own page'), track_number: () => {},
-    buy: () => { for (const i of quoted) order(i).label.state = 'practice'; news('pretend-print', quoted); return { bought: quoted.length, why: '' }; },
+    buy: () => { for (const i of quoted) { const o = order(i); o.label.state = 'practice'; o.boughtBox = shown?.swaps.find(x => x.ids.includes(i))?.to; o.carton = cartonOf(o); } news('pretend-print', quoted); return { bought: quoted.length, why: '' }; },
     reprint: ({ ids }) => news('pretend-print', ids), slips: ({ ids }) => news('pretend-print', ids),
     stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon'], ['etsy', 'Etsy'], ['wix', 'Wix'], ['godaddy', 'GoDaddy'], ['woo', 'WooCommerce'], ['squarespace', 'Squarespace'], ['bigcommerce', 'BigCommerce'], ['magento', 'Magento'], ['site', 'Your website']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     stock_now: () => [], stock_look: () => real('asks your store'), stock_send: () => real('changes the counts'), stock_off: () => {}, stock_parts: () => 0,

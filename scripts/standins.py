@@ -241,7 +241,12 @@ class Web(BaseHTTPRequestHandler):
             if DOOR:
                 # Several boxes go to one address, and each has rates of its own.
                 n += f"x{len(log)}"
-            rate = lambda k, by, name, cost, days: {"object_id": f"rate-{n}-{k}", "currency": "USD", "provider": by, "servicelevel": {"name": name}, "amount": cost, "estimated_days": days}
+            # A long, flat box goes for $1.90 less, and a big one costs $2.00 more. Each has rates of its own.
+            box = sorted(float(b["parcels"][0][k]) for k in ("length", "width", "height"))
+            more = -1.9 if box[0] <= 3 and box[2] >= 14 else 2 if box[0] * box[1] * box[2] > 1000 else 0
+            if more:
+                n += "-" + "x".join(f"{s:g}" for s in box)
+            rate = lambda k, by, name, cost, days: {"object_id": f"rate-{n}-{k}", "currency": "USD", "provider": by, "servicelevel": {"name": name}, "amount": f"{float(cost) + more:.2f}", "estimated_days": days}
             # UPS is a little cheaper, but not by enough to be picked over USPS.
             return self.give({"rates": [rate(*r) for r in RATES], "messages": []}, 201)
         if path.startswith("/tracks/"):
