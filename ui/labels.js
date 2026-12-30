@@ -77,7 +77,7 @@ Object.assign(A, {
   dobacklabel: () => inWindow(async d => { await invoke('back_buy', { id: d.id, way: d.ways[d.pick] }); S.dialog = null; await getOrders(); say('The return label is ready.'); }),
   async backout(v) { const [id, save] = v.split(' '); await invoke('back_out', { id: +id, save: !!save }); if (!save) say('Printing.'); },
   cancellabel(id) { S.dialog = { kind: 'cancellabel', id: +id, bad: '' }; draw(); },
-  docancel: () => inWindow(async d => { await invoke('label_cancel', { id: d.id }); S.dialog = null; S.tab = 'ready'; S.order = d.id; S.picked.clear(); fresh(); await reload(); await getOrders(); say('The label is cancelled. The order waits again.'); }),
+  docancel: () => inWindow(async d => { await invoke('label_cancel', { id: d.id }); S.dialog = null; S.view = 'orders'; S.tab = 'ready'; S.order = d.id; S.picked.clear(); fresh(); await reload(); await getOrders(); say('The label is cancelled. The order waits again.'); }),
   guess() { S.dialog = { kind: 'guess', typed: { long: sizeBox(+pref('boxLong')), wide: sizeBox(+pref('boxWide')), high: sizeBox(+pref('boxHigh')) }, bad: '' }; draw(); $('#k-zip').focus(); },
   doguess: () => inWindow(async d => { const t = d.typed; d.ways = null; d.ways = await invoke('price_guess', { zip: t.zip || '', parcel: { ounces: weightTyped(t.w || ''), long: sizeTyped(t.long), wide: sizeTyped(t.wide), high: sizeTyped(t.high) } }); }),
   async dayform() { say('Making the form…'); const n = await invoke('day_form'); say(`${many(n, 'box', 'boxes')} on one page. It’s in Downloads.`); },

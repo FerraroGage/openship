@@ -116,7 +116,6 @@ main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 
 /* Home and Reports */
 .home{grid-template-columns:minmax(0,1fr)}.home>*,.home>*[class]{grid-column:1!important}
-.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow button:nth-child(3)::before{display:none}.flow button:nth-child(n+3){border-top:1px solid var(--line)}
 .big4{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.big4 strong{font-size:27px}
 .pie{grid-template-columns:112px minmax(0,1fr);gap:14px}.ring{width:112px;height:112px}
 .rep :is(th,td){padding-inline:6px}.rep :is(th,td):first-child{padding-left:16px}.rep :is(th,td):last-child{padding-right:16px}.rep .wh1 .pic{display:none}

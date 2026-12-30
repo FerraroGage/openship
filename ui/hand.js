@@ -77,8 +77,10 @@ Object.assign(A, {
   async knowndrop(i) { const k = bookList()[i]; await call('known_drop', { name: k.to.name, zip: k.to.zip }); S.settings.book = JSON.stringify(bookList().filter((_, n) => n !== +i)); draw(); say('Out of the address book.'); },
 });
 D.handgone = d => `<h2>Delete ${esc(d.no)}?</h2><p style="margin-top:6px">It’s gone from the list for good.</p><div class="acts"><button class="btn go" data-handgone>Delete it</button><button class="btn" data-shut>Keep it</button></div>`;
-BLOCKS.push({ group: 'Orders and packing', title: 'Address book', more: true, words: 'customers buyers contacts people saved addresses', html: () => { const all = bookList(); return `${headed('Address book', 'Start typing a name in a new order, and the ones you kept come up.')}${all.length ? '' : '<p class="dim">Tick “Keep this address” in a new order, and it stands here.</p>'}
-  ${all.length ? `<ul class="blist">${all.slice(0, 200).map((k, i) => `<li><div><b class="text">${esc(k.to.name)}</b><small>${esc([k.to.street1, [k.to.city, k.to.state].filter(Boolean).join(', '), k.mail].filter(Boolean).join('. '))}</small></div><button class="btn sq" data-knowndrop="${i}" aria-label="Take ${esc(k.to.name)} out">${icon('close')}</button></li>`).join('')}</ul>` : ''}`; } });
+const bookPanel = () => { const all = bookList(); return `${headed('Address book', 'Start typing a name in a new order, and the ones you kept come up.')}${all.length ? '' : '<p class="dim">Tick “Keep this address” in a new order, and it stands here.</p>'}
+  ${all.length ? `<ul class="blist">${all.slice(0, 200).map((k, i) => `<li><div><b class="text">${esc(k.to.name)}</b><small>${esc([k.to.street1, [k.to.city, k.to.state].filter(Boolean).join(', '), k.mail].filter(Boolean).join('. '))}</small></div><button class="btn sq" data-knowndrop="${i}" aria-label="Take ${esc(k.to.name)} out">${icon('close')}</button></li>`).join('')}</ul>` : ''}`; };
+// Both lists live on the Buyers page. Settings only leads there, for people who search for them.
+BLOCKS.push({ group: 'Orders and packing', title: 'Buyers', more: true, words: 'customers address book contacts people saved addresses blocked blocklist blacklist fraud risky ban hold', html: () => `<div class="split">${headed('Address book and blocked buyers', 'Both stand on the Buyers page.')}<button class="btn" data-view="buyers">Open Buyers</button></div>` });
 document.addEventListener('input', guard(async e => {
   const t = e.target, d = S.dialog;
   if (!d || !['hand', 'sendto'].includes(d.kind)) return;

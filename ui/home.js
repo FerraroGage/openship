@@ -21,7 +21,6 @@ const ring = list => {
     <ul class="key">${v.map(([s, c]) => `<li><i style="--c:${col(s)}"></i><span>${STORE[s]}</span><b>${whole(c)}</b></li>`).join('')}</ul></div>`;
 };
 const partCell = (i, l) => `<div class="wh1">${listPhoto(i || { name: l.name }, 's')}<div><span class="nm1">${esc(i?.name || l.name)}</span><small>${[l || i ? `<b>${esc(i?.partNo || (l && partOf(l)) || i?.no || '')}</b>` : '', i?.place ? `<span>${esc(i.place)}</span>` : ''].join('')}</small></div></div>`;
-const bestTable = v => v.length ? `<table class="rep"><thead><tr><th>Part</th><th class="num">Sold</th><th class="num">Sales</th></tr></thead><tbody>${v.map(x => `<tr${x.i ? ` data-i="${x.i.id}"` : ''}><td>${partCell(x.i, x.l)}</td><td class="num">${x.n.toLocaleString()}</td><td class="num">${money(x.t)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">Nothing sold yet.</p>';
 const setUp = () => S.far || mockup() ? [] : [
   [!/^later/.test(pref('setup')), 'Go on with the setup', 'From where you left off', 'setup'],
   [S.stores.some(x => x.linked), 'Connect a store', 'So that orders come in by themselves', 'stores'],
@@ -59,18 +58,14 @@ V.home = () => {
   if (!S.orders.length) return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><section class="panel hero">${hero}</section>${todo.length ? setup : lows}</div></div>`;
   return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><div class="stack fill span7"><section class="panel hero">${hero}</section><section class="panel o-today">${todayPanel()}</section></div>
     <div class="stack fill span5"><section class="panel o-now"><div class="top" style="margin:0"><h2>To do now</h2></div>${now.length ? `<div class="rows donow">${now.map(([n, t, go, bad]) => `<button ${go}><span><b${bad ? ' class="back"' : ''}>${bad ? `<span class="say">${n.toLocaleString()}</span>` : n.toLocaleString()}</b> ${t(n)}</span>${next}</button>`).join('')}</div>` : `<p class="dim" style="margin-top:8px">${wait.length ? 'Nothing is late, short or in trouble.' : 'Nothing is waiting for you.'}</p>`}</section>${todo.length ? setup : lows}</div>
-    <div class="flow panel span12">${Object.entries(STATE).map(([k, x]) => `<button data-go="${k}">${tile(k)}<span><strong>${S.orders.filter(o => o.status === k).length}</strong><em>${x[0]}</em></span></button>`).join('')}</div>
-    ${parcelCounts()}
-    <section class="panel span7"><div class="top"><h2>Sales, last 30 days</h2><b>${whole(sum(v.map(x => x.t)))}</b></div>${chart(v)}</section><section class="panel span5"><div class="top"><h2>By store</h2></div>${ring(list)}</section>
-    <section class="panel span7"><div class="top"><h2>Frequently sold</h2><button class="link" data-view="reports">Reports</button></div>${bestTable(byPart(list).slice(0, 5))}</section>
-    <section class="panel span5"><div class="top"><h2>Newest orders</h2><button class="link" data-view="orders">All orders</button></div><div class="rows" style="margin:0">${S.orders.slice(0, 5).map(o => `<button data-open="${o.id}"><span class="at">${logo(shopOf(o))}<span>${esc(o.to.name) || esc(o.no)}<br><span class="dim sm">${esc(o.lines[0] ? thing(o.lines[0]) : '')}</span></span></span><span class="num">${money(o.total)}</span></button>`).join('')}</div></section></div></div>`;
+    <section class="panel span7"><div class="top"><h2>Sales, last 30 days</h2><b>${whole(sum(v.map(x => x.t)))}</b></div>${chart(v)}</section><section class="panel span5"><div class="top"><h2>By store</h2><button class="link" data-view="reports">Reports</button></div>${ring(list)}</section></div></div>`;
 };
 Object.assign(A, {
-  go(t) { Object.assign(S, { view: 'orders', store: '', service: '', dueBy: '', parcel: '', door: '' }); A.tab(t); },
-  toreorder() { A.view('reports'); const at = () => $('#to-order')?.scrollIntoView({ block: 'start' }); at(); setTimeout(at, 400); },
+  go(t) { Object.assign(S, NOSIFT, { view: 'orders' }); A.tab(t); },
+  toreorder: () => A.view('reorder'),
   lowparts() { S.q = ''; S.by = { brand: '', kind: '', stock: 'low' }; A.view('items'); },
-  open(id) { S.dialog = null; const o = S.orders.find(o => o.id === +id); Object.assign(S, { view: 'orders', tab: o.status, store: '', service: '', dueBy: '', parcel: '', door: '' }); A.o(id); },
-  due(k) { Object.assign(S, { view: 'orders', dueBy: k, store: '', service: '', oq: '', door: '' }); A.tab('ready'); },
+  open(id) { S.dialog = null; const o = S.orders.find(o => o.id === +id); Object.assign(S, NOSIFT, { view: 'orders', tab: o.status }); A.o(id); },
+  due(k) { Object.assign(S, NOSIFT, { view: 'orders', dueBy: k, oq: '' }); A.tab('ready'); },
 });
 document.addEventListener('mouseover', e => {
   const t = e.target.closest?.('[data-tip]'); let x = $('#tip');

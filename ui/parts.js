@@ -28,6 +28,7 @@ const DRAW = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   fold: '<path d="M6 9l6 6 6-6"/>',
+  columns: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M9.300 5v14M14.700 5v14"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };
