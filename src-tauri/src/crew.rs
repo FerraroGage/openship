@@ -55,6 +55,7 @@ const PACKERS: &[&str] = &[
     "stores_now", "stock_now", "carriers_now", "fronts", "mail_now", "sync", "mark_shipped", "practice_now",
     "printers", "print", "preview", "slips", "pick_print", "save_labels",
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "sound_now", "mic_find", "speaker_test", "helper_now",
+    "video_open",
     "set", "check_update", "install_update", "screens_now", "orders_left", "screen_edit", "screen_open", "screens_point",
 ];
 /// What costs money.

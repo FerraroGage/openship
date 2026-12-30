@@ -367,6 +367,16 @@
   // Outside the setup's demo the lists of microphones and speakers show no made-up ones.
   const HERE = [{ id: 'here', name: window.Phone?.ownSay ? 'This phone' : 'The one your browser uses', usual: true, own: false, call: false }], mics = () => demo ? MICS : HERE, outs = () => demo ? OUTS : HERE;
 
+  // Made-up videos and pictures, drawn here. None of them is real, and neither are the names of who made them.
+  const vidState = {}, drawnPic = (n, w, h, inside) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${['#dfe3e6', '#e6e2dc', '#dde4de', '#e4dee4'][n % 4]}"/><g fill="none" stroke="#4a5258" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`)}`;
+  const TOOLS = ['<rect x="110" y="30" width="100" height="120" rx="8"/><path d="M110 70h100M150 50h20"/>', '<path d="M70 130l90-80M150 40a26 26 0 1130 30M60 122l18 18"/><rect x="200" y="70" width="60" height="70" rx="6"/>', '<circle cx="160" cy="90" r="48"/><circle cx="160" cy="90" r="16"/><path d="M160 42v32M160 106v32"/>'];
+  const videosOf = id => {
+    const i = get(id), s = vidState[id] || {}, name = i.name.toLowerCase(), card = (n, title, channel, secs, no) => ({ vid: `Preview${String(id).padStart(3, '0')}${n}`, url: '#', title, channel, secs, no, pic: drawnPic(n, 320, 180, TOOLS[n]), picked: false });
+    const all = i.partNo ? [card(0, `How to replace the ${name}, ${i.partNo}`, 'Made-up Repair Videos', 252, i.partNo), card(1, `Installing a ${name} without special tools`, 'Example Appliance School', 418, ''), card(2, `${i.kind || i.name}: take the old one out and put the new one in`, 'Sample Workshop', 187, '')] : [];
+    return { list: [...all.filter(c => s[c.vid] === 'use').map(c => ({ ...c, picked: true })), ...all.filter(c => !s[c.vid])], looked: true, key: true, search: '#' };
+  };
+  const morePics = i => [['Your listing on eBay', ''], ['For sale on eBay', `New ${i.partNo} ${i.name}`], ['For sale on eBay', `${i.name} for ${i.brand || 'many brands'}, ${i.partNo}`], ['Product list at upcitemdb.com', `${i.brand} ${i.partNo} ${i.name}`]].map(([from, title], n) => ({ from, title, pic: drawnPic(n, 320, 320, `<g transform="translate(0 70)">${TOOLS[n % 3]}</g>`) }));
+
   const calls = {
     start: () => ({ items, orders: orders.map(withBox), settings, version: window.PREVIEW_VERSION, update: null }),
     items: () => { kits(); return items; },
@@ -423,6 +433,10 @@
     // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
     // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
     photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico', bigcommerce: 'https://www.bigcommerce.com/favicon.ico' })[store] || null,
+    photos_more: ({ id }) => morePics(get(id)), photo_take: () => real('keeps that picture'),
+    videos_now: ({ id }) => videosOf(id), video_again: ({ id }) => videosOf(id), video_find: ({ id }) => new Promise(r => setTimeout(() => r(videosOf(id)), 500)), video_add: () => real('checks the link with YouTube'), video_open: () => real('opens the video in your browser'),
+    video_set: ({ id, vid, state }) => { const s = vidState[id] ||= {}; for (const k in s) if (s[k] === 'use' && state === 'use') delete s[k]; if (state) s[vid] = state; else delete s[vid]; get(id).video = Object.keys(s).find(k => s[k] === 'use') || ''; return videosOf(id); },
+    video_state: () => ({ linked: false, used: 0, most: 90, woe: '' }), video_link: () => real('checks your key with Google'), video_unlink: () => ({ linked: false, used: 0, most: 90, woe: '' }),
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
     hold_until: ({ ids, day }) => { for (const i of ids) order(i).until = day; send(); }, order_whose: ({ ids, who }) => { for (const i of ids) order(i).whose = who; send(); },

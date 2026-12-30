@@ -58,6 +58,9 @@ pub struct Item {
     /// How many of them are at another address that orders ship from. The rest is at the main one.
     #[serde(skip_deserializing)]
     pub rooms: Vec<crate::rooms::Room>,
+    /// The video that shows how to put it in, when one was picked (videos.rs). Never changed by saving the item.
+    #[serde(skip_deserializing, skip_serializing_if = "String::is_empty")]
+    pub video: String,
 }
 
 /// The columns that version 3 and later added. Older lists get them when they are opened.
@@ -149,6 +152,7 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         care: r.get(26)?,
         kit: vec![],
         rooms: vec![],
+        video: String::new(),
     })
 }
 
@@ -198,7 +202,7 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::books::TABLES,
             crate::parcels::TABLES,
@@ -216,7 +220,8 @@ impl Db {
             crate::returns::TABLES,
             crate::rooms::TABLES,
             crate::programs::TABLES,
-            crate::cartons::TABLES
+            crate::cartons::TABLES,
+            crate::videos::TABLES
         ))?;
         let newer = || -> Result<()> {
             for c in NEWER {
@@ -282,6 +287,7 @@ impl Db {
         let mut v: Vec<Item> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
         self.fill_kits(&mut v)?;
         self.fill_rooms(&mut v)?;
+        self.fill_videos(&mut v)?;
         Ok(v)
     }
 
@@ -289,6 +295,7 @@ impl Db {
         let mut i = self.conn.query_row(&format!("SELECT {COLS} FROM items WHERE id=?"), [id], read).optional()?;
         self.fill_kits(i.as_mut_slice())?;
         self.fill_rooms(i.as_mut_slice())?;
+        self.fill_videos(i.as_mut_slice())?;
         Ok(i)
     }
 
@@ -507,6 +514,7 @@ impl Db {
         for id in ids {
             self.conn.execute("DELETE FROM history WHERE item=?", [id])?;
             self.conn.execute("DELETE FROM items WHERE id=?", [id])?;
+            self.conn.execute("DELETE FROM videos WHERE item=?", [id])?;
             let _ = std::fs::remove_file(crate::photos::file(&self.dir, *id));
         }
         Ok(())

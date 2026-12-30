@@ -12,7 +12,7 @@ const boxWho = (s, b) => s.boxes.length > 1 ? `Box for ${b.name || b.no}, ${b.no
 const toldIn = (s, k) => s.boxes.flatMap(b => (b.told || []).filter(t => t.at === k).map(t => [t, boxWho(s, b)]));
 const moreNotes = n => `<button class="link" data-allnotes="1">And ${n} more. Show them all</button>`;
 // Under a part of the group on the table: how to pack it, and which boxes need something else.
-const underThing = (s, k) => { const l = toldIn(s, k); return careBar(careOf(s.things[k])) + (l.length ? `<ul class="tolds">${l.slice(0, 4).map(x => toldRow(...x)).join('')}${l.length > 4 ? `<li>${moreNotes(l.length - 4)}</li>` : ''}</ul>` : ''); };
+const underThing = (s, k, fit = true) => { const l = toldIn(s, k); return careBar(careOf(s.things[k])) + (fit ? fitLink(s.things[k].item) : '') + (l.length ? `<ul class="tolds">${l.slice(0, 4).map(x => toldRow(...x)).join('')}${l.length > 4 ? `<li>${moreNotes(l.length - 4)}</li>` : ''}</ul>` : ''); };
 // Above the parts: what was written with the orders, with whose it is when there is more than one box.
 const aboutBoxes = s => s.boxes.flatMap(b => { const o = S.orders.find(o => o.id === b.id), who = boxWho(s, b); return [b.note && ['Note', b.note, who, true], o?.said && ['Buyer', o.said, who], o?.gift && ['Gift message', o.gift, who]].filter(Boolean); });
 const aboutRow = ([t, x, who, own]) => `<p class="wrote text${own ? ' own' : ''}">${who ? `<em>${esc(who)}</em>` : ''}<b>${t}:</b> ${own ? esc(x) : `“${esc(x)}”`}</p>`;

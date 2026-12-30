@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SITES: [(&str, &str); 13] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com"), ("wix", "www.wix.com"), ("godaddy", "www.godaddy.com"), ("woo", "woocommerce.com"), ("squarespace", "www.squarespace.com"), ("bigcommerce", "www.bigcommerce.com"), ("magento", "business.adobe.com")];
+const SITES: [(&str, &str); 14] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com"), ("wix", "www.wix.com"), ("godaddy", "www.godaddy.com"), ("woo", "woocommerce.com"), ("squarespace", "www.squarespace.com"), ("bigcommerce", "www.bigcommerce.com"), ("magento", "business.adobe.com"), ("youtube", "www.youtube.com")];
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
 /// One look at a time for each of them.
@@ -96,7 +96,8 @@ pub fn look(store: &str) -> Result<(String, DynamicImage)> {
     if let Some(f) = tried(format!("{base}/apple-touch-icon.png")) {
         return Ok(f);
     }
-    if let Ok((page, html)) = get(&format!("{base}/")) {
+    // YouTube doesn't want programs to read its pages, and its icon is in the usual place anyway.
+    if let Ok((page, html)) = if store == "youtube" { Err(anyhow::anyhow!("Not read.")) } else { get(&format!("{base}/")) } {
         if let Some(f) = named(&page, &String::from_utf8_lossy(&html)).into_iter().take(5).find_map(&mut tried) {
             return Ok(f);
         }

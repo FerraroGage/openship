@@ -35,7 +35,7 @@ const SETTINGS = [
   { key: 'slipPrinter', group: 'Shipping', block: true, label: 'Printer for full sheets', type: 'choice', start: '', options: () => [['', S.printers?.length ? 'The usual printer' : 'No printer found'], ...(S.printers || []).map(p => [p, p]), ['pdf', 'Save as PDF in Downloads']] },
   { key: 'slipShop', group: 'Shipping', block: true, label: 'Name at the top', help: 'Empty means the name that your emails or labels have.', type: 'text', start: '', after: () => seeSlip() },
   { key: 'slipPrices', group: 'Shipping', block: true, label: 'Prices', type: 'switch', start: '0' }, { key: 'slipNumbers', group: 'Shipping', block: true, label: 'Part numbers', type: 'switch', start: '1' },
-  { key: 'slipPlaces', group: 'Shipping', block: true, label: 'Shelf places', type: 'switch', start: '0' }, { key: 'slipCode', group: 'Shipping', block: true, label: 'Code to scan', type: 'switch', start: '1' },
+  { key: 'slipPlaces', group: 'Shipping', block: true, label: 'Shelf places', type: 'switch', start: '0' }, { key: 'slipCode', group: 'Shipping', block: true, label: 'Code to scan', type: 'switch', start: '1' }, { key: 'slipVideo', group: 'Shipping', block: true, label: 'Install video, as a code to scan', type: 'switch', start: '0', words: 'youtube' },
   { key: 'slipNote', group: 'Shipping', block: true, label: 'Message on the packing slip', type: 'text', start: '' },
   { key: 'holdSaid', group: 'Orders and packing', more: true, sub: 'List of orders', label: 'Hold new orders when the buyer wrote something', help: 'Until you’ve read it and take them off hold.', type: 'switch', start: '0', words: 'message note gift' },
   { key: 'fromStock', group: 'Shipping', more: true, sub: 'Postage', label: 'Ship new orders from the address that has the parts', help: 'When the main address doesn’t have all of them. What you or a rule picks stays.', type: 'switch', start: '0', words: 'warehouse building location stock route', when: () => roomsOn() },
@@ -82,6 +82,8 @@ const SETTINGS = [
   { key: 'itemSort', group: 'Products', more: true, label: 'Sort products by', type: 'choice', start: '', words: 'list order', options: () => ITEMSORTS() },
   { key: 'lowAt', group: 'Products', sub: 'Stock', label: 'Running low at', help: 'A part shows up as running low when this many or fewer are left.', type: 'number', min: 0, max: 9999, start: '2', words: 'stock count warning' },
   { key: 'mailShop', group: 'Emails', label: 'Your shop’s name', help: 'How emails sign off. Empty means the name you ship from.', type: 'text', start: '', words: 'signature name' },
+  { key: 'videoMail', group: 'Emails', label: 'Send the video with the shipping mail', help: 'Adds the line “How to install it” with the video that you picked on the part’s page, under Products. Parts without a picked one go without it.', type: 'switch', start: '0', words: 'youtube install how to' },
+  { key: 'videos', group: 'Products', block: true, label: 'Find install videos by itself', help: 'At most 40 searches a day. Google gives 100 for free.', type: 'switch', start: '1', words: 'youtube install' },
   { key: 'scanBeep', group: 'Products', more: true, label: 'Beep when something is scanned', help: 'High for a part it knows, low for one it doesn’t.', type: 'switch', start: '1', words: 'scanner sound delivery count bar code' },
   { key: 'coverDays', group: 'Products', more: true, label: 'Order enough parts for', help: 'The page To order under Products works out how many of each part you need for this long.', unit: 'days', type: 'number', min: 7, max: 365, start: '30', words: 'reorder restock buy report', after: () => { if (['reports', 'reorder'].includes(S.view)) draw(); } },
   { key: 'printer', group: 'Products', sub: 'Product labels', label: 'Product label printer', type: 'choice', start: '', options: () => heardOf(S.printers, 'The usual printer') },
@@ -170,7 +172,7 @@ const bySub = rows => {
   return setList(rows.filter(e => !e.sub)) + subs.map(k => `<h3 class="sub">${k}</h3>${setList(rows.filter(e => e.sub === k))}`).join('');
 };
 // What is under “Advanced” on each page, in a few words.
-const DEEP = { Shipping: 'cover, signatures, limits, usual box', 'Orders and packing': 'the Pack page, blocked buyers, address book', Voice: 'names or short numbers', Listening: `${ALONE ? '' : 'boost, '}tones, words to turn off`, Stores: 'fees, how often it looks, old addresses', Products: 'sorting, beeps, how much to order', Look: 'movement and sizes', Devices: 'what phones may do, the side bar', 'Updates and data': 'how many backups to keep' };
+const DEEP = { Shipping: 'cover, signatures, limits, usual box', 'Orders and packing': 'the Pack page, blocked buyers, address book', Voice: 'names or short numbers', Listening: `${ALONE ? '' : 'boost, '}tones, words to turn off`, Stores: 'fees, how often it looks, old addresses', Products: 'install videos, sorting, how much to order', Look: 'movement and sizes', Devices: 'what phones may do, the side bar', 'Updates and data': 'how many backups to keep' };
 // While something is searched for, everything that was found is in sight.
 const folded = (id, t, note, html, open) => S.sq.trim() ? `<h3 class="sub">${t}</h3>${html}` : fold(id, t, note, html, open);
 // One line for each store: its part of a sale, and what it takes for every order.

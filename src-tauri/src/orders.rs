@@ -746,6 +746,20 @@ impl Db {
     pub fn picture_of(&self, item: i64) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT image FROM lines WHERE item=? AND image<>'' ORDER BY id DESC LIMIT 1", [item], |r| r.get(0)).optional()?)
     }
+
+    /// Every picture that the stores have of a part, the newest first: from its orders, and from its listings on eBay.
+    /// The store, and where the picture is.
+    pub fn pictures_of(&self, item: i64) -> Result<Vec<(String, String)>> {
+        let mut q = self.conn.prepare("SELECT o.store,l.image FROM lines l JOIN orders o ON o.id=l.ord WHERE l.item=? AND l.image<>'' GROUP BY l.image ORDER BY MAX(l.id) DESC LIMIT 6")?;
+        let mut all: Vec<(String, String)> = q.query_map([item], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        for l in self.listings("ebay")?.into_iter().filter(|l| l.item == item) {
+            let at = ("ebay".to_string(), format!("ebay:{}", l.ext.split('/').next().unwrap_or("")));
+            if !all.contains(&at) && all.len() < 8 {
+                all.push(at);
+            }
+        }
+        Ok(all)
+    }
 }
 
 pub const SAMPLES: &str = include_str!("sample.json");
