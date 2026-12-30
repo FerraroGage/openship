@@ -1432,7 +1432,7 @@ mod tests {
         let all = [o(4, line("NOR-341241-BELT", 1)), o(3, line("NOR-991241-PUMP", 2)), o(2, line("NOR-FIXKIT-DRYER-51", 1)), o(1, line("NOR-FIXKIT-DRYER-38", 1))];
         let mut r = Run::sorted(&all, "sku");
         // The same ending would put the wrong part in a box.
-        assert_eq!(r.stops.iter().map(|s| s.things[0].nick.as_str()).collect::<Vec<_>>(), ["341241", "991241", "FIXKIT 272", "FIXKIT 906"]);
+        assert_eq!(r.stops.iter().map(|s| s.things[0].nick.as_str()).collect::<Vec<_>>(), ["341241", "991241", "FIXKIT 38", "FIXKIT 51"]);
         r.by_nick(true);
         r.start();
         assert!(r.last.contains("Three four one two, four one."), "{}", r.last);
