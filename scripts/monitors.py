@@ -103,10 +103,10 @@ try:
     eq("each fills its own monitor", sizes(), want)
     time.sleep(1)
     subprocess.run(["import", "-window", "root", str(out / "all.png")], env=env, stdout=logs, stderr=logs)
-    js("invoke('screens_point').catch(e => { window.why = String(e); })")
+    js("invoke('screens_point').catch(e => { window.pointWhy = String(e); })")
     # The little window only where the app is. The two others show the number themselves.
     eq("the app's monitor gets its number", wait("the number", lambda: len(ask("GET", at + "/window/handles")) == 4, 6), True)
-    eq("without an error", js("return window.why ?? null"), None)
+    eq("without an error", js("return window.pointWhy ?? null"), None)
     time.sleep(.8)
     subprocess.run(["import", "-window", "root", str(out / "numbers.png")], env=env, stdout=logs, stderr=logs)
     time.sleep(3)
