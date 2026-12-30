@@ -36,11 +36,12 @@ pub const SAMPLE: &str = "Group 2 of 5. Three orders, all the same. In each box,
 
 const USUAL: &str = "supertonic:1";
 /// How long an online voice has to begin, in thousandths of a second: at first, and the least and most that it
-/// becomes once it is known how fast this one is. The free model of Fish Audio takes its time.
-const PATIENCE: u64 = 2500;
-const PATIENT: (u64, u64) = (1200, 4500);
-/// How long someone who tries a voice waits for it, or for the reason why it stays quiet.
-const TRYING: Duration = Duration::from_secs(20);
+/// becomes once it is known how fast this one is. The free model of Fish Audio takes its time, and promises nothing.
+const PATIENCE: u64 = 6000;
+const PATIENT: (u64, u64) = (2500, 6000);
+/// How long someone who tries a voice waits for it, or for the reason why it stays quiet. Sentences that are made
+/// ahead get as long. online.rs is done before, also with its second try.
+const TRYING: Duration = Duration::from_secs(40);
 const REST: Duration = Duration::from_secs(300);
 const ROOM: u64 = 200_000_000;
 /// Goes up when sentences are made differently, so that old ones aren't played any more.
@@ -355,6 +356,21 @@ fn name_for(voice: &str, speed: f32, model: &str, text: &str) -> String {
     h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+/// What came over the internet has the service in its name, so that it can go when someone starts over there.
+fn shelf_name(service: &str, voice: &str, speed: f32, model: &str, text: &str) -> String {
+    format!("{service}-{}", name_for(voice, speed, model, text))
+}
+/// Takes the sentences of one service off the disk. Those without a service in their name are from this computer, or
+/// from before version 0.24, and are made again when they are needed.
+pub fn clear_said(p: &Places, service: &str) {
+    for f in std::fs::read_dir(&p.said).into_iter().flatten().flatten() {
+        let n = f.file_name().to_string_lossy().into_owned();
+        if n.starts_with(&format!("{service}-")) || !n.contains('-') {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
 impl Shelf {
     fn get(&self, name: &str) -> Option<(Vec<f32>, i32)> {
         let p = self.dir.join(format!("{name}.pcm"));
@@ -470,14 +486,88 @@ pub struct Booth {
     /// Sentences that are being made at this moment.
     making: Arc<(Mutex<HashSet<Key>>, Condvar)>,
     secrets: Mutex<Secrets>,
-    /// How often an online voice let us down in a row, and until when it is left alone.
-    misses: Mutex<(u32, Option<Instant>)>,
+    trust: Arc<Trust>,
     /// How much louder each online voice has to be.
     gains: Arc<Mutex<Vec<(String, f32)>>>,
     pub rate: AtomicI32,
-    tell: Sender<Ev>,
     ask: Ask,
     patience: Arc<AtomicU64>,
+}
+
+/// How an online voice has been doing.
+struct Trust {
+    now: Mutex<Lately>,
+    tell: Sender<Ev>,
+}
+#[derive(Default)]
+struct Lately {
+    /// How often in a row it let us down.
+    misses: u32,
+    /// Until when it is left alone.
+    until: Option<Instant>,
+    /// It works, but takes too long to begin. Then it still makes what comes next.
+    slow: bool,
+    /// What it said was wrong, which says more than that nothing came in time.
+    why: String,
+}
+
+impl Trust {
+    fn resting(&self, ahead: bool) -> bool {
+        let m = self.now.lock().unwrap();
+        m.until.is_some_and(|u| u > Instant::now()) && !(m.slow && ahead)
+    }
+
+    /// It said no, or broke off. `counted` is for a sentence that was already given up on because it was late.
+    fn failed(&self, service: &str, why: &anyhow::Error, counted: bool) {
+        let mut m = self.now.lock().unwrap();
+        m.why = cut(&why.to_string());
+        if m.until.is_some_and(|u| u > Instant::now()) {
+            // It was only thought to be slow. Now the real reason is there.
+            if m.slow {
+                self.rest(service, &mut m, false);
+            }
+            return;
+        }
+        m.misses += u32::from(!counted);
+        if m.misses >= 3 || why.downcast_ref::<Final>().is_some() {
+            self.rest(service, &mut m, false);
+        }
+    }
+
+    fn late(&self, service: &str, waited: Duration) {
+        let mut m = self.now.lock().unwrap();
+        if m.until.is_some_and(|u| u > Instant::now()) {
+            return;
+        }
+        m.misses += 1;
+        if m.misses >= 3 {
+            let slow = m.why.is_empty();
+            if slow {
+                m.why = format!("{} takes longer than {} seconds to begin.", online::service(service).map_or("The online voice", |s| s.name), waited.as_secs().max(1));
+            }
+            self.rest(service, &mut m, slow);
+        }
+    }
+
+    fn rest(&self, service: &str, m: &mut Lately, slow: bool) {
+        let more = if slow { "A voice on this computer reads what isn't ready yet." } else { "A voice on this computer reads for the next five minutes." };
+        let test = if service == "fish" { " Test Fish Audio under Settings, Voice, shows more." } else { "" };
+        let _ = self.tell.send(Ev::Notice(format!("{} {more}{test}", m.why)));
+        *m = Lately { until: Some(Instant::now() + REST), slow, ..Lately::default() };
+    }
+
+    /// A whole sentence came. `soon` is false when it would have been too late to be heard.
+    fn answered(&self, soon: bool) {
+        let mut m = self.now.lock().unwrap();
+        if m.slow && !soon {
+            return;
+        }
+        // The line on the screen goes away once the online voice is back.
+        if m.until.is_some() {
+            let _ = self.tell.send(Ev::Notice(String::new()));
+        }
+        *m = Lately::default();
+    }
 }
 
 /// Takes a sentence off the list of those that are being made, however that ends.
@@ -501,14 +591,14 @@ impl Booth {
     /// Fails only when no voice at all can start.
     pub fn new(places: Places, tone: &Tone, tell: Sender<Ev>) -> Result<Booth> {
         let shelf = Shelf { dir: places.said.clone(), room: ROOM, used: Mutex::default() };
-        let b = Booth { places, local: Mutex::default(), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: online::speak, patience: Arc::new(PATIENCE.into()) };
+        let b = Booth { places, local: Mutex::default(), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), trust: Trust { now: Mutex::default(), tell }.into(), gains: Default::default(), rate: 24000.into(), ask: online::speak, patience: Arc::new(PATIENCE.into()) };
         let first = if local(&tone.voice) { &tone.voice } else { &tone.spare };
         if let Err(e) = b.engine(&engine_of(first)) {
             if engine_of(first) == "supertonic" {
                 return Err(e);
             }
             b.engine("supertonic")?;
-            let _ = b.tell.send(Ev::Notice(e.to_string()));
+            let _ = b.trust.tell.send(Ev::Notice(e.to_string()));
         }
         Ok(b)
     }
@@ -532,37 +622,35 @@ impl Booth {
         Ok(all.back().unwrap().1.clone())
     }
 
-    fn resting(&self) -> bool {
-        self.misses.lock().unwrap().1.is_some_and(|u| u > Instant::now())
-    }
-
-    fn missed(&self, service: &str, why: &anyhow::Error) {
-        let mut m = self.misses.lock().unwrap();
-        if m.1.is_some_and(|u| u > Instant::now()) {
-            return;
-        }
-        m.0 += 1;
-        let last = why.downcast_ref::<Final>();
-        if m.0 >= 3 || last.is_some() {
-            *m = (0, Some(Instant::now() + REST));
-            let name = online::service(service).map_or("The online voice", |s| s.name);
-            let why = last.map_or_else(|| format!("{name} is too slow or isn't answering."), |f| f.0.clone());
-            let _ = self.tell.send(Ev::Notice(format!("{} A voice on this computer reads for the next five minutes.", cut(&why))));
-        }
-    }
-
-    fn answered(&self) {
-        let mut m = self.misses.lock().unwrap();
-        // The line on the screen goes away once the online voice is back.
-        if m.1.take().is_some() {
-            let _ = self.tell.send(Ev::Notice(String::new()));
-        }
-        m.0 = 0;
-    }
-
     /// Someone picked a voice or changed a key, so the last trouble no longer says anything.
     pub fn forgive(&self) {
-        *self.misses.lock().unwrap() = (0, None);
+        *self.trust.now.lock().unwrap() = Lately::default();
+    }
+
+    /// Starts over with one service: what it said, how loud it was and how long it took are gone.
+    pub fn forget(&self, service: &str) {
+        let own = format!("{service}:");
+        self.fresh.lock().unwrap().retain(|f| !f.0 .0.starts_with(&own));
+        self.gains.lock().unwrap().retain(|g| !g.0.starts_with(&own));
+        self.patience.store(PATIENCE, SeqCst);
+        *self.shelf.used.lock().unwrap() = None;
+        self.forgive();
+    }
+
+    /// Takes in sound that an online voice made for a test, so that it is what is heard next. False when it is silent.
+    pub fn take(&self, s: &str, t: &Tone, sound: &[f32]) -> bool {
+        let (service, _) = halves(&t.voice);
+        let mut change = Stretch::new(t.speed, online::RATE);
+        let mut all = change.add(sound);
+        all.extend(change.end());
+        let a = finish(&all, online::RATE);
+        if a.is_empty() {
+            return false;
+        }
+        let key = (format!("{} {:.2} {}", t.voice, t.speed, if service == "fish" { t.model.as_str() } else { "" }), s.to_string());
+        self.fresh.lock().unwrap().retain(|f| f.0 != key);
+        keep(&self.fresh, key, Arc::new(resample(&a, online::RATE, self.rate.load(SeqCst))));
+        true
     }
 
     /// Makes one sentence and hands it to `on` in pieces, as early as there are any. `on` gives back false once
@@ -626,7 +714,7 @@ impl Booth {
             std::thread::spawn(move || {
                 let model = if service == "fish" { t.model.as_str() } else { "" };
                 let key = (format!("{} {:.2} {model}", t.voice, t.speed), s.clone());
-                let name = name_for(&t.voice, t.speed, model, &s);
+                let name = shelf_name(&service, &t.voice, t.speed, model, &s);
                 let mine = match b.before(&key, Some(&name), TRYING, &mut |_| true) {
                     Ok(_) => return to.send((n, Ok(None))),
                     Err(m) => m,
@@ -639,7 +727,7 @@ impl Booth {
                 });
                 sound.extend(change.end());
                 let a = finish(&sound, online::RATE);
-                let r = r.and_then(|()| if a.is_empty() { Err(anyhow::anyhow!("Only silence came back.")) } else { Ok(first) });
+                let r = r.and_then(|()| if a.is_empty() { Err(anyhow::anyhow!("Only silence came back. Try another voice.")) } else { Ok(first) });
                 if r.is_ok() {
                     keep(&b.fresh, key, Arc::new(resample(&a, online::RATE, b.rate.load(SeqCst))));
                     b.shelf.put(&name, &a, online::RATE);
@@ -657,7 +745,7 @@ impl Booth {
         if let Some(d) = took {
             self.patience.store((d.as_millis() as u64 * 3 / 2 + 300).clamp(PATIENT.0, PATIENT.1), SeqCst);
         }
-        self.answered();
+        self.trust.answered(true);
         Ok(took)
     }
 
@@ -692,13 +780,13 @@ impl Booth {
         let (service, voice) = halves(&t.voice);
         let model = if service == "fish" { t.model.as_str() } else { "" };
         let key = (format!("{} {:.2} {model}", t.voice, t.speed), s.to_string());
-        let name = name_for(&t.voice, t.speed, model, s);
+        let name = shelf_name(service, &t.voice, t.speed, model, s);
         let patience = Duration::from_millis(self.patience.load(SeqCst));
-        let mine = match self.before(&key, Some(&name), if ahead { Duration::from_secs(20) } else { patience }, on) {
+        let mine = match self.before(&key, Some(&name), if ahead { TRYING } else { patience }, on) {
             Ok(done) => return done,
             Err(m) => m,
         };
-        if self.resting() {
+        if self.trust.resting(ahead) {
             return false;
         }
         let Some(pace) = online::service(service).map(|x| x.pace(t.speed, &t.model)) else { return false };
@@ -707,7 +795,7 @@ impl Booth {
         let (shelf, fresh, gains) = (self.shelf.clone(), self.fresh.clone(), self.gains.clone());
         let (service, voice, model, text, key2, tone) = (service.to_string(), voice.to_string(), t.model.clone(), spoken(s), key, t.voice.clone());
         let left = t.speed / pace;
-        let (name_of, ask, learnt) = (service.clone(), self.ask, self.patience.clone());
+        let (name_of, ask, learnt, trust) = (service.clone(), self.ask, self.patience.clone(), self.trust.clone());
         std::thread::spawn(move || {
             let mut change = Stretch::new(left, online::RATE);
             let mut all: Vec<f32> = vec![];
@@ -720,15 +808,17 @@ impl Booth {
                 let _ = to.send(Ok(p));
             };
             let r = ask(&service, &voice, &model, &text, pace, &mut |p| one(change.add(&p)));
+            // When nobody waits any more, why it went wrong still counts.
+            let bad = |e: anyhow::Error| if let Err(std::sync::mpsc::SendError(Err(e))) = to.send(Err(e)) { trust.failed(&service, &e, true) };
             if let Err(e) = r {
-                let _ = to.send(Err(e));
+                bad(e);
                 return drop(mine);
             }
             one(change.end());
             let loud = edges(&all, online::RATE).map_or(0.0, |(a, b)| loudness(&all[a..b], online::RATE));
             let a = finish(&all, online::RATE);
             if a.is_empty() {
-                let _ = to.send(Err(anyhow::anyhow!("Nothing but silence came back.")));
+                bad(anyhow::anyhow!("{} sent only silence.", online::service(&service).map_or("The online voice", |s| s.name)));
                 return drop(mine);
             }
             {
@@ -748,11 +838,13 @@ impl Booth {
         let shape = |s: &[f32], end: bool| turn.as_ref().map_or_else(|| s.to_vec(), |t| t.resample(s, end));
         let begun = Instant::now();
         let mut heard = false;
+        let mut first = None;
         loop {
             // Once it has started, a gap may be longer: what already came is still playing.
-            let wait = if ahead { Duration::from_secs(20) } else if heard { Duration::from_secs(3) } else { patience.saturating_sub(begun.elapsed()) };
+            let wait = if ahead { TRYING } else if heard { Duration::from_secs(3) } else { patience.saturating_sub(begun.elapsed()) };
             match parts.recv_timeout(wait) {
                 Ok(Ok(p)) => {
+                    first.get_or_insert_with(|| begun.elapsed());
                     if ahead {
                         continue;
                     }
@@ -766,18 +858,18 @@ impl Booth {
                     }
                 }
                 Ok(Err(e)) => {
-                    self.missed(&name_of, &e);
+                    self.trust.failed(&name_of, &e, false);
                     return false;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    self.answered();
+                    self.trust.answered(first.unwrap_or_default() < Duration::from_millis(PATIENT.1));
                     if !ahead {
                         on(&shape(&live.end(online::RATE), true));
                     }
                     return true;
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    self.missed(&name_of, &anyhow::anyhow!("late"));
+                    self.trust.late(&name_of, patience);
                     return false;
                 }
             }
@@ -1058,7 +1150,8 @@ mod tests {
         match voice {
             "late" => std::thread::sleep(Duration::from_millis(1500)),
             "wrong-key" => bail!(Final("The key is wrong.".into())),
-            "broken" => bail!("no"),
+            "broken" => bail!("It said no."),
+            "late-no" => { std::thread::sleep(Duration::from_millis(1400)); bail!("It said no, late.") }
             _ => {}
         }
         for p in hum(400.0, 0.6).chunks(1200) {
@@ -1071,7 +1164,7 @@ mod tests {
         let (tell, news) = channel();
         let shelf = Shelf { dir: dir.join("said"), room: ROOM, used: Mutex::default() };
         let fake: (String, Arc<dyn Engine>) = ("supertonic".into(), Arc::new(Fake));
-        (Booth { places: Places::of(dir), local: Mutex::new([fake].into()), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), misses: Mutex::default(), gains: Default::default(), rate: 24000.into(), tell, ask: pretend, patience: Arc::new(1200.into()) }, news)
+        (Booth { places: Places::of(dir), local: Mutex::new([fake].into()), shelf: shelf.into(), fresh: Default::default(), making: Default::default(), secrets: Mutex::default(), trust: Trust { now: Mutex::default(), tell }.into(), gains: Default::default(), rate: 24000.into(), ask: pretend, patience: Arc::new(1200.into()) }, news)
     }
     fn heard(b: &Booth, s: &str, t: &Tone) -> (Vec<f32>, Duration) {
         let (mut all, mut first, at) = (vec![], None, Instant::now());
@@ -1147,9 +1240,9 @@ mod tests {
         for s in ["One.", "Two."] {
             assert!(pitch(&heard(&b, s, &online_tone("broken")).0) < 250.0);
         }
-        assert!(news.try_recv().is_err() && !b.resting());
+        assert!(news.try_recv().is_err() && !b.trust.resting(false));
         heard(&b, "Three.", &online_tone("broken"));
-        assert!(matches!(news.try_recv(), Ok(Ev::Notice(t)) if t.contains("Fish Audio") && t.contains("five minutes")) && b.resting());
+        assert!(matches!(news.try_recv(), Ok(Ev::Notice(t)) if t.starts_with("It said no.") && t.contains("Test Fish Audio") && t.contains("five minutes")) && b.trust.resting(true));
         // Now it isn't even asked, and says nothing more about it.
         let n = SENT.lock().unwrap().iter().filter(|s| *s == "Never sent.").count();
         assert!(pitch(&heard(&b, "Never sent.", &online_tone("good-2")).0) < 250.0);
@@ -1162,6 +1255,57 @@ mod tests {
         assert!(matches!(news.try_recv(), Ok(Ev::Notice(t)) if t.starts_with("The key is wrong.")));
     }
 
+    #[test]
+    fn a_slow_one_still_makes_what_comes_next() {
+        let d = tempfile::tempdir().unwrap();
+        let (b, news) = booth(d.path());
+        for s in ["One.", "Two.", "Three."] {
+            b.patience.store(200, SeqCst);
+            assert!(pitch(&heard(&b, s, &online_tone("late")).0) < 250.0);
+        }
+        assert!(matches!(news.try_recv(), Ok(Ev::Notice(t)) if t.starts_with("Fish Audio takes longer than") && t.contains("isn't ready yet")));
+        assert!(b.trust.resting(false) && !b.trust.resting(true));
+        // Made ahead, it is this voice again, and that it came soon enough ends the rest.
+        b.make("Four.", &online_tone("late"), true, &mut |_| false);
+        assert!(matches!(news.try_recv(), Ok(Ev::Notice(t)) if t.is_empty()) && !b.trust.resting(false));
+        assert!(pitch(&heard(&b, "Four.", &online_tone("late")).0) > 350.0);
+    }
+
+    #[test]
+    fn the_real_reason_counts_also_when_it_comes_late() {
+        let d = tempfile::tempdir().unwrap();
+        let (b, news) = booth(d.path());
+        for s in ["One.", "Two.", "Three."] {
+            b.patience.store(100, SeqCst);
+            heard(&b, s, &online_tone("late-no"));
+        }
+        // All three were only late so far.
+        assert!(matches!(news.recv_timeout(Duration::from_millis(100)), Ok(Ev::Notice(t)) if t.contains("takes longer")));
+        assert!(matches!(news.recv_timeout(Duration::from_secs(4)), Ok(Ev::Notice(t)) if t.starts_with("It said no, late.")));
+        assert!(b.trust.resting(true));
+    }
+
+    #[test]
+    fn starting_over_leaves_nothing_of_it() {
+        let d = tempfile::tempdir().unwrap();
+        let (b, _news) = booth(d.path());
+        heard(&b, "In each box, one belt.", &online_tone("good-4"));
+        std::thread::sleep(Duration::from_millis(100));
+        let said = d.path().join("said");
+        for n in ["eleven-00.pcm", "00ff.pcm"] {
+            std::fs::write(said.join(n), "x").unwrap();
+        }
+        clear_said(&b.places, "fish");
+        b.forget("fish");
+        assert_eq!(std::fs::read_dir(&said).unwrap().flatten().map(|f| f.file_name().into_string().unwrap()).collect::<Vec<_>>(), ["eleven-00.pcm"]);
+        assert!(b.fresh.lock().unwrap().is_empty() && b.gains.lock().unwrap().is_empty());
+        // The sound of a test is what is heard next, without asking again.
+        let mut b = b;
+        b.ask = |_, _, _, _, _, _| panic!("asked again");
+        assert!(b.take(online::TEST, &online_tone("good-4"), &hum(400.0, 1.0)) && !b.take("x", &online_tone("good-4"), &[0.0; 9000]));
+        assert!(pitch(&heard(&b, online::TEST, &online_tone("good-4")).0) > 350.0);
+    }
+
     /// Needs scripts/standins.py running, OPENSHIP_WEB=http://127.0.0.1:9911 and OPENSHIP_KEYS=<empty folder>.
     #[test]
     #[ignore]
@@ -1170,12 +1314,12 @@ mod tests {
         let (mut b, news) = booth(d.path());
         b.ask = online::speak;
         for s in &online::ALL {
-            assert!(online::link(s.id, "wrong").unwrap_err().to_string().contains("doesn't accept the key"));
-            assert!(online::search(s.id, "calm", "", 1).is_err() && !s.linked());
+            assert!(online::link(s.id, "wrong").unwrap_err().to_string().contains("key"));
+            assert!(online::search(s.id, "calm", "", 1).is_err() && s.ending().is_none());
             online::link(s.id, "good").unwrap();
             let all = online::search(s.id, "", "", 1).unwrap();
             let one = online::search(s.id, "calm", "", 1).unwrap();
-            assert!(all.len() == 4 && one.len() == 1 && s.linked(), "{all:?}");
+            assert!(all.len() == 4 && one.len() == 1 && s.ending().is_some(), "{all:?}");
             assert_eq!(online::name_of(s.id, &one[0].id).unwrap().0, "Calm reader");
             assert!(online::name_of(s.id, "0123456789abcdef0123").unwrap_err().to_string().contains("doesn't know"));
             // The free Fish voice has one speed, so the rest is made up for here.
@@ -1187,6 +1331,7 @@ mod tests {
                 assert!(pitch(&a) > 250.0, "{}", pitch(&a));
             }
             let slow = Tone { voice: format!("{}:{}", s.id, all[1].id), ..t.clone() };
+            b.patience.store(1000, SeqCst);
             assert!(pitch(&heard(&b, "Late one.", &slow).0) < 250.0);
             online::unlink(s.id).unwrap();
         }

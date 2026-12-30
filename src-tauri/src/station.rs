@@ -1005,6 +1005,79 @@ pub fn try_voice(app: &AppHandle, voice: &str) -> Result<Option<u64>> {
     Ok(took.map(|d| d.as_millis() as u64))
 }
 
+/// A key or a voice changed, so what was wrong before says nothing any more.
+pub fn forgive(app: &AppHandle) {
+    let s = st(app);
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.forgive();
+        s.station.trouble.lock().unwrap().clear();
+    }
+    retone(app);
+    show(app);
+}
+
+/// Starts over with an online service: nothing that it said is kept.
+pub fn forget_said(app: &AppHandle, service: &str) {
+    let s = st(app);
+    crate::voices::clear_said(&Places::of(&s.dir), service);
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.booth().forget(service);
+    };
+}
+
+/// Tests Fish Audio line by line, and shows each line as soon as it is known. The last one is that it can be heard.
+pub fn check_fish(app: &AppHandle, voice: &str) -> Vec<crate::online::Step> {
+    use crate::online::{check, Step, TEST};
+    let s = st(app);
+    let base = tone(&s);
+    let mut all = vec![];
+    let mut add = |x: Step| {
+        let _ = app.emit("checked", &x);
+        all.push(x);
+    };
+    if let Some((id, sound)) = check(voice.strip_prefix("fish:").unwrap_or(""), &base.model, &mut add) {
+        let what = "Your speakers";
+        let t = Tone { voice: format!("fish:{id}"), ..base };
+        add(match played(app, TEST, t, &sound) {
+            Ok(()) => Step::new(what, "yes", "It was played. If you didn't hear it, pick other speakers below."),
+            Err(e) => Step::new(what, "no", e.to_string()),
+        });
+    }
+    all
+}
+fn played(app: &AppHandle, text: &str, t: Tone, sound: &[f32]) -> Result<()> {
+    let s = st(app);
+    if s.station.voice.lock().unwrap().is_none() {
+        voice_on(app, false)?;
+    }
+    let end = Instant::now() + std::time::Duration::from_secs(15);
+    let wait = |want: bool| {
+        while s.station.speaking.load(SeqCst) != want {
+            if Instant::now() > end {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        true
+    };
+    // Whatever is being said stops first. Then the sentence has to begin, and come to its end.
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.hush();
+    }
+    wait(false);
+    if let Some(v) = &*s.station.voice.lock().unwrap() {
+        v.forgive();
+        v.booth().take(text, &t, sound);
+        v.say(text, t);
+    }
+    s.station.trouble.lock().unwrap().clear();
+    if !(wait(true) && wait(false)) {
+        anyhow::bail!("The sound is here, but your speakers don't play it. Pick other ones below, and test those.");
+    }
+    show(app);
+    Ok(())
+}
+
 /// Something asked for from another device. It can do everything here except pay, also when Settings allow
 /// buying without asking.
 pub fn far(app: &AppHandle, f: impl FnOnce(&mut Run) -> Vec<Do>) {

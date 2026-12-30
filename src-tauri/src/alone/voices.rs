@@ -21,10 +21,11 @@ pub fn local(_: &str) -> bool {
 pub struct Tone {
     pub voice: String,
     pub speed: f32,
+    pub model: String,
 }
 impl Tone {
     pub fn new(_: &str, speed: f32, _: &str, _: &str) -> Tone {
-        Tone { voice: "own".into(), speed }
+        Tone { voice: "own".into(), speed, model: String::new() }
     }
 }
 
@@ -53,7 +54,12 @@ impl Booth {
     pub fn fetch(&self, _: Vec<String>, _: &Tone) -> Result<Option<Duration>> {
         Ok(None)
     }
+    pub fn forget(&self, _: &str) {}
+    pub fn take(&self, _: &str, _: &Tone, _: &[f32]) -> bool {
+        false
+    }
 }
+pub fn clear_said(_: &Places, _: &str) {}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct One {

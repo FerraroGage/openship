@@ -402,16 +402,28 @@ Under **Settings, Voice**, press the arrow next to a voice to listen, and press 
 
 - **Get 8 that sound more like a person** downloads them, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
 - **Add from a file** takes any [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en) in English. Download its `.onnx` and `.onnx.json` files into one folder, and pick the `.onnx` file. Its MODEL_CARD says what it may be used for, and some are not for business.
-- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there and copy it right away, because the whole key shows only once. It starts with `sk-fish-`, and it has to be allowed to make speech (`tts:write`). Paste it in that tab. It's checked, and then it connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick women or men and a style such as Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
+- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there and copy it right away, because the whole key shows only once. It starts with `sk-fish-`, and it has to be allowed to make speech (`tts:write`) and to read voices (`models:read`). Paste it in that tab. It's checked, and then it connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick women or men and a style such as Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
 - **Others** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
 
 Prices and terms are from December 2026. Look at each site before you count on them.
 
-With an online voice, what to pack is sent to that service to be read out. A sentence with a buyer's name, address or order number is never sent. A voice on your computer says it. The same voice steps in when an online one takes longer than about a second to begin. After three times in a row it takes over for five minutes, and the Pack page says so.
+With an online voice, what to pack is sent to that service to be read out. A sentence with a buyer's name, address or order number is never sent. A voice on your computer says it. The same voice steps in when an online one takes longer than a few seconds to begin. After three times in a row, the voice on your computer takes over for five minutes, and the Pack page says why. If the online one is only slow, it still makes the sentences that come next, so you often hear it anyway.
 
 Sentences are kept on your computer, up to 200 MB, so that the same words start at once the next time and aren't paid for twice. Those about a buyer are not kept.
 
 The quick voices are Supertonic 3 (MIT license) and the eight others are Kokoro (Apache 2.0). Both may be used for business. The list of how words sound comes from Misaki (Apache 2.0).
+
+### When Fish Audio doesn't answer
+
+Open **Settings, Voice, Fish Audio** and press **Test Fish Audio**. It checks one thing after the other and shows each as a line: the internet address, your key, whether the key may make speech, what it costs, the voice, a test sentence with how long it took, and your speakers. The first line that is wrong says what to do. **Copy what happened** copies it as text. Your key isn't in it.
+
+- **It doesn't know the key**: the key is incomplete or was deleted there. Press **Change the key** and paste a new one. The old key stays until the new one works.
+- **The key isn't allowed to make speech**: make a new key there with `tts:write`, and with `models:read` so that voices can be looked up. A **Classic** key may do both.
+- **No credit**: Paid needs API credit. Credit for the app on their website doesn't count. A key can have a limit on spending of its own too.
+- **Nothing came back in time**: the free model is the same one, without a promise on how fast it is. OpenShip asks a second time by itself. It never changes from Free to Paid.
+- **It can't be reached, or a web page came back**: a firewall, an antivirus program, a VPN, a web filter or the sign-in page of a Wi-Fi is in the way.
+
+Under **Key and connection** you see the last four characters of your key. **Forget the key** takes it off this computer and keeps your list of voices for the next key. **Start over with Fish Audio** also removes the voices you added, the model you picked and the sentences that were kept. A voice on your computer reads from then on. Neither changes anything in your account there. For ElevenLabs and Cartesia, **Change the key** and **Forget the key** are under **Others, Add or change**.
 
 ## New orders while you pack
 

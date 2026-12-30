@@ -25,10 +25,12 @@ const byWho = (list, row = oneVoice) => {
   return WHOS.map(([k, t]) => part(k, t)).join('') + part('', 'Not sorted yet', '<p class="dim sm">Listen to one, then press Woman or Man to put it in its place.</p>');
 };
 // Three places to look: this computer, Fish Audio, and the other services. Each one keeps to its own tab.
-S.vtab = ''; S.fish = { q: '', who: '', tag: '', found: null, page: 1, more: false, busy: false, bad: '' };
+S.vtab = '';
+const FISH0 = () => ({ q: '', who: '', tag: '', found: null, page: 1, more: false, busy: false, bad: '', change: false, steps: null, testing: false });
+S.fish = FISH0();
 const fromWhere = id => { const k = id.split(':')[0]; return k === 'fish' ? 'fish' : OTHERS.includes(k) ? 'more' : 'pc'; };
 const voiceTab = () => S.vtab || fromWhere(S.voices.voice);
-const allVoices = () => S.voices.groups.flatMap(g => g.voices);
+const allVoices = () => S.voices.groups.filter(g => g.linked).flatMap(g => g.voices);
 const TAGS = [['', 'Any'], ['calm', 'Calm'], ['deep', 'Deep'], ['energetic', 'Lively'], ['british', 'British']];
 const TAGFOR = { woman: 'female', man: 'male' };
 const moreBar = () => S.gotMore && S.got ? `<div class="vfrom"><p><b>Getting more voices</b></p><div class="bar"><i id="gotbar" style="width:${S.got[0] / S.got[1] * 100}%"></i></div><div class="split"><p class="dim sm" id="gottext">${Math.round(S.got[0] / 1e6)} of ${Math.round(S.got[1] / 1e6)} MB</p><button class="btn" data-stopget>Stop</button></div></div>` : '';
@@ -45,21 +47,28 @@ const fishList = () => {
   const f = S.fish, both = !f.q && f.who && f.tag, have = new Set(groupOf('fish').voices.map(v => v.id)), left = (f.found || []).filter(v => !have.has(`fish:${v.id}`) && (!both || v.who === f.who)), fresh = left.length ? sortedFound(left) : '';
   return `${f.bad ? `<p class="warn" style="margin-top:12px">${esc(f.bad)}</p>` : ''}${f.found ? (fresh ? fresh : f.busy ? '' : `<p class="empty">${f.found.length && !both ? 'You have all of these already.' : 'No voice like that here.'}</p>`) : ''}${f.busy ? '<p class="dim sm" style="margin-top:10px">Looking…</p>' : f.more ? '<div class="acts"><button class="btn" data-fishmore>Show more</button></div>' : ''}`;
 };
+// The test goes line by line, and each one comes as soon as it is known. The text to copy never has the key in it.
+const fishSteps = () => { const f = S.fish; return f.steps ? `<ul class="fsteps">${f.steps.map(t => `<li class="st-${t.how}">${t.how === 'maybe' ? '<b class="q" aria-hidden="true">?</b>' : icon(t.how === 'yes' ? 'check' : 'close')}<span><b>${esc(t.what)}</b> ${esc(t.text)}</span></li>`).join('')}</ul>${f.testing ? '<p class="dim sm" role="status">Testing…</p>' : f.steps.length ? '<div class="acts"><button class="btn" data-fishcopy>Copy what happened</button></div>' : ''}` : ''; };
+const fishTold = () => [`OpenShip ${S.version}, test of Fish Audio, ${new Date().toLocaleString()}`, `Picked: ${(FISHES.find(f => f[0] === S.settings.fishModel) || FISHES[0])[1]}`, ...S.fish.steps.map(t => `${{ yes: 'OK', no: 'WRONG', maybe: 'NOT SURE' }[t.how]}  ${t.what}: ${t.text}${t.more ? ` (${t.more})` : ''}`)].join('\n');
+const fishKeyBox = () => { const f = S.fish; return `<div class="f vfind"><label for="fishkey">Key</label><input id="fishkey" type="password" placeholder="Paste the key" autocomplete="off"><button class="btn" data-fishlink${f.busy ? ' disabled' : ''}>${f.busy ? 'Checking…' : 'Connect'}</button></div>`; };
+const fishKeys = g => { const f = S.fish; return `<div class="vfrom next" id="fishkeys"><div class="split"><p><b>Key and connection</b> <span class="dim sm">Your key ends in <b>${esc(g.ending || '')}</b>.</span></p><button class="btn go" data-fishtest${f.testing ? ' disabled' : ''}>Test Fish Audio</button></div><div id="fishsteps">${fishSteps()}</div>
+    ${f.change ? `${fishKeyBox()}<p class="dim sm" style="margin-top:8px">The key from before stays until the new one works. <button class="link" data-page="fish">Make a key</button></p>${f.bad ? `<p class="warn" style="margin-top:12px">${esc(f.bad)}</p>` : ''}` : ''}
+    <div class="acts">${f.change ? '<button class="btn" data-fishchange="">Keep the old key</button>' : '<button class="btn" data-fishchange="1">Change the key</button>'}<button class="btn" data-fishforget>Forget the key</button><button class="btn" data-fishover>Start over with Fish Audio</button></div></div>`; };
 const fishTab = () => {
   const g = groupOf('fish'), now = S.settings.fishModel || FISHES[0][0], f = S.fish;
   if (!g.linked) return `<p class="dim" style="margin-top:12px">Thousands of voices that sound like people, with a free key of your own.</p>
     <ol class="how"><li><span>Open Fish Audio, sign up for free and make a key. <button class="btn go" data-page="fish">Open Fish Audio</button></span></li><li><span>Copy the key and paste it here. It connects by itself.</span></li></ol>
-    <div class="f vfind"><label for="fishkey">Key</label><input id="fishkey" type="password" placeholder="Paste the key" autocomplete="off"><button class="btn" data-fishlink${f.busy ? ' disabled' : ''}>${f.busy ? 'Checking…' : 'Connect'}</button></div>${f.bad ? `<p class="warn" style="margin-top:12px">${esc(f.bad)}</p>` : ''}
+    ${fishKeyBox()}${f.bad ? `<p class="warn" style="margin-top:12px">${esc(f.bad)}</p>` : ''}
     <p class="dim sm" style="margin-top:12px">${FISHES[0][2]} The paid model is for that. Under 18, you need a parent’s permission there.</p>`;
-  return `${g.voices.length ? `<h3 class="vhead">Yours</h3>${byWho(g.voices)}` : ''}
+  return `${S.told && !S.told.ok ? '<div class="acts"><button class="btn go" data-fishtest>Test Fish Audio</button></div>' : ''}${g.voices.length ? `<h3 class="vhead">Yours</h3>${byWho(g.voices)}` : ''}
     <div class="vfrom${g.voices.length ? ' next' : ''}"><p><b>Add one</b> <span class="dim sm">The arrow plays it. Press the name to use it.</span></p>
     <input id="fishq" type="search" placeholder="Search, or paste a voice’s link" aria-label="Search, or paste a voice’s link" value="${esc(f.q)}" autocomplete="off" spellcheck="false">
     <div class="vpick"><span class="dim sm">Who</span><div class="chips" role="group" aria-label="Women or men">${[['', 'All'], ...WHOS].map(([k, n]) => `<button data-fishwho="${k}" aria-pressed="${!f.q && f.who === k}">${n}</button>`).join('')}</div><span class="dim sm">Style</span><div class="chips" role="group" aria-label="Style">${TAGS.map(([k, n]) => `<button data-fishtag="${k}" aria-pressed="${!f.q && f.tag === k}">${n}</button>`).join('')}</div></div><div id="fishlist">${fishList()}</div></div>
     <div class="vcost">${FISHES.map(([k, t, w]) => `<div class="ck"><input type="radio" name="fishmodel" id="fm-${k}" value="${k}"${now === k ? ' checked' : ''}><label for="fm-${k}"><b>${t}</b> <span class="dim sm">${w}</span></label></div>`).join('')}</div>
-    ${S.told && !S.told.ok && /key/.test(S.told.text) ? '<div class="acts"><button class="btn go" data-unfish>Put in another key</button></div>' : ''}<p class="dim sm" style="margin-top:10px">${SENT} Voices there are made by its users, so pick one whose owner agreed to it. <button class="link" data-unfish>Remove the key</button></p>`;
+    ${fishKeys(g)}<p class="dim sm" style="margin-top:14px">${SENT} Voices there are made by its users, so pick one whose owner agreed to it.</p>`;
 };
 const SENT = 'What to pack is sent there to be read out. Sentences with a buyer’s name, address or order number never are: a voice on this computer says those, and steps in when the internet is slow.';
-const moreVoices = () => OTHERS.map(k => { const g = groupOf(k); return `<div class="vfrom"><div class="split"><p><b>${FROM[k][0]}</b> <span class="dim sm">${FROM[k][1]}</span></p><button class="btn" data-service="${k}">${g.linked ? 'Add or change' : 'Connect'}</button></div>${g.voices.length ? byWho(g.voices) : ''}</div>`; }).join('');
+const moreVoices = () => OTHERS.map(k => { const g = groupOf(k); return `<div class="vfrom"><div class="split"><p><b>${FROM[k][0]}</b> <span class="dim sm">${FROM[k][1]}</span></p><button class="btn" data-service="${k}">${g.linked ? 'Add or change' : 'Connect'}</button></div>${g.linked && g.voices.length ? byWho(g.voices) : ''}</div>`; }).join('');
 const voiceList = () => {
   const tab = voiceTab(), now = allVoices().find(v => v.id === S.voices.voice);
   return `<h3>Voices</h3><p class="dim" style="margin-top:2px">${now ? `<b style="color:var(--ink)">${esc(now.name)}</b> reads to you now. ` : ''}Press the arrow to listen, and a name to pick it.</p>
@@ -79,12 +88,14 @@ const foundRow = v => { const id = `${S.dialog.which}:${v.id}`, has = groupOf(S.
 const findStep = d => `<div class="f vfind"><label for="k-find">Find by name</label><input id="k-find" data-key="find" value="${esc(d.typed.find || '')}" placeholder="Leave empty to see some" autocomplete="off" spellcheck="false"><button class="btn go" data-findvoice${d.busy ? ' disabled' : ''}>Search</button></div>
   ${d.found ? `<div class="rows vfound">${d.found.map(foundRow).join('') || `<p class="empty">No voice is called that.</p>`}</div>` : ''}
   <div class="f vfind"><label for="k-paste">Voice ID</label><input id="k-paste" data-key="paste" value="${esc(d.typed.paste || '')}" placeholder="Paste the ID of a voice" autocomplete="off" spellcheck="false"><button class="btn" data-pastevoice${d.busy ? ' disabled' : ''}>Add</button></div>`;
+D.fishover = () => `<h2>Start over with Fish Audio?</h2><p style="margin-top:6px">This takes away your key, the voices you added, the model you picked and the sentences that were kept. A voice on this computer reads to you until you connect again. Nothing changes in your account at Fish Audio.</p>
+  <div class="acts"><button class="btn go" data-fishreset>Start over</button><button class="btn" data-shut>Cancel</button></div>`;
 D.service = d => {
-  const linked = groupOf(d.which).linked;
+  const g = groupOf(d.which), linked = g.linked && !d.change;
   return `<h2>${FROM[d.which][0]}</h2><p class="dim" style="margin-top:6px">${SENT}</p><p class="sm" style="margin-top:8px">${COSTS[d.which]}</p>
-  ${linked ? findStep(d) : keyStep(d)}
+  ${linked ? `<p class="dim sm" style="margin-top:8px">Your key ends in <b>${esc(g.ending || '')}</b>.</p>${findStep(d)}` : keyStep(d)}
   ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}
-  <div class="acts">${linked ? '<button class="btn" data-shut>Done</button><span class="grow"></span><button class="btn" data-unservice>Remove the key</button>' : `<button class="btn go" data-linkservice${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : 'Connect'}</button><button class="btn" data-shut>Cancel</button>`}</div>`;
+  <div class="acts">${linked ? '<button class="btn" data-shut>Done</button><span class="grow"></span><button class="btn" data-changeservice>Change the key</button><button class="btn" data-unservice>Forget the key</button>' : `<button class="btn go" data-linkservice${d.busy ? ' disabled' : ''}>${d.busy ? 'Checking…' : 'Connect'}</button><button class="btn" data-shut>Cancel</button>`}</div>`;
 };
 // Runs something for the open dialog, and shows in it what went wrong.
 const inDialog = async f => {
@@ -110,6 +121,8 @@ const lookFish = async more => {
   } catch (e) { if (n === looks) f.bad = String(e); }
   if (n === looks) { f.busy = false; seeFish(); }
 };
+const leaveFish = async all => { looks++; S.told = null; await invoke('voice_unlink', { service: 'fish', all }); S.settings = (await invoke('start')).settings; S.fish = FISH0(); S.vtab = 'fish'; await seeVoices(); draw(); say(all ? 'Fish Audio starts from the beginning.' : 'The key is gone from this computer.'); };
+listen('checked', e => { if (S.fish.testing) { S.fish.steps.push(e.payload); put('#fishsteps', fishSteps()); } });
 const keepFish = async (voice, name, who = '') => { const one = await invoke('voice_keep', { service: 'fish', voice, name, who }); await pickVoice(one.id); say(`${one.name} is your voice now.`); draw(); await A.playvoice(one.id); };
 let typing = 0, voiceTries = 0;
 document.addEventListener('input', guard(async e => {
@@ -162,18 +175,29 @@ Object.assign(A, {
     const key = $('#fishkey')?.value.trim(), f = S.fish;
     if (!key || f.busy) return;
     f.busy = true; f.bad = ''; draw();
-    try { await invoke('voice_link', { service: 'fish', key }); await seeVoices(); } catch (e) { f.bad = String(e); } finally { f.busy = false; S.vtab = 'fish'; draw(); }
-    if (groupOf('fish').linked) { say('Fish Audio is connected.'); await lookFish(); }
+    try { await invoke('voice_link', { service: 'fish', key }); await seeVoices(); f.change = false; f.steps = S.told = null; } catch (e) { f.bad = String(e); } finally { f.busy = false; S.vtab = 'fish'; draw(); }
+    if (groupOf('fish').linked && !f.bad) { say('Fish Audio is connected.'); await lookFish(); }
   },
   fishtag(k) { S.fish.tag = k; S.fish.q = ''; draw(); return lookFish(); },
   fishwho(k) { S.fish.who = k; S.fish.q = ''; draw(); return lookFish(); },
   fishmore: () => lookFish(true),
   fishpick: id => { const v = S.fish.found.find(v => v.id === id); return keepFish(id, v.name, v.who); },
-  async unfish() { S.told = null; await invoke('voice_unlink', { service: 'fish' }); S.settings = (await invoke('start')).settings; S.fish = { ...S.fish, found: null, bad: '', q: '' }; S.vtab = 'fish'; await seeVoices(); draw(); },
+  async fishtest() {
+    const f = S.fish, now = S.voices.voice, one = now.startsWith('fish:') ? now : groupOf('fish').voices[0]?.id || '';
+    if (f.testing) return;
+    f.testing = true; f.steps = []; S.told = null; draw(); $('#fishkeys')?.scrollIntoView({ block: 'nearest' });
+    try { f.steps = await invoke('voice_check', { voice: one }); } finally { f.testing = false; draw(); }
+  },
+  async fishcopy() { await copyText(fishTold()); say('Copied. Your key isn’t in it.'); },
+  fishchange(on) { S.fish.change = !!on; S.fish.bad = ''; draw(); $('#fishkey')?.focus(); },
+  fishforget: () => leaveFish(false),
+  fishover() { S.dialog = { kind: 'fishover' }; draw(); },
+  async fishreset() { S.dialog = null; await leaveFish(true); },
   service(which) { S.dialog = { kind: 'service', which, typed: {}, bad: '' }; draw(); },
-  linkservice: () => inDialog(async d => { await invoke('voice_link', { service: d.which, key: d.typed.key || '' }); d.typed = {}; await seeVoices(); d.found = await invoke('voice_search', { service: d.which, name: '', tag: '', page: 1 }); }),
+  linkservice: () => inDialog(async d => { await invoke('voice_link', { service: d.which, key: d.typed.key || '' }); d.typed = {}; d.change = false; await seeVoices(); d.found = await invoke('voice_search', { service: d.which, name: '', tag: '', page: 1 }); }),
   findvoice: () => inDialog(async d => { d.found = await invoke('voice_search', { service: d.which, name: d.typed.find || '', tag: '', page: 1 }); }),
   keepvoice: id => inDialog(async d => { const v = d.found.find(x => x.id === id), one = await invoke('voice_keep', { service: d.which, voice: id, name: v.name, who: v.who || '' }); await pickVoice(one.id); say(`${one.name} is added.`); await A.playvoice(one.id); }),
   pastevoice: () => inDialog(async d => { const one = await invoke('voice_keep', { service: d.which, voice: d.typed.paste || '', name: '' }); d.typed.paste = ''; await pickVoice(one.id); say(`${one.name} is added.`); await A.playvoice(one.id); }),
+  changeservice() { S.dialog.change = true; S.dialog.bad = ''; draw(); },
   async unservice() { await invoke('voice_unlink', { service: S.dialog.which }); S.settings = (await invoke('start')).settings; S.dialog = null; await seeVoices(); draw(); },
 });
