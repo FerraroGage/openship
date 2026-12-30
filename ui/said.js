@@ -2,6 +2,8 @@
 // What the buyer wrote with an order, the day that it waits for, and who packs it.
 const saidBox = o => [['The buyer wrote', o.said], ['Gift message', o.gift]].filter(x => x[1]).map(([t, x]) => `<blockquote class="wrote"><b>${t}</b><p class="text">${esc(x)}</p></blockquote>`).join('');
 // True when the buyer wrote anything, with the order or about one of its parts.
+// The buyer's words, or a note of one's own.
+const notedIn = o => !!(o.note || o.said || o.gift || o.lines.some(l => l.said || l.note));
 const wroteIn = o => !!(o.said || o.gift || o.lines.some(l => l.said));
 // How to pack a part, as it stands on the product now. A look from afar can be behind, so the list's own words help out.
 const careOf = t => { const i = t.item && find(t.item); return i ? i.care || '' : t.care || ''; };

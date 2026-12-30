@@ -257,21 +257,22 @@ const V = {
   // Everything about one part, over the whole window.
   part() {
     const o = find(S.item), l = turns(), at = l.indexOf(o), own = (f, t, hint = '') => field(o, f, t, '', `placeholder="${hint}"`).replace('</div>', `<button class="btn sq" data-copy="${f}" aria-label="Copy ${esc(t)}" title="Copy">${icon('copy')}</button></div>`);
-    const sec = (name, title, body, right = '') => `<section class="panel pv-${name}"><div class="split"><h2>${title}</h2>${right}</div>${body}</section>`;
-    return `<div class="col"><div class="head pv-head"><button class="btn" data-leave>${icon('left')}Back</button><h1 id="title">${esc(o.name)}</h1><span class="grow"></span><span class="dim num">${at + 1} of ${l.length.toLocaleString()}</span><button class="btn sq" data-turn="-1" aria-label="The one before" title="The one before"${at < 1 ? ' disabled' : ''}>${icon('left')}</button><button class="btn sq" data-turn="1" aria-label="The next one" title="The next one"${at > l.length - 2 ? ' disabled' : ''}>${icon('right')}</button></div>
-      <div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${frontPart(o)}${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
-      <div class="pv-right"><div class="pv-in"><div>
-        ${sec('nums', 'Numbers', NUMBERS.map(n => own(...n)).join('') + `<div class="f"><span class="dim lab">OpenShip no.</span><span class="mono text">${o.no}</span><button class="btn sq" data-copy="no" aria-label="Copy the OpenShip number" title="Copy">${icon('copy')}</button></div>`)}
-        ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
-        ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.care(o) + F.notes(o))}
-      </div><div>
-        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${roomPart(o)}${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
-        ${sec('how', 'How to install it', howPart(o), tip(HOWTIP))}
-        ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
-        ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
-        ${sec('orders', 'Last orders', lastOrders(o.id))}
-        ${sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`)}
-      </div></div></div></div></div>`;
+    const sec = (name, title, body, right = '') => `<section class="panel pv-${name}" style="order:${areasKept('part').order.indexOf(name) + 1}"><div class="split"><h2>${title}</h2>${right}</div>${body}</section>`;
+    const parts_ = {
+      nums: () => sec('nums', 'Numbers', NUMBERS.map(n => own(...n)).join('') + `<div class="f"><span class="dim lab">OpenShip no.</span><span class="mono text">${o.no}</span><button class="btn sq" data-copy="no" aria-label="Copy the OpenShip number" title="Copy">${icon('copy')}</button></div>`),
+      fits: () => sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`),
+      about: () => sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.care(o) + F.notes(o)),
+      stock: () => sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${roomPart(o)}${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`),
+      how: () => sec('how', 'How to install it', howPart(o), tip(HOWTIP)),
+      kit: () => S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o)),
+      sold: () => sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`),
+      orders: () => sec('orders', 'Last orders', lastOrders(o.id)),
+      past: () => sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`),
+    }, left = ['nums', 'fits', 'about'], on = areasOn('part'), side = f => on.filter(k => left.includes(k) === f).map(k => parts_[k]()).join(''), moving = S.arrange === 'part';
+    if (moving && SMALL.matches) return areaPanel('part');
+    return `<div class="col"><div class="head pv-head"><button class="btn" data-leave>${icon('left')}Back</button><h1 id="title">${esc(o.name)}</h1><span class="grow"></span><span class="dim num">${at + 1} of ${l.length.toLocaleString()}</span><button class="btn sq" data-turn="-1" aria-label="The one before" title="The one before"${at < 1 ? ' disabled' : ''}>${icon('left')}</button><button class="btn sq" data-turn="1" aria-label="The next one" title="The next one"${at > l.length - 2 ? ' disabled' : ''}>${icon('right')}</button>${moving ? '' : arrangeBtn(true)}</div>
+      <div class="packwrap${moving ? ' on' : ''}"><div class="pv"><div class="pv-left"><section class="panel" id="shot">${shot(o)}</section><section class="panel"><div class="acts" style="margin:0">${doings(o)}</div>${frontPart(o)}${o.sample ? '<p class="dim sm" style="margin-top:10px">This is a sample part. Some of its numbers are made up.</p>' : ''}</section></div>
+      <div class="pv-right"><div class="pv-in"><div>${side(true)}</div><div>${side(false)}</div></div></div></div>${moving ? areaPanel('part') : ''}</div></div>`;
   },
   places() {
     const count = p => S.items.filter(i => within(i, p)).length, none = S.items.filter(i => !i.place).length;

@@ -58,7 +58,7 @@ const DRAWS = {
     if (!s) return `<div class="mid"><h1>${r.stops.every(x => x.done) ? 'All packed' : 'End of the list'}</h1><p class="where">${esc(p.saying)}</p>${news(p)}</div>`;
     return `<div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}</span></div>
       <h1>${s.boxes.length === 1 ? `Order ${esc(s.boxes[0].no)}` : `${s.boxes.length} boxes, all the same`}</h1>${off('group', 'care') ? '' : onOrders(s)}
-      <ul class="big${s.things.length > 2 ? ' many' : s.things.length < 2 ? ' one' : ''}">${s.things.slice(0, 6).map((t, k) => `<li><b class="n">${t.count}</b>${off('group', 'pic') ? '<span></span>' : pic(s, k)}<div><span>${esc(t.name)}</span>${numberOf(s, k) ? `<strong>${esc(numberOf(s, k))}</strong>` : ''}${t.options ? `<span class="dim">${esc(t.options)}</span>` : ''}${t.place && !off('group', 'place') ? `<span class="p">${esc(t.place)}</span>` : ''}${off('group', 'care') ? '' : cares(t) + told(s, k)}</div></li>`).join('')}${s.things.length > 6 ? `<li><b class="n"></b><div><strong>and ${s.things.length - 6} more on the PC</strong></div></li>` : ''}</ul>
+      <ul class="big${s.things.length > 2 ? ' many' : s.things.length < 2 ? ' one' : ''}">${s.things.slice(0, 6).map((t, k) => `<li><b class="n">${t.count}</b>${off('group', 'pic') ? '<span></span>' : pic(s, k)}<div><span>${esc(t.name)}</span>${numberOf(s, k) ? `<strong>${partText(numberOf(s, k))}</strong>` : ''}${t.options ? `<span class="dim">${esc(t.options)}</span>` : ''}${t.place && !off('group', 'place') ? `<span class="p">${esc(t.place)}</span>` : ''}${off('group', 'care') ? '' : cares(t) + told(s, k)}</div></li>`).join('')}${s.things.length > 6 ? `<li><b class="n"></b><div><strong>and ${s.things.length - 6} more on the PC</strong></div></li>` : ''}</ul>
       ${hasBox(s.carton) && !off('group', 'box') ? `<p class="tbox">${boxArt(s.carton)}<span><b>${boxSides(s.carton)}</b> ${esc(boxName_(s.carton))}</span></p>` : ''}
       ${r.quote ? `<p class="warn">${r.quote.rates.length} ${r.quote.rates.length === 1 ? 'label' : 'labels'} for $${(r.quote.total / 100).toFixed(2)}. ${(r.quote.swaps || []).map(swapLine).join('')} Say “pay for the labels” or “cancel”.</p>` : r.mode === 'paused' ? '<p class="warn">Say “keep going” when you’re back.</p>' : off('group', 'say') ? '' : `<p class="spoken">${esc(p.saying)}</p>`}${news(p)}`;
   },
@@ -107,6 +107,7 @@ function show() {
   main.className = shows.length > 1 ? 'some' : '';
   main.style.gridTemplateColumns = a.cols; main.style.gridTemplateRows = a.rows;
   main.innerHTML = shows.map((k, i) => `<section class="part s-${k}${r || k === 'left' ? '' : ' waits'}" data-at="${k}"${a.spots[i] ? ` style="grid-area:${a.spots[i]}"` : ''}>${draw(k)}</section>`).join('');
+  tellParts(main);
   [...main.children].forEach((e, i) => size(e, shows[i]));
   main.querySelectorAll('.nexts,.bcol>ul').forEach(tellRest);
   main.querySelectorAll('ul,ol').forEach((u, n) => { u.scrollTop = had[n] || 0; });
@@ -213,7 +214,8 @@ document.addEventListener('mousemove', () => { document.body.classList.add('near
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && editing) edit(false); else if (e.key === 'Escape' && me.full) keep({ full: false }); else if (e.key === 'F11') { e.preventDefault(); keep({ full: !me.full }); } });
 const take = t => { if (pending || JSON.stringify(readScreens(t)) === JSON.stringify(all)) return; all = readScreens(t); me = all.find(o => o.id === ID) || me; drawBar(); if (!side.contains(document.activeElement) || !document.activeElement.dataset.spothead) drawSide(); paintMe(); show(); };
 addEventListener('resize', soon);
-addEventListener('storage', () => paintMe());
+// Colors and the way part numbers are shown come from the app's own window, through what both keep on this computer.
+addEventListener('storage', () => { paintMe(); soon(); });
 night.addEventListener('change', paintMe);
 document.fonts?.ready.then(soon);
 listen('pack', async e => { now = packNews(now, e.payload) || await invoke('pack_view'); if (missing(now) || me.shows.includes('far') || now?.run?.mode === 'finished') lookUp(now).catch(() => {}); show(); });

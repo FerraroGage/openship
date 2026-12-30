@@ -67,6 +67,16 @@ const slowParts = () => {
   const rows = S.items.filter(i => i.count > 0 && !(last.get(i.id) > since)).map(i => ({ i, tied: +i.cost > 0 ? cents(i.cost) * i.count : null, last: last.get(i.id) })).sort((a, b) => (b.tied || 0) - (a.tied || 0) || b.i.count - a.i.count);
   return { rows, tied: sum(rows.map(r => r.tied || 0)), unknown: rows.filter(r => r.tied == null).length, short: F.first > since };
 };
+// How long packing took. A group's time runs from the group before it, or from its own labels when it was the first
+// after a break. More than 20 minutes in between is a break and not packing.
+const packingOf = p => {
+  const m = new Map(), BREAK = 20 * 6e4;
+  let n = 0;
+  for (const f of FACTS().all) { const t = localTime(f.o.packedAt); if (!(t >= p.from && t <= p.to)) continue; n++; const g = m.get(t) || { t, n: 0, label: 0 }; g.n++; g.label = Math.max(g.label, localTime(f.o.label.at) || 0); m.set(t, g); }
+  let timed = 0, ms = 0, was = 0;
+  for (const g of [...m.values()].sort((a, b) => a.t - b.t)) { const from = g.t - was <= BREAK ? was : g.label <= g.t && g.t - g.label <= BREAK ? g.label : 0; if (from) { timed += g.n; ms += g.t - from; } was = g.t; }
+  return { n, timed, each: timed ? ms / timed : 0 };
+};
 // The rest is only for the page itself, so its short names stay in here.
 {
 // The days that are looked at, and as many days before them.
@@ -97,16 +107,6 @@ const figuresOf = (list, again = []) => {
   s.post += sum(extra.map(f => f.post));
   s.average = ok.length ? s.sales / ok.length : 0; s.after = s.left - s.fees;
   return s;
-};
-// How long packing took. A group's time runs from the group before it, or from its own labels when it was the first
-// after a break. More than 20 minutes in between is a break and not packing.
-const packing = p => {
-  const m = new Map(), BREAK = 20 * 6e4;
-  let n = 0;
-  for (const f of FACTS().all) { const t = localTime(f.o.packedAt); if (!(t >= p.from && t <= p.to)) continue; n++; const g = m.get(t) || { t, n: 0, label: 0 }; g.n++; g.label = Math.max(g.label, localTime(f.o.label.at) || 0); m.set(t, g); }
-  let timed = 0, ms = 0, was = 0;
-  for (const g of [...m.values()].sort((a, b) => a.t - b.t)) { const from = g.t - was <= BREAK ? was : g.label <= g.t && g.t - g.label <= BREAK ? g.label : 0; if (from) { timed += g.n; ms += g.t - from; } was = g.t; }
-  return { n, timed, each: timed ? ms / timed : 0 };
 };
 const shipping = p => {
   const m = new Map(), all = { n: 0, paid: 0, post: 0, days: [], bad: 0 }, by = S.shipBy === 'service' ? o => o.label.service || '' : o => CARRIERS[carrierOf(o.label.carrier)] || o.label.carrier;
@@ -195,8 +195,9 @@ V.reorder = () => {
 
 V.reports = () => {
   const spans = [[7, '7 days'], [30, '30 days'], [90, '90 days'], ['year', 'This year'], ['own', 'Own dates']];
-  const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}${S.far || limited() ? '' : '<span class="grow"></span><button class="btn" data-books>QuickBooks</button>'}</div>`;
+  const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}<span class="grow"></span>${S.far || limited() ? '' : '<button class="btn" data-books>QuickBooks</button>'}${S.orders.length && !S.arrange ? arrangeBtn() : ''}</div>`;
   if (!S.orders.length) return `<div class="page">${head}<div class="panel empty" style="margin-top:12px"><h2>Nothing to report yet</h2><p>Reports fill in once orders come in.</p></div></div>`;
+  if (S.arrange && SMALL.matches) return areaPanel('reports');
   const p = period(), F = FACTS(), list = within(p.from, p.to), resent = within(p.from, p.to, 'again'), now = figuresOf(list, resent), was = F.first <= p.was[0] ? figuresOf(within(...p.was), within(...p.was, 'again')) : null, r = reorder(), out = standsOut(list, now, was, p, r);
 
   // Money
@@ -221,7 +222,7 @@ V.reports = () => {
   const store = shops.map(s => { const l = list.filter(f => f.shop === s), n = figuresOf(l, resent.filter(f => f.shop === s)); return { s, n, off: l.length - n.orders, all: l.length }; }).sort((a, b) => b.n.sales - a.n.sales);
   const stores = store.length ? grid(['Store', 'Orders', 'Sales', 'Average', 'Left before fees', 'After fees', 'Cancelled or refunded'], store.map(({ s, n, off, all }) => [`store|${s}`, `<button class="at nmb" data-behind="store|${esc(s)}">${logo(s)}${esc(STORE[s] || s)}</button>`, n.orders.toLocaleString(), money(n.sales), money(n.average), n.known ? money(n.left) : unknown, feeOf(s) == null ? '<span class="dim">No fee filled in</span>' : n.known ? money(n.after) : unknown, off ? `${off} of ${all}` : 'None']), 'store') : none('Nothing sold in these days.');
 
-  const pk = packing(p), speed = pk.timed >= 5 ? `<div class="tiles two3"><div><strong>${Math.round(36e5 / pk.each)}</strong><span>orders an hour</span></div><div><strong>${pk.each < 6e4 ? `${Math.max(1, Math.round(pk.each / 1000))} sec` : `${Math.floor(pk.each / 6e4)}:${String(Math.round(pk.each / 1000) % 60).padStart(2, '0')}`}</strong><span>${pk.each < 6e4 ? 'for each order' : 'minutes for each order'}</span></div></div><div class="headed" style="margin-top:12px"><p class="dim sm">From ${many(pk.timed, 'order')} packed ${p.name}</p>${tip('Breaks of more than 20 minutes don’t count.')}</div>` : none(`${pk.n ? `${many(pk.n, 'order')} packed here ${p.name}, and that is too few to time.` : `No orders were packed here ${p.name}.`} Pack with Start packing and press Next after each group, and your speed shows up here.`);
+  const pk = packingOf(p), speed = pk.timed >= 5 ? `<div class="tiles two3"><div><strong>${Math.round(36e5 / pk.each)}</strong><span>orders an hour</span></div><div><strong>${pk.each < 6e4 ? `${Math.max(1, Math.round(pk.each / 1000))} sec` : `${Math.floor(pk.each / 6e4)}:${String(Math.round(pk.each / 1000) % 60).padStart(2, '0')}`}</strong><span>${pk.each < 6e4 ? 'for each order' : 'minutes for each order'}</span></div></div><div class="headed" style="margin-top:12px"><p class="dim sm">From ${many(pk.timed, 'order')} packed ${p.name}</p>${tip('Breaks of more than 20 minutes don’t count.')}</div>` : none(`${pk.n ? `${many(pk.n, 'order')} packed here ${p.name}, and that is too few to time.` : `No orders were packed here ${p.name}.`} Pack with Start packing and press Next after each group, and your speed shows up here.`);
 
   const sh = shipping(p), avg = v => v.length ? round(sum(v) / v.length) : null, dayText = v => avg(v) == null ? '<span class="dim">Not known</span>' : many(avg(v), 'day');
   const ship = sh.rows.length ? `<p class="dim sm most">${[sh.all.paid && `${money(sh.all.post / sh.all.paid)} for a label on average.`, sh.all.days.length && `Parcels take ${many(avg(sh.all.days), 'day')} to arrive.`, sh.sent && (sh.late ? `${sh.late} of ${many(sh.sent, 'order')} went out after the ship-by date.` : 'Every order went out in time.')].filter(Boolean).join(' ')}</p>${grid([S.shipBy === 'service' ? 'Service' : 'Carrier', 'Parcels', 'Average label', 'To arrive', 'Problems'], sh.rows.map(c => [`carrier|${c.k}`, `<button class="nmb" data-behind="carrier|${esc(c.k)}">${esc(c.k)}</button>`, c.n.toLocaleString(), c.paid ? money(c.post / c.paid) : '<span class="dim">Not known</span>', dayText(c.days), c.bad || 'None']), 'four')}` : none('Nothing was shipped with a label in these days.');
@@ -234,20 +235,21 @@ V.reports = () => {
   const why2 = Object.entries(SENDWHY).map(([k, t]) => [t, resent.filter(f => f.o.resend.why === k).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   const sentAgain = !now.again ? '' : `<p class="most" style="margin-top:14px">${many(now.again, 'replacement')} sent: ${why2.map(([t, n]) => `${t[0].toLowerCase()}${t.slice(1)} <b>${n}</b>`).join(', ')}. ${now.lost ? `${now.again === 1 ? 'It' : 'They'} cost ${money(now.lost)} in parts and postage, and that is taken off above.` : ''}</p>`;
 
-  return `<div class="page" id="reports">${head}<div class="home">
-    <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${mockup() ? '<p class="dim sm">Worked out from made-up orders.</p>' : ''}</section>
-    ${box('Money', money1, 'span12')}
-    ${box(p.days > 92 ? 'Sales by week' : 'Sales by day', salesBars(list, p), 'span12')}
-    ${box('Best parts', bestOf, 'span6', tabs('partby', [['gain', 'Profit'], ['margin', 'Margin'], ['n', 'Sold']], by))}
-    ${box('Worst parts', worstOf, 'span6', `<span class="dim sm">By ${{ gain: 'profit', margin: 'margin', n: 'how many sold' }[by]}</span>`)}
-    ${box('Not sold in 90 days', slowNow, 'span12')}
-    ${box('By type of part', groups('kind'), 'span6')}
-    ${box('By brand', groups('brand'), 'span6')}
-    ${box('Stores', stores, 'span12')}
-    ${box('When orders come in', heat(list), 'span7')}
-    ${box('Packing speed', speed + (packedBy(p).length ? `<h3 style="margin-top:16px">Who packed</h3><ul class="links">${packedBy(p).map(([who, n]) => `<li><span>${esc(who)}</span><span class="num">${many(n, 'order')}</span></li>`).join('')}</ul>` : ''), 'span5')}
-    ${box('Shipping', ship, 'span6', sh.rows.length ? tabs('shipby', [['carrier', 'Carrier'], ['service', 'Service']], S.shipBy) : '')}
-    ${box('Cancelled and refunded', returns + whys + sentAgain, 'span6')}</div></div>`;
+  // The parts of the page in the order that was picked. A row that isn't full gives what is left to its last one.
+  const parts_ = {
+    stand: [12, '', `${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${mockup() ? '<p class="dim sm">Worked out from made-up orders.</p>' : ''}`],
+    money: [12, 'Money', money1], sales: [12, p.days > 92 ? 'Sales by week' : 'Sales by day', salesBars(list, p)],
+    best: [6, 'Best parts', bestOf, tabs('partby', [['gain', 'Profit'], ['margin', 'Margin'], ['n', 'Sold']], by)], worst: [6, 'Worst parts', worstOf, `<span class="dim sm">By ${{ gain: 'profit', margin: 'margin', n: 'how many sold' }[by]}</span>`],
+    slow: [12, 'Not sold in 90 days', slowNow], kind: [6, 'By type of part', groups('kind')], brand: [6, 'By brand', groups('brand')], stores: [12, 'Stores', stores], when: [7, 'When orders come in', heat(list)],
+    speed: [5, 'Packing speed', speed + (packedBy(p).length ? `<h3 style="margin-top:16px">Who packed</h3><ul class="links">${packedBy(p).map(([who, n]) => `<li><span>${esc(who)}</span><span class="num">${many(n, 'order')}</span></li>`).join('')}</ul>` : '')],
+    ship: [6, 'Shipping', ship, sh.rows.length ? tabs('shipby', [['carrier', 'Carrier'], ['service', 'Service']], S.shipBy) : ''], backs: [6, 'Cancelled and refunded', returns + whys + sentAgain],
+  };
+  const keys = areasOn('reports'), wide = new Map(); let full = 0, last = '';
+  for (const k of keys) { const w = parts_[k][0]; if (full + w > 12) { if (full < 12) wide.set(last, wide.get(last) + 12 - full); full = 0; } wide.set(k, w); full += w; last = k; }
+  if (last && full < 12) wide.set(last, wide.get(last) + 12 - full);
+  const moving = S.arrange === 'reports', name = k => AREAS.reports.find(a => a[0] === k)[1];
+  const piece = k => { const [, t, html, side = ''] = parts_[k]; return `<section id="rep-${k}" data-sortkey="${k}" class="panel span${wide.get(k)}${k === 'stand' ? ' stand' : ''}">${moving ? movable('on-reports', k, name(k)) : ''}${moving ? '<div inert>' : ''}${t ? `<div class="top"><h2>${t}</h2>${side}</div>` : ''}${html}${moving ? '</div>' : ''}</section>`; };
+  return `<div class="packwrap rwrap${moving ? ' on' : ''}"><div class="page" id="reports">${head}<div class="home"${moving ? ' data-sorts="on-reports"' : ''}>${keys.map(piece).join('') || '<section class="panel span12"><p class="dim">Everything on this page is hidden. Press Change this page to bring it back.</p></section>'}</div></div>${moving ? areaPanel('reports') : ''}</div>`;
 };
 
 // The orders behind a number.

@@ -79,6 +79,7 @@ const SETTINGS = [
 
   { key: 'photos', group: 'Products', sub: 'Pictures', label: 'Find product photos on the web', help: 'Looks up the part number. You can always put in your own photo.', type: 'switch', start: '1', words: 'pictures images' },
   { key: 'showImages', group: 'Products', sub: 'Pictures', label: 'Pictures in lists', type: 'switch', start: '1', words: 'photos images' },
+  { key: 'partShow', group: 'Products', block: true, label: 'Part numbers', type: 'text', start: '', words: 'last four three first short sku' },
   { key: 'itemSort', group: 'Products', more: true, label: 'Sort products by', type: 'choice', start: '', words: 'list order', options: () => ITEMSORTS() },
   { key: 'lowAt', group: 'Products', sub: 'Stock', label: 'Running low at', help: 'A part shows up as running low when this many or fewer are left.', type: 'number', min: 0, max: 9999, start: '2', words: 'stock count warning' },
   { key: 'mailShop', group: 'Emails', label: 'Your shop’s name', help: 'How emails sign off. Empty means the name you ship from.', type: 'text', start: '', words: 'signature name' },
@@ -135,6 +136,7 @@ const BLOCKS = [
   { group: 'Voice', title: 'Voice files', top: true, at: 0, words: 'download microphone speakers speed', when: () => !voiceReady(), html: () => S.voices ? '<div class="split"><p class="dim">Get the voice files on the Pack page to pick a voice, microphone and speakers.</p><button class="btn" data-view="pack">Open Pack</button></div>' : '<p class="dim">Looking for the voice files…</p>' },
   { group: 'Voice', title: 'How much it says', top: true, at: 2, words: 'talk less more quiet short simple detailed maximum minimum read out places part numbers', html: () => wordsPanel() },
   { group: 'Listening', title: 'What you can say', top: true, at: 2, words: 'commands words guide help terms list', html: () => `<div class="split">${headed('What you can say', 'Every command and question, and what each one does.')}<button class="btn" data-guide>Open</button></div>` },
+  { group: 'Products', title: 'Part numbers', top: true, at: 6, words: 'part number last four three first short own digits big sku', html: () => headed('Part numbers', `How they stand where they are big: on Home, in the list of orders, while packing and on other monitors. ${PARTWHY}`) + partPanel('st') },
   { group: 'Stores', title: 'Fees', more: true, words: 'cost percent commission card reports money ebay amazon', when: () => feeStores().length, html: () => feePanel() },
   { group: 'Emails', title: 'Emails to buyers', top: true, words: 'mail gmail smtp shipped delivered arrived notify customer message tracking page return', html: () => mailPanel() },
   { group: 'Look', title: 'Colors', top: true, words: 'color scheme dark light theme highlight', html: () => colorPanel() },
@@ -219,7 +221,7 @@ async function keepSetting(t, done) {
   await e.after?.(v);
 }
 document.addEventListener('change', guard(async e => { if (e.target.dataset.set && !['checkbox', 'range'].includes(e.target.type) && e.target.tagName !== 'SELECT') await keepSetting(e.target, true); }));
-const wordFor = (e, v) => e.type === 'switch' ? (v === '1' ? 'On' : 'Off') : e.type === 'choice' ? choices(e).find(([k]) => k === v)?.[1] || v || 'The usual one' : e.type === 'percent' ? (v ? `${v}%` : 'Not set') : e.type === 'money' ? (+v ? money(+v) : e.none) : e.type === 'length' ? `${sizeBox(v)} ${inCm() ? 'cm' : 'in'}` : v;
+const wordFor = (e, v) => e.key === 'partShow' && !v ? 'Whole number' : e.type === 'switch' ? (v === '1' ? 'On' : 'Off') : e.type === 'choice' ? choices(e).find(([k]) => k === v)?.[1] || v || 'The usual one' : e.type === 'percent' ? (v ? `${v}%` : 'Not set') : e.type === 'money' ? (+v ? money(+v) : e.none) : e.type === 'length' ? `${sizeBox(v)} ${inCm() ? 'cm' : 'in'}` : v;
 D.firsts = d => `<h2>Put back the first settings?</h2><p class="dim" style="margin-top:4px">These change under ${esc(d.group)}. ${d.group === 'Shipping' ? 'Your address stays.' : d.group === 'Look' ? 'Your colors stay.' : ''}</p><div class="rows">${changed(d.group).map(e => `<div><span>${e.label}</span><span class="num">${esc(wordFor(e, e.start))}</span></div>`).join('')}</div><div class="acts"><button class="btn go" data-dofirsts="${esc(d.group)}">Put them back</button><button class="btn" data-shut>Cancel</button></div>`;
 Object.assign(A, {
   async words(k) { const done = setting('words', k); draw(); await done; },
