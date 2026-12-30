@@ -85,7 +85,7 @@ impl crate::db::Db {
 pub fn screen_edit(app: AppHandle, id: u32) -> Out<()> {
     if let Some(w) = app.get_webview_window(&label(id)) {
         let _ = w.set_focus();
-        let _ = w.emit_to(label(id), "edit", ());
+        let _ = app.emit("edit", id);
     }
     Ok(())
 }

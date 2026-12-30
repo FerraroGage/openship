@@ -153,6 +153,12 @@ try:
                 break
     eq("the total stands on it", wait("the number", lambda: js("return document.querySelector('.total').textContent")), str(left))
     eq("the panel opened there", js("return !document.getElementById('side').hidden"), True)
+    panels = 0
+    for w in ask("GET", at + "/window/handles"):
+        ask("POST", at + "/window", {"handle": w})
+        panels += js("const s=document.getElementById('side');return s&&!s.hidden?1:0")
+    eq("and on no other screen", panels, 1)
+    ask("POST", at + "/window", {"handle": screen})
     js("document.querySelector('[data-spot=\"add:next\"]').click()")
     js("const i=document.querySelector('[data-spothead=\"left:0\"]');i.value='Still to pack';i.dispatchEvent(new Event('change',{bubbles:true}))")
     time.sleep(.6)

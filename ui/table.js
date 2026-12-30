@@ -105,9 +105,17 @@ function show() {
   main.style.gridTemplateColumns = a.cols; main.style.gridTemplateRows = a.rows;
   main.innerHTML = shows.map((k, i) => `<section class="part s-${k}${r || k === 'left' ? '' : ' waits'}" data-at="${k}"${a.spots[i] ? ` style="grid-area:${a.spots[i]}"` : ''}>${draw(k)}</section>`).join('');
   [...main.children].forEach((e, i) => size(e, shows[i]));
+  main.querySelectorAll('.nexts,.bcol>ul').forEach(tellRest);
   main.querySelectorAll('ul,ol').forEach((u, n) => { u.scrollTop = had[n] || 0; });
   if (editing) edges(a);
 }
+// A list shows only whole rows. How many didn't fit stands under it.
+const tellRest = u => {
+  const rest = () => { const r = u.getBoundingClientRect(); return [...u.children].filter(l => { const b = l.getBoundingClientRect(); return b.left >= r.right - 4 || b.bottom > r.bottom + 4; }).length; };
+  if (!rest()) return;
+  const p = Object.assign(document.createElement('p'), { className: 'andmore', textContent: 'and more' }); u.after(p);
+  p.textContent = `and ${rest()} more`;
+};
 const isWide = () => innerWidth >= innerHeight;
 // Everything in a part is sized by --u, which follows the room that the part really has. So any screen fits: wide,
 // upright, small or a strip. When the words still don't fit, they get smaller until they do.
@@ -208,7 +216,7 @@ document.fonts?.ready.then(soon);
 listen('pack', async e => { now = packNews(now, e.payload) || await invoke('pack_view'); if (missing(now) || me.shows.includes('far') || now?.run?.mode === 'finished') lookUp(now).catch(() => {}); show(); });
 listen('screens', e => take(e.payload));
 listen('units', e => { S.settings = { ...S.settings, ...e.payload }; soon(); });
-listen('edit', () => edit(true));
+listen('edit', e => { if (e.payload === ID) edit(true); });
 // How many are left, asked again whenever something may have changed, and once a minute for the ones that come in by themselves.
 const count = async () => { if (!me.shows.includes('left')) return; const l = await invoke('orders_left').catch(() => null); if (l && JSON.stringify(l) !== JSON.stringify(left)) { left = l; soon(); } };
 let counting = 0;
