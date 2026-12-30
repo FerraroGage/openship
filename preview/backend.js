@@ -7,7 +7,7 @@
   const keyOf = lines => lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
   const settings = { auto: '0', mockup: '1', boxes: JSON.stringify([{ name: 'Small box', long: 9, wide: 6, high: 4, weight: 4 }, { name: 'Medium box', long: 14, wide: 10, high: 6, weight: 8 }, { name: 'Long box', long: 26, wide: 13, high: 7, weight: 14 }, { name: 'Flat box', long: 22, wide: 18, high: 4, weight: 12 }, { name: 'Bubble mailer', long: 9, wide: 6, high: 1, weight: 1 }]), autoVoice: window.Phone?.ownSay ? '1' : '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
-  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', serials: '', photo: '', sample: false, onEbay: false };
+  const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', care: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', serials: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
     const id = next++;
     items.unshift({ ...empty, ...i, id, no: `WH-${1000 + id}`, deleted: null });
@@ -48,7 +48,7 @@
     const mine = sampleParts();
     const at = h => new Date(Date.now() - h * 36e5).toISOString();
     orders.push(...made.map((o, n) => {
-      const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place }; });
+      const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place, ...(i || !o.asks ? {} : { said: o.asks }), ...(i || !o.mark ? {} : { note: o.mark }) }; });
       const shipped = o.status === 'shipped', ounces = lines.reduce((a, l) => a + l.count * (+mine.find(p => p.id === l.item).weight || 0), 0);
       return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0) + (o.shipping || 0), ...(o.shipping ? { shipPaid: o.shipping } : {}), placed: at(o.hours), due: at(o.hours - 48), service: o.service, said: o.said || '', gift: '', until: '', whose: '', status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
@@ -75,7 +75,7 @@
   let buys = [];
   const kits = () => {
     for (const i of items) if (i.kit?.length) i.count = Math.min(...i.kit.map(p => Math.floor((get(p.item)?.count || 0) / p.count)));
-    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place, serials: !!i.serials, lot: i.serials === 'lot' }; }); else delete l.inside; l.serials = !!get(l.item)?.serials; l.lot = get(l.item)?.serials === 'lot'; }
+    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place, care: i.care || '', serials: !!i.serials, lot: i.serials === 'lot' }; }); else delete l.inside; l.serials = !!get(l.item)?.serials; l.lot = get(l.item)?.serials === 'lot'; }
   };
   const keep = () => { before = structuredClone([items, history]); };
   const tidy = p => p.split(',').map(s => s.trim()).filter(Boolean).join(', ');
@@ -150,7 +150,7 @@
     for (let k = 0; k < n; k++) {
       const no = ++made, odd = no % 6 === 4 ? ['stock', 'address', 'cancel', 'weight'][(no / 6 | 0) % 4] : '', line = (p, count, i = 0) => ({ ext: `${i}`, sku: p.sku || p.partNo || p.no, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place });
       const like = orders.filter(o => o.store === 'sample' && o.status === 'ready' && !o.packed && o.lines.every(l => parts.some(p => p.id === l.item))), low = [...parts].sort((a, b) => a.count - b.count)[0], have = parts.filter(p => p.count > 0);
-      const lines = odd === 'stock' ? [line(low, low.count + 1)] : odd === 'weight' ? [...new Set([any(parts), any(parts), any(parts)])].map((p, i) => line(p, 3, i)) : like.length && Math.random() < .5 ? structuredClone(any(like).lines) : [line(any(have.length ? have : parts), any([1, 1, 1, 1, 2]))];
+      const lines = odd === 'stock' ? [line(low, low.count + 1)] : odd === 'weight' ? [...new Set([any(parts), any(parts), any(parts)])].map((p, i) => line(p, 3, i)) : like.length && Math.random() < .5 ? structuredClone(any(like).lines).map(({ said, note, ...l }) => l) : [line(any(have.length ? have : parts), any([1, 1, 1, 1, 2]))];
       const [city, state, zip] = any(TOWN), via = any(Object.keys(NO)), oz = lines.reduce((a, l) => a + l.count * (+get(l.item).weight || 0), 0), key = lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
       const o = { id: Math.max(0, ...orders.map(o => o.id)) + 1, store: 'sample', via, ext: `practice-${no}`, no: NO[via](2000 + no), to: { name: any(WHO), company: '', street1: odd === 'address' ? '' : `${100 + no * 7} Example Street`, street2: '', city, state, zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: utc(0), due: utc(-any([8, 24, 48, 72])), service: 'Standard', status: 'ready', refunded: false, why: '', packed: false, packedAt: '', shippedAt: '', note: '', key, parcel: orders.find(o => o.key === key && o.parcel)?.parcel || (oz && odd !== 'weight' && !mine ? { ounces: oz + 4, long: 9, wide: 6, high: 4 } : null), lines, label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: true }, track: null, check: null };
       orders.unshift(o);
@@ -202,6 +202,10 @@
     if (!s) return '';
     if (m === 'Where') return s.things.map(i => i.place ? `${i.name}: ${i.place}.` : `I don’t know where the ${i.name} is.`).join(' ');
     if (m === 'Box') return `Use ${s.carton.name ? `the ${s.carton.name.toLowerCase()}, ` : s.carton.why === 'usual' ? 'your usual box, ' : 'the box that is '}${s.carton.long} by ${s.carton.wide} by ${s.carton.high} inches.`;
+    if (m === 'Note') {
+      const v = noted(run).stops[run.at], many = v.boxes.length > 1, n = hisNotes(v), all = [careful(v), ...ownNotes(v).flatMap(b => [b.note && `Note ${many ? `for order ${b.no}` : 'on the order'}: ${ended(b.note)}`, ...b.told.filter(t => t.note).map(t => `Note${v.things.length > 1 ? ` on the ${small1(v.things[t.at].name)}` : ''}${many ? ` for order ${b.no}` : ''}: ${ended(t.note)}`)]), n ? many ? `${n === 1 ? 'One buyer' : `${n} buyers`} left a message.` : 'The buyer left a message.' : ''].filter(Boolean);
+      return all.join(' ') || 'There’s no note on this one.';
+    }
     if (m === 'WhatsIn') return `${s.things.map(i => `${i.count} ${i.count > 1 ? plural(i.name) : i.name}`).join(', and ')}.`;
     if (m === 'Who') return s.boxes.length === 1 ? `${s.boxes[0].name}, in ${s.boxes[0].town}.` : `${s.boxes.length} people. The first is ${s.boxes[0].name}, in ${s.boxes[0].town}.`;
     if (m === 'Hold') { for (const b of [...s.boxes]) { order(b.id).status = 'hold'; leave(order(b.id), 'It’s on hold.'); } news('orders'); return saying; }
@@ -230,15 +234,25 @@
     if (a) { saying = a; voice.told = ''; }
     if (c) act(c); else send();
   };
-  const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: voice.talking, listening: voice.on && voice.ears, voice: voice.on, starting: false, thinking: false, trouble: voice.woe, phone: null });
+  // The notes, as pack.rs puts them on the list: on each part how to pack it, and on each box what was written for it.
+  const noted = r => r && { ...r, stops: r.stops.map(s => ({ ...s, things: s.things.map(({ said, note, ...t }) => ({ ...t, care: get(t.item)?.care || '' })), boxes: s.boxes.map(b => { const o = order(b.id); return o ? { ...b, note: o.note || '', told: o.lines.map(l => ({ at: Math.max(0, s.things.findIndex(t => t.item === l.item)), said: l.said || '', note: l.note || '' })).filter(t => t.said || t.note) } : b; }) })) };
+  const ended = t => /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`, small1 = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+  const careful = s => s.things.flatMap(t => [t, ...(t.inside || [])]).filter(t => t.care).map((t, _, l) => `Careful${s.things.length + s.things.flatMap(x => x.inside || []).length > 1 ? ` with the ${small1(t.name)}` : ''}: ${small1(ended(t.care))}`).join(' ');
+  const ownNotes = s => s.boxes.filter(b => b.note || b.told?.some(t => t.note)), hisNotes = s => s.boxes.filter(b => { const o = order(b.id); return o && (o.said || o.gift || o.lines.some(l => l.said)); }).length;
+  const heed = (s, much) => {
+    const c = careful(s), l = ownNotes(s), n = hisNotes(s);
+    return [much < 2 ? c || l.length ? 'Note on this one.' : '' : c, much < 2 || !l.length ? '' : s.boxes.length === 1 ? 'This order has a note.' : l.length === 1 ? `The box for order ${l[0].no} has a note.` : `${l.length} of these boxes have a note.`, !n ? '' : s.boxes.length === 1 ? 'The buyer left a message.' : `${n === 1 ? 'One buyer' : `${n} buyers`} left a message.`].filter(Boolean).join(' ');
+  };
+  const view = () => ({ run: noted(run), fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: voice.talking, listening: voice.on && voice.ears, voice: voice.on, starting: false, thinking: false, trouble: voice.woe, phone: null });
   const send = () => { if (voice.on && run && saying !== voice.told) speak(); tell({ payload: structuredClone(view()) }); };
   const boxed = key => { orders.filter(o => o.key === key).forEach(withBox); const c = orders.find(o => o.key === key)?.carton; run?.stops.filter(s => s.key === key).forEach(s => { s.carton = c; if (s.parcel) Object.assign(s.parcel, { long: c.long, wide: c.wide, high: c.high }); }); };
   const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
-  const read = () => { const s = run.stops[run.at], n = s.boxes.length, much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
-    if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}`; return; }
+  const read = () => { const s = noted(run).stops[run.at], n = s.boxes.length, more = heed(s, +(settings.words || 3)), much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
+    if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}${more ? ` ${more}` : ''}`; return; }
     saying = `Group ${run.at + 1}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`;
     if (much > 3) saying += ` ${s.things.map(t => t.partNo && `Part number ${t.partNo}.`).filter(Boolean).join(' ')}${s.parcel ? ` Each box weighs ${s.parcel.ounces} ounces.` : ''}`;
     if (much > 4) saying += ` ${run.stops.filter(x => !x.done).reduce((a, x) => a + x.boxes.length, 0)} orders left, counting this one.`;
+    if (more) saying += ` ${more}`;
   };
   const go = n => { run.at = n; run.mode = 'going'; run.stops[n].done = run.stops[n].skipped = false; run.stops[n].boxes.forEach(b => { Object.assign(order(b.id), { packed: false, packedAt: '' }); }); read(); };
   const start = ids => {
@@ -281,7 +295,9 @@
       if (old.count !== item.count) log(old.id, `Count changed from ${old.count} to ${item.count}`);
       if (old.place !== place) history[old.id][0].what.startsWith('Moved to') ? history[old.id][0].what = `Moved to ${place}` : log(old.id, `Moved to ${place}`);
       for (const f of ['price', 'cost']) if (old[f] !== item[f]) log(old.id, `${f === 'price' ? 'Price' : 'Cost'} changed to ${item[f] ? `$${item[f]}` : 'nothing'}`);
-      return Object.assign(old, item, { place });
+      Object.assign(old, item, { place });
+      if (run) send();
+      return old;
     },
     raise: ({ id, by }) => { keep(); const i = get(id); log(id, `Count changed from ${i.count} to ${i.count + by}`); i.count += by; },
     fronts: () => ({ list: [], auto: [], woes: [] }), front_ask: () => ({ kinds: [], wants: [] }), front_auto: () => null, front_ready: () => 0, front_put: () => { throw 'This is the preview. Nothing goes on a website from here.'; }, front_forget: () => null, front_open: () => null,
@@ -338,7 +354,7 @@
       const [first, ...rest] = ids.map(order).sort((a, b) => a.due < b.due ? -1 : 1);
       first.inside = { own: structuredClone({ lines: first.lines, total: first.total, shipPaid: first.shipPaid || 0 }), rest: [...(first.inside?.rest || []), ...rest] };
       first.with = first.inside.rest.map(o => ({ id: o.id, no: o.no, store: o.via || o.store }));
-      for (const o of rest) { orders.splice(orders.indexOf(o), 1); first.total += o.total; if ((o.pieceOf || o.id) !== (first.pieceOf || first.id)) first.shipPaid = (first.shipPaid || 0) + (o.shipPaid || 0); for (const l of o.lines) { const x = first.lines.find(y => y.item === l.item && y.name === l.name && y.options === l.options); x ? x.count += l.count : first.lines.push({ ...l }); } }
+      for (const o of rest) { orders.splice(orders.indexOf(o), 1); first.total += o.total; if ((o.pieceOf || o.id) !== (first.pieceOf || first.id)) first.shipPaid = (first.shipPaid || 0) + (o.shipPaid || 0); for (const l of o.lines) { const x = first.lines.find(y => y.item === l.item && y.name === l.name && y.options === l.options && (y.said || '') === (l.said || '') && (y.note || '') === (l.note || '')); x ? x.count += l.count : first.lines.push({ ...l }); } }
       first.key = keyOf(first.lines); send(); return first.id;
     },
     box_part: ({ id }) => { const o = order(id), { own, rest } = o.inside; Object.assign(o, own, { with: [] }); delete o.inside; o.key = keyOf(o.lines); orders.push(...rest); orders.sort((a, b) => a.placed < b.placed ? 1 : -1); send(); },
@@ -383,7 +399,7 @@
     books_now: () => ({ want: { from: new Date().toISOString().slice(0, 8) + '01', monthly: false, money: 'Undeposited Funds', sales: 'Sales of Product Income', post: false, post_to: 'Shipping', post_from: '', cost: false, cost_to: 'Cost of Goods Sold', cost_from: 'Inventory Asset' }, plan: { entries: 0, orders: 0, sales: 0, fixes: 0, first: '', last: '', no_cost: 0, more: 0, file_at: '', file_orders: 0 } }), books_file: () => real('makes the file for QuickBooks'), books_undo: () => {}, scale_now: () => null, pickup_now: () => ({ good: 0, all: 0, coming: [] }), pickup_ask: () => real('asks USPS to come'), form_waits: () => 0, day_form: () => real('makes the USPS form'),
     pick_print: ({ ids }) => news('pretend-print', ids),
     serial_set: ({ id, item, nos }) => { const o = order(id), l = nos.map(n => n.trim().toUpperCase()).filter(Boolean); if (new Set(l).size < l.length) throw `${l.at(-1)} is there already.`; const x = orders.find(x => x !== o && x.status !== 'cancelled' && !x.refunded && !x.why && x.serials?.some(s => s.item === item && l.includes(s.no))); if (x) throw `That number is already on order ${x.no}.`; o.serials = [...(o.serials || []).filter(s => s.item !== item), ...l.map(no => ({ item, no }))]; },
-    order_note: ({ id, note }) => { order(id).note = note; },
+    order_note: ({ id, note }) => { order(id).note = note; send(); }, line_note: ({ id, n, name, note }) => { const l = order(id).lines[n]; if (l?.name !== name) throw 'The order changed meanwhile. Try again.'; if (note.trim()) l.note = note.trim(); else delete l.note; send(); },
     parcel: ({ key, parcel }) => { boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
     carton: ({ key, ...b }) => { boxesFor.set(key, b); boxed(key); send(); return namedBox(b, 'kept'); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },

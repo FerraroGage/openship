@@ -357,7 +357,7 @@ pub fn practice(o: &Order) -> Vec<Op> {
     text(&mut ops, 262.0, 14.0, Font::Bold, &format!("Order {}", o.no));
     y = 282.0;
     for l in o.lines.iter().take(6) {
-        let more = if l.options.is_empty() { String::new() } else { format!(", {}", l.options) };
+        let more = if l.picked().is_empty() { String::new() } else { format!(", {}", l.picked()) };
         text(&mut ops, y, 11.5, Font::Plain, &format!("{} x {}{more}", l.count, l.name));
         y += 17.0;
     }
@@ -413,7 +413,8 @@ pub fn picks(orders: &[Order]) -> Vec<Vec<Op>> {
         for (x, dy, dw, dh) in [(0.0, 0.0, 12.0, 1.0), (0.0, 11.0, 12.0, 1.0), (0.0, 0.0, 1.0, 12.0), (11.0, 0.0, 1.0, 12.0)] {
             ops.push(Op::Dot(w - 30.0 + x, y - 10.0 + dy, dw, dh));
         }
-        let small: Vec<&str> = [l.options.as_str(), if l.part_no.is_empty() { &l.sku } else { &l.part_no }].into_iter().filter(|s| !s.is_empty()).collect();
+        let about = l.picked();
+        let small: Vec<&str> = [about.as_str(), if l.part_no.is_empty() { &l.sku } else { &l.part_no }].into_iter().filter(|s| !s.is_empty()).collect();
         if !small.is_empty() {
             y += 13.0;
             ops.push(Op::Text(56.0, y, 9.5, Font::Plain, wrap(&small.join(", "), w - 100.0, 9.5, Font::Plain, 1).remove(0)));

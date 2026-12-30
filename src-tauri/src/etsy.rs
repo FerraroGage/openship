@@ -6,7 +6,7 @@
 
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
-use crate::stores::{list, s, wrote, MANY};
+use crate::stores::{asked_for, list, s, wrote, MANY};
 use crate::web::{ask, cut, encode, host, keys, Answer, Body};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
@@ -154,6 +154,15 @@ fn time(v: &Value) -> String {
     v.as_i64().filter(|t| *t > 0).and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default()
 }
 
+/// What the buyer typed in for this one, by Etsy's own number for that. Its name can be the seller's.
+fn typed(v: &Value) -> bool {
+    v["property_id"] == 54
+}
+fn wrote_on(t: &Value) -> String {
+    let name = |v: &Value| Some(plain(&s(&v["formatted_name"]))).filter(|n| n != "Personalization").unwrap_or_default();
+    asked_for(list(&t["variations"]).filter(|v| typed(v)).map(|v| (name(v), plain(&s(&v["formatted_value"])))).filter(|(_, v)| !v.starts_with("Not requested on this item")))
+}
+
 /// One receipt, or nothing when all of it is files to download.
 fn order(r: &Value) -> Option<FromStore> {
     let things: Vec<&Value> = list(&r["transactions"]).filter(|t| t["is_digital"] != true).collect();
@@ -184,10 +193,11 @@ fn order(r: &Value) -> Option<FromStore> {
         lines: things
             .iter()
             .map(|t| Line {
+                said: wrote_on(t),
                 ext: t["transaction_id"].to_string(),
                 sku: s(&t["sku"]),
                 name: plain(&s(&t["title"])),
-                options: list(&t["variations"]).map(|v| format!("{}: {}", plain(&s(&v["formatted_name"])), plain(&s(&v["formatted_value"])))).collect::<Vec<_>>().join(", "),
+                options: list(&t["variations"]).filter(|v| !typed(v)).map(|v| format!("{}: {}", plain(&s(&v["formatted_name"])), plain(&s(&v["formatted_value"])))).collect::<Vec<_>>().join(", "),
                 count: t["quantity"].as_i64().unwrap_or(1),
                 price: cents(&t["price"]),
                 ..Default::default()
@@ -400,10 +410,10 @@ mod tests {
     fn a_receipt_is_an_order() {
         let mut r = json!({ "receipt_id": 3000000001i64, "status": "Paid", "is_paid": true, "is_shipped": false, "name": "Ann O&#39;Doe", "first_line": "1 Example St", "second_line": null, "city": "Boise", "state": "ID", "zip": "83702", "country_iso": "US",
             "buyer_email": null, "grandtotal": { "amount": 2550, "divisor": 100, "currency_code": "USD" }, "total_shipping_cost": { "amount": 550, "divisor": 100, "currency_code": "USD" }, "created_timestamp": 1798500000,
-            "transactions": [{ "transaction_id": 9, "title": "Oven &quot;Knob&quot;", "sku": "K-1", "quantity": 2, "price": { "amount": 1000, "divisor": 100 }, "expected_ship_date": 1798700000, "variations": [{ "formatted_name": "Color", "formatted_value": "Black" }] },
+            "transactions": [{ "transaction_id": 9, "title": "Oven &quot;Knob&quot;", "sku": "K-1", "quantity": 2, "price": { "amount": 1000, "divisor": 100 }, "expected_ship_date": 1798700000, "variations": [{ "formatted_name": "Color", "formatted_value": "Black" }, { "formatted_name": "Personalization", "formatted_value": "For Kim &amp; Tim", "property_id": 54 }, { "formatted_name": "Date", "formatted_value": "May 3", "property_id": 54 }] },
                 { "transaction_id": 10, "title": "A file", "is_digital": true, "quantity": 1 }] });
         let o = order(&r).unwrap();
-        assert_eq!(o.ship_paid, 550);
+        assert_eq!((o.ship_paid, o.lines[0].said.as_str()), (550, "For Kim & Tim\nDate: May 3"));
         assert_eq!((o.ext.as_str(), o.to.name.as_str(), o.total, o.is, o.lines.len(), o.placed.as_str()), ("3000000001", "Ann O'Doe", 2550, Is::Ready, 1, "2026-12-28T23:20:00Z"));
         assert_eq!((o.lines[0].name.as_str(), o.lines[0].options.as_str(), o.lines[0].count, o.lines[0].price, o.due.is_empty()), ("Oven \"Knob\"", "Color: Black", 2, 1000, false));
         for (k, v, is) in [("is_shipped", json!(true), Is::Shipped), ("status", json!("Canceled"), Is::Cancelled), ("status", json!("Fully Refunded"), Is::Refunded)] {

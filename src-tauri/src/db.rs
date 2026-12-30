@@ -48,6 +48,9 @@ pub struct Item {
     pub supplier: String,
     /// "1" when the number on each one is noted before it ships.
     pub serials: String,
+    /// How to pack it: read out and shown wherever somebody packs it. `notes` is for everything else.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub care: String,
     /// Came with the samples and goes away with them.
     pub sample: bool,
     /// What goes into it, when it is a kit. Changed by itself, never by saving the item.
@@ -58,7 +61,7 @@ pub struct Item {
 }
 
 /// The columns that version 3 and later added. Older lists get them when they are opened.
-const NEWER: [&str; 13] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier", "serials", "size"];
+const NEWER: [&str; 14] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier", "serials", "size", "care"];
 
 /// For everything that would mix real things into the made-up shop.
 pub const MOCKUP: &str = "Mockup mode is on. Turn it off under Settings first.";
@@ -111,7 +114,7 @@ pub fn now() -> String {
 }
 
 const COLS: &str =
-    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,supplier,serials,sample,size";
+    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,supplier,serials,sample,size,care";
 
 fn read(r: &Row) -> rusqlite::Result<Item> {
     let id = r.get(0)?;
@@ -143,6 +146,7 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         serials: r.get(23)?,
         sample: r.get(24)?,
         size: r.get(25)?,
+        care: r.get(26)?,
         kit: vec![],
         rooms: vec![],
     })
@@ -163,7 +167,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 23;
+pub const SCHEMA: i64 = 24;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -236,8 +240,12 @@ impl Db {
                 self.column("orders", c, "TEXT NOT NULL DEFAULT ''")?;
             }
             self.column("orders", "ship_paid", "INTEGER NOT NULL DEFAULT 0")?;
-            if (1..23).contains(&v) {
-                // The stores are asked for their last month once more, so that what waits already gets the amount too.
+            // What the buyer wrote about one line, and what was noted here for it.
+            for c in ["said", "note"] {
+                self.column("lines", c, "TEXT NOT NULL DEFAULT ''")?;
+            }
+            if (1..24).contains(&v) {
+                // The stores are asked for their last month once more, so that what waits already gets the amount and the words too.
                 self.conn.execute("DELETE FROM settings WHERE k GLOB 'since_*'", [])?;
             }
             Ok(self.conn.execute_batch(&format!("PRAGMA user_version={SCHEMA}; COMMIT;"))?)
@@ -287,11 +295,11 @@ impl Db {
     fn put(&self, i: &Item) -> Result<i64> {
         let id = (i.id != 0).then_some(i.id);
         self.conn.execute(
-            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
             params![
                 id, i.name, i.brand, i.part_no, i.count, i.place, i.notes, i.condition, i.price,
                 i.category, i.on_ebay, i.deleted, i.kind, i.sku, i.upc, i.asin, i.alt, i.replaces,
-                i.fits, i.cost, i.weight, i.photo, i.supplier, i.serials, i.sample, i.size
+                i.fits, i.cost, i.weight, i.photo, i.supplier, i.serials, i.sample, i.size, i.care
             ],
         )?;
         let id = id.unwrap_or_else(|| self.conn.last_insert_rowid());
@@ -348,7 +356,7 @@ impl Db {
     }
 
     fn clean(mut i: Item) -> Result<Item> {
-        for s in [&mut i.name, &mut i.brand, &mut i.part_no, &mut i.price, &mut i.category, &mut i.kind, &mut i.sku, &mut i.upc, &mut i.asin, &mut i.cost, &mut i.weight, &mut i.size] {
+        for s in [&mut i.name, &mut i.brand, &mut i.part_no, &mut i.price, &mut i.category, &mut i.kind, &mut i.sku, &mut i.upc, &mut i.asin, &mut i.cost, &mut i.weight, &mut i.size, &mut i.care] {
             *s = s.trim().to_string();
         }
         for s in [&mut i.place, &mut i.alt, &mut i.replaces, &mut i.fits] {
@@ -619,7 +627,7 @@ impl Db {
                 };
                 let mut i = Item { count, ..old.clone() };
                 // What the list doesn't know yet comes along. What it knows stays.
-                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier), (&mut i.size, r.size), (&mut i.sku, r.sku), (&mut i.weight, r.weight), (&mut i.asin, r.asin), (&mut i.place, r.place)] {
+                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier), (&mut i.size, r.size), (&mut i.sku, r.sku), (&mut i.weight, r.weight), (&mut i.asin, r.asin), (&mut i.place, r.place), (&mut i.care, r.care)] {
                     if is.is_empty() {
                         *is = new;
                     }

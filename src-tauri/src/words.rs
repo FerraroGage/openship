@@ -30,6 +30,8 @@ pub enum Ask {
     WhatsIn,
     /// Which box it goes in.
     Box,
+    /// How to pack it, and whatever else was noted.
+    Note,
     Who,
     Price,
     /// An order, by the end of its number.
@@ -299,6 +301,9 @@ fn ask(s: &str) -> Option<Ask> {
     }
     if has(&["what box", "which box", "what size box", "which size box", "what size is the box", "what size of box", "how big is the box", "how big a box", "what is the box size", "whats the box size", "box size", "what kind of box", "what does it go in", "what do i put it in"]) {
         return Some(Ask::Box);
+    }
+    if has(&["whats the note", "what is the note", "what was the note", "what does the note say", "read the note", "read the notes", "read me the note", "read me the notes", "what are the notes", "is there a note", "are there any notes", "any notes", "how do i pack it", "how do i pack this", "how do i pack these", "how do i pack them", "how should i pack it", "how should i pack this"]) {
+        return Some(Ask::Note);
     }
     if has(&["whats in it", "what is in it", "whats in this", "what goes in", "whats in the box", "what do i pack", "what am i packing", "read me the whole order", "read the order"]) {
         return Some(Ask::WhatsIn);

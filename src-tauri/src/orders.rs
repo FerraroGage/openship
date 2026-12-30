@@ -56,9 +56,33 @@ pub struct Line {
     /// One lot number for all of them, in place of a number on each.
     #[serde(skip_deserializing)]
     pub lot: bool,
+    /// What the buyer wrote about this one, like a name to put on it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// A note of your own about this one. It never goes to a buyer, a store or a slip.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// How to pack it, from the item. The screens have the item for that.
+    #[serde(skip)]
+    pub care: String,
     /// The parts that go into the box for it, when it is a kit.
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub inside: Vec<crate::shelf::Inside>,
+}
+
+impl Line {
+    /// The same thing with the same words on it, so that two of them can be one line.
+    pub fn alike(&self, x: &Line) -> bool {
+        (x.item != 0 && x.item == self.item || x.item == 0 && self.item == 0 && squash(&x.sku) == squash(&self.sku) && x.name == self.name) && x.options == self.options && x.said == self.said && x.note == self.note
+    }
+    /// The same line of the same order, also when some of it went into another box since.
+    fn is_line(&self, x: &Line) -> bool {
+        squash(&self.sku) == squash(&x.sku) && self.name == x.name.trim() && (self.ext == x.ext || self.ext.split(',').any(|a| x.ext.split(',').any(|b| a == b)))
+    }
+    /// What was picked, and what the buyer wrote to go with it.
+    pub fn picked(&self) -> String {
+        [self.options.as_str(), &self.said.replace('\n', ", ")].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+    }
 }
 
 /// One order as a store describes it.
@@ -305,11 +329,11 @@ impl Db {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM orders {a} ORDER BY placed DESC, id DESC"))?;
         let mut all: Vec<Order> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
         let mut q = self.conn.prepare(&format!(
-            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image,COALESCE(i.serials,'')<>'',COALESCE(i.serials,'')='lot' FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
+            "SELECT l.ord,l.ext,l.sku,l.name,l.options,l.count,l.price,l.item,COALESCE(i.place,''),COALESCE(i.part_no,''),COALESCE(i.kind,''),l.image,COALESCE(i.serials,'')<>'',COALESCE(i.serials,'')='lot',l.said,l.note,COALESCE(i.care,'') FROM lines l LEFT JOIN items i ON i.id=l.item AND i.deleted IS NULL {b} ORDER BY l.id"
         ))?;
         let mut lines: HashMap<i64, Vec<Line>> = HashMap::new();
         for l in q.query_map([], |r| {
-            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, serials: r.get(12)?, lot: r.get(13)?, inside: vec![] }))
+            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, serials: r.get(12)?, lot: r.get(13)?, said: r.get(14)?, note: r.get(15)?, care: r.get(16)?, inside: vec![] }))
         })? {
             let (id, l): (i64, Line) = l?;
             lines.entry(id).or_default().push(l);
@@ -359,7 +383,7 @@ impl Db {
         self.conn.execute_batch("BEGIN")?;
         let done = (|| {
             for o in from {
-                let mut gone = vec![];
+                let (mut gone, mut noted) = (vec![], vec![]);
                 let was: Option<(i64, String, String)> = self
                     .conn
                     .query_row("SELECT id,status,l_state FROM orders WHERE store=? AND ext=?", [store, &o.ext], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -421,16 +445,19 @@ impl Db {
                         if o.to.whole() && !self.put_right(id, &addr)? {
                             self.conn.execute("UPDATE orders SET addr=?1 WHERE id=?2 OR piece_of=?2 AND l_state='' AND status IN ('ready','hold')", params![addr, id])?;
                         }
+                        // What was noted here for a line stays with it.
+                        noted = self.line_notes(id)?;
                         self.conn.execute("DELETE FROM lines WHERE ord=?", [id])?;
                         id
                     }
                 };
                 for l in o.lines.iter().filter_map(|l| crate::boxes::left(Line { count: l.count.max(1), ..l.clone() }, &gone)) {
+                    let note = noted.iter().position(|n| n.is_line(&l)).map_or_else(|| l.note.trim().to_string(), |k| noted.remove(k).note);
                     // Practice orders say which part they mean. Everything else goes by the store's own number.
                     let item = if store == "sample" && l.item != 0 { l.item } else { items.find(&l.sku).unwrap_or(0) };
                     self.conn.execute(
-                        "INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image) VALUES(?,?,?,?,?,?,?,?,?)",
-                        params![id, l.ext, l.sku.trim(), l.name.trim(), l.options.trim(), l.count, l.price, item, l.image],
+                        "INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image,said,note) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        params![id, l.ext, l.sku.trim(), l.name.trim(), l.options.trim(), l.count, l.price, item, l.image, l.said.trim(), note],
                     )?;
                 }
             }
@@ -492,6 +519,27 @@ impl Db {
 
     pub fn note(&self, id: i64, note: &str) -> Result<()> {
         self.conn.execute("UPDATE orders SET note=? WHERE id=?", params![note.trim(), id])?;
+        Ok(())
+    }
+
+    /// The lines of an order that have a note of your own.
+    fn line_notes(&self, id: i64) -> Result<Vec<Line>> {
+        let mut q = self.conn.prepare("SELECT ext,sku,name,note FROM lines WHERE ord=? AND note<>''")?;
+        let all = q.query_map([id], |r| Ok(Line { ext: r.get(0)?, sku: r.get(1)?, name: r.get(2)?, note: r.get(3)?, ..Default::default() }))?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
+    /// Writes a note for line `n` of an order as the screens show it. `name` says that it is still the same one.
+    /// One line there can stand for lines of several orders that share a box, and then each of them gets it.
+    pub fn line_note(&self, id: i64, n: usize, name: &str, note: &str) -> Result<()> {
+        let o = self.order(id)?;
+        let l = o.lines.get(n).filter(|l| l.name == name).context("The order changed meanwhile. Try again.")?;
+        let mut q = self.conn.prepare("SELECT rowid,ord,ext,sku,name,options,item,said,note FROM lines WHERE ord=?1 OR ord IN (SELECT id FROM orders WHERE joined=?1)")?;
+        let all: Vec<(i64, i64, Line)> = q.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, Line { ext: r.get(2)?, sku: r.get(3)?, name: r.get(4)?, options: r.get(5)?, item: r.get(6)?, said: r.get(7)?, note: r.get(8)?, ..Default::default() })))?.collect::<rusqlite::Result<_>>()?;
+        let note: String = note.trim().chars().take(500).collect();
+        for (row, _, _) in all.iter().filter(|(_, ord, x)| l.alike(x) && (*ord != id || x.ext == l.ext)) {
+            self.conn.execute("UPDATE lines SET note=? WHERE rowid=?", params![note, row])?;
+        }
         Ok(())
     }
 
@@ -604,6 +652,7 @@ impl Db {
             let a: Address = serde_json::from_str(&addr).unwrap_or_default();
             let kept = Address { name: a.name, city: a.city, state: a.state, country: a.country, ..Default::default() };
             self.conn.execute("UPDATE orders SET addr=?, l_file='', mail='', said='', gift='' WHERE id=?", params![serde_json::to_string(&kept)?, id])?;
+            self.conn.execute("UPDATE lines SET said='' WHERE ord=? AND said<>''", [id])?;
             self.conn.execute("DELETE FROM customs WHERE ord=?", [id])?;
             if !file.is_empty() && !file.contains(['/', '\\']) {
                 let _ = std::fs::remove_file(self.dir.join("labels").join(file));
@@ -654,7 +703,7 @@ impl Db {
             let lines = o.lines.iter().enumerate().map(|(k, (at, count))| {
                 let p = parts.get(*at).context("A sample order has no part.")?;
                 let sku = if p.sku.is_empty() { &p.part_no } else { &p.sku };
-                Ok(Line { ext: k.to_string(), sku: sku.clone(), name: p.name.clone(), count: *count, price: crate::web::cents(&p.price.clone().into()), ..Default::default() })
+                Ok(Line { ext: k.to_string(), sku: sku.clone(), name: p.name.clone(), count: *count, price: crate::web::cents(&p.price.clone().into()), said: if k == 0 { o.asks.clone() } else { String::new() }, note: if k == 0 { o.mark.clone() } else { String::new() }, ..Default::default() })
             }).collect::<Result<Vec<Line>>>()?;
             all.push(FromStore {
                 ext: format!("sample-{n}"),
@@ -726,6 +775,9 @@ struct Sample {
     shipping: i64,
     carrier: String,
     said: String,
+    /// About its first part: what the buyer wrote, and a note of the shop's own.
+    asks: String,
+    mark: String,
     /// Which part, and how many.
     lines: Vec<(usize, i64)>,
 }

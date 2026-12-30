@@ -26,7 +26,7 @@ pub const OPEN: &[&str] = &[
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "room_set", "buys_now",
     // Orders
-    "hold", "hold_until", "order_whose", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "came_back", "parcel", "carton", "reprint", "serial_set",
+    "hold", "hold_until", "order_whose", "order_note", "line_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "came_back", "parcel", "carton", "reprint", "serial_set",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
     // Its microphone and speaker instead of the ones here
@@ -112,7 +112,7 @@ fn want<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
 fn mixed(now: &db::Item, change: &Map<String, Value>) -> Result<db::Item, String> {
     let mut v = json!(now);
     for (k, x) in change {
-        if !matches!(k.as_str(), "id" | "no" | "deleted" | "photo" | "sample") && v.get(k).is_some() {
+        if !matches!(k.as_str(), "id" | "no" | "deleted" | "photo" | "sample") && (v.get(k).is_some() || k == "care") {
             v[k] = x.clone();
         }
     }
@@ -162,6 +162,9 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
                 d.save(mixed(&now, &change).map_err(anyhow::Error::msg)?)
             }))?;
             items(&s);
+            if change.contains_key("care") {
+                station::noted(app);
+            }
             Ok(json!(i))
         }
         "raise" => crate::raise(s.clone(), want(a, "id")?, want(a, "by")?).map(|()| items(&s)).and(done),
@@ -196,7 +199,8 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "hold_until" => crate::hold_until(app.clone(), s, want(a, "ids")?, want(a, "day")?).and(done),
         "order_whose" => crate::order_whose(app.clone(), s, want(a, "ids")?, want(a, "who")?).and(done),
         "order_why" => crate::order_why(s, want(a, "id")?, want(a, "why")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
-        "order_note" => crate::order_note(s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "order_note" => crate::order_note(app.clone(), s, want(a, "id")?, want(a, "note")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
+        "line_note" => crate::line_note(app.clone(), s, want(a, "id")?, want(a, "n")?, want(a, "name")?, want(a, "note")?).and(done),
         "parcel" => crate::parcel(app.clone(), s, want(a, "key")?, want::<Parcel>(a, "parcel")?).map(|()| app.emit("orders", ()).unwrap_or(())).and(done),
         "carton" => crate::carton(app.clone(), s, want(a, "key")?, want(a, "long")?, want(a, "wide")?, want(a, "high")?).map(|_| app.emit("orders", ()).unwrap_or(())).and(done),
         "reprint" => crate::reprint(app.clone(), want(a, "ids")?).and(done),

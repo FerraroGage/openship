@@ -112,6 +112,24 @@ try:
     eq("the message is there while packing", wait("it", lambda: a.text(".wrotes")), lambda t: "Back door, please" in t)
     eq("and the voice says that there is one", a.pack()["saying"], lambda t: "The buyer left a message" in t)
     a.shot("said-pack")
+
+    # Notes for whoever packs: on the product, on one part of the order, and what the buyer filled in for that part
+    eq("the buyer's words stand under the part", a.text(".tolds"), lambda t: "Name on it: Print labels" in t and "_app" not in t)
+    p = a.js("const l=S.orders.find(o=>o.id===arguments[0]).lines[0];return invoke('add',{item:{...blank(),name:l.name,partNo:l.sku,count:9,care:'It breaks, wrap it twice'}}).then(i=>reload().then(()=>i.id))", n)
+    a.js("return invoke('pack_end').then(()=>invoke('sync',{store:null})).then(getOrders).then(()=>invoke('pack_start',{ids:[arguments[0]]})).then(()=>{A.view('pack');return 1})", n)
+    eq("how to pack it stands there too", wait("the strip", lambda: a.text(".carebar")), lambda t: "It breaks, wrap it twice" in t)
+    eq("and is read out", a.pack()["saying"], lambda t: "Careful: it breaks, wrap it twice." in t and "Print labels" not in t)
+    a.js("A.view('orders');A.o(arguments[0]);const i=document.querySelector('.linenote');i.value='Add the screws';i.dispatchEvent(new Event('change',{bubbles:true}))", n)
+    wait("the note is kept", lambda: a.js("return S.orders.find(o=>o.id===arguments[0]).lines[0].note==='Add the screws'", n))
+    a.shot("note-order")
+    a.js("return invoke('sync',{store:null}).then(getOrders).then(()=>{A.view('pack');return 1})")
+    eq("it stays when the store says the order again", a.js("return S.orders.find(o=>o.id===arguments[0]).lines[0].note", n), "Add the screws")
+    eq("it's on the table right away", wait("it", lambda: "Add the screws" in (a.text(".tolds") or "")), True)
+    a.js("return invoke('pack_type',{text:'what is the note'}).then(()=>1)")
+    eq("asked for, all of it is read", wait("the answer", lambda: "Add the screws" in a.pack()["saying"] and a.pack()["saying"]), lambda t: "wrap it twice" in t and "Print labels" not in t)
+    a.shot("note-pack")
+    a.js("return change(arguments[0],{care:'Lay it flat'}).then(()=>1)", p)
+    wait("a change on the product shows at once", lambda: "Lay it flat" in (a.text(".carebar") or "") or a.js("draw()"))
     a.js("return invoke('pack_end').then(()=>1)")
 
     # It ships while the other program is down, and that hears of it later

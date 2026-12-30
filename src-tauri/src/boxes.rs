@@ -139,7 +139,7 @@ impl Db {
 
     pub fn put_lines<'a>(&self, id: i64, lines: impl Iterator<Item = &'a Line>) -> Result<()> {
         for l in lines {
-            self.conn.execute("INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image) VALUES(?,?,?,?,?,?,?,?,?)", params![id, l.ext, l.sku, l.name, l.options, l.count, l.price, l.item, l.image])?;
+            self.conn.execute("INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image,said,note) VALUES(?,?,?,?,?,?,?,?,?,?,?)", params![id, l.ext, l.sku, l.name, l.options, l.count, l.price, l.item, l.image, l.said, l.note])?;
         }
         Ok(())
     }
@@ -155,9 +155,13 @@ impl Db {
         let stay = boxes.remove(0);
         let mut lines = stay.lines;
         for l in boxes.iter().flat_map(|b| &b.lines) {
-            match lines.iter_mut().find(|x| squash(&x.sku) == squash(&l.sku) && (x.ext == l.ext || x.ext.contains(',') || l.ext.contains(',')) && x.name == l.name) {
+            match lines.iter_mut().find(|x| squash(&x.sku) == squash(&l.sku) && (x.ext == l.ext || x.ext.contains(',') || l.ext.contains(',')) && x.name == l.name && x.said == l.said) {
                 Some(x) => {
                     x.count += l.count;
+                    // Each box may have got a note of its own meanwhile.
+                    if !l.note.is_empty() && !x.note.lines().any(|t| t == l.note) {
+                        x.note = [x.note.as_str(), &l.note].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
+                    }
                     if x.ext != l.ext {
                         x.ext = format!("{},{}", x.ext, l.ext);
                     }
@@ -236,7 +240,7 @@ impl Db {
                 o.with.push(Mate { id: m.id, no: m.no, store: if m.via.is_empty() { m.store } else { m.via } });
                 for l in m.lines {
                     // Two of the same thing from two orders are one line here. Each order still has its own.
-                    match o.lines.iter_mut().find(|x| (x.item != 0 && x.item == l.item || x.item == 0 && l.item == 0 && squash(&x.sku) == squash(&l.sku) && x.name == l.name) && x.options == l.options) {
+                    match o.lines.iter_mut().find(|x| x.alike(&l)) {
                         Some(x) => x.count += l.count,
                         None => o.lines.push(l),
                     }
@@ -389,6 +393,34 @@ mod tests {
         a.ship_paid = 0;
         d.take_orders("ebay", &[a]).unwrap();
         assert_eq!(paid(&d, 1), 0);
+    }
+
+    #[test]
+    fn a_note_stays_with_its_line() {
+        let (_t, mut d) = db();
+        let from = |said: &str| order("1", "Ann Doe", "", &[Line { said: said.into(), ..line("x", "A1", 3) }, line("y", "B2", 1)]);
+        d.take_orders("etsy", &[from("For Kim"), order("2", "Ann Doe", "", &[line("z", "A1", 1), line("v", "B2", 2)])]).unwrap();
+        d.line_note(1, 0, "Part A1", " Two layers of foam ").unwrap();
+        assert!(d.line_note(1, 1, "Part A1", "x").is_err() && d.line_note(1, 7, "Part A1", "x").is_err());
+        let sees = |d: &Db, id| d.order(id).unwrap().lines.into_iter().map(|l| (l.sku, l.count, l.said, l.note)).collect::<Vec<_>>();
+        let s = String::from;
+        // The store says the order again, with other words of the buyer's.
+        d.take_orders("etsy", &[from("For Tim")]).unwrap();
+        assert_eq!(sees(&d, 1), [(s("A1"), 3, s("For Tim"), s("Two layers of foam")), (s("B2"), 1, s(""), s(""))]);
+        // It goes along into a second box, and comes back.
+        let two = d.split(1, &[1, 0]).unwrap();
+        assert_eq!(sees(&d, two), [(s("A1"), 1, s("For Tim"), s("Two layers of foam"))]);
+        d.line_note(two, 0, "Part A1", "Glass").unwrap();
+        d.unsplit(1).unwrap();
+        assert_eq!(sees(&d, 1)[0], (s("A1"), 3, s("For Tim"), s("Two layers of foam\nGlass")));
+        // In a box with another order, what has words on it stays a line of its own, and the rest is added up.
+        let id = d.join(&[1, 2]).unwrap();
+        assert_eq!(sees(&d, id).iter().map(|l| (l.0.as_str(), l.1)).collect::<Vec<_>>(), [("A1", 3), ("B2", 3), ("A1", 1)]);
+        d.line_note(id, 1, "Part B2", "Careful").unwrap();
+        assert_eq!(d.conn.query_row("SELECT COUNT(*) FROM lines WHERE note='Careful'", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        // Lines without any say nothing of it.
+        let v = serde_json::to_value(d.order(id).unwrap()).unwrap();
+        assert!(v["lines"][2].get("said").is_none() && v["lines"][2].get("note").is_none() && v["lines"][0].get("care").is_none());
     }
 
     #[test]

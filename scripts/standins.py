@@ -31,7 +31,7 @@ def shopify(n, thing, count=1):
             "note": "Back door, please" if n == 1003 and os.environ.get("NOTED") else None, "email": f"shopper{n}@example.com", "totalPriceSet": {"shopMoney": {"amount": str(price * count)}}, "shippingLine": {"title": "Standard"},
             "shippingAddress": {"name": f"Shopper {1001 if DOOR and n == 1002 else n}", "address1": f"{1001 if DOOR and n == 1002 else n} Example St", "city": "Boise", "provinceCode": "ID", "zip": "83702", "countryCodeV2": "US"},
             **({"shippingAddress": {"name": f"Shopper {n}", "address1": f"{n} Example Rd", "city": "Ottawa", "provinceCode": "ON", "zip": "K1A 0B1", "countryCodeV2": "CA"}} if ABROAD and n == 1003 else {}),
-            "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
+            "lineItems": {"nodes": [{"id": f"gid://shopify/LineItem/{n}", "title": name, "variantTitle": "Default Title", "sku": sku, "image": {"url": f"{HERE}/pictures/{sku}.png"}, "currentQuantity": count, "requiresShipping": True, "customAttributes": [{"key": "Name on it", "value": "Print labels"}, {"key": "_app", "value": "7"}] if n == 1003 and os.environ.get("NOTED") else [], "originalUnitPriceSet": {"shopMoney": {"amount": str(price)}}}]}}
 
 
 def walmart(n, thing):

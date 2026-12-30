@@ -160,7 +160,9 @@ pub fn slip(o: &Order, l: &Looks) -> Vec<Vec<Op>> {
     for (n, line) in o.lines.iter().enumerate() {
         let name = wrap(&line.name, wide, 12.0, Font::Bold, 2);
         let mut small: Vec<String> = vec![];
-        let about: Vec<String> = [line.options.clone(), if !l.numbers { String::new() } else if !line.part_no.is_empty() { line.part_no.clone() } else { crate::orders::number_of(line) }, if l.places { line.place.clone() } else { String::new() }].into_iter().filter(|t| !t.is_empty()).collect();
+        // Words that came with the options are on it, as they always were. Notes of the shop's own never are.
+        let picked = if o.store == "shopify" { line.options.clone() } else { line.picked() };
+        let about: Vec<String> = [picked, if !l.numbers { String::new() } else if !line.part_no.is_empty() { line.part_no.clone() } else { crate::orders::number_of(line) }, if l.places { line.place.clone() } else { String::new() }].into_iter().filter(|t| !t.is_empty()).collect();
         small.extend(wrap(&about.join(", "), wide, 9.5, Font::Plain, 2).into_iter().filter(|t| !t.is_empty()));
         if l.prices && line.count > 1 && line.price > 0 {
             small.push(format!("{} each", dollars(line.price)));
@@ -311,6 +313,17 @@ pub fn slip_logo_there(s: St) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_notes_are_never_on_a_slip() {
+        let l = Line { name: "Sign".into(), count: 1, options: "Oak".into(), said: "Kim".into(), note: "SECRETLINE".into(), care: "SECRETCARE".into(), ..Default::default() };
+        let mut o = Order { no: "1".into(), store: "etsy".into(), note: "SECRETNOTE".into(), said: "Leave it".into(), lines: vec![l], ..Default::default() };
+        let words = |o: &Order| slip(o, &Looks { sheet: true, numbers: true, places: true, ..Default::default() }).concat().iter().filter_map(|x| if let Op::Text(_, _, _, _, t) = x { Some(t.clone()) } else { None }).collect::<Vec<_>>().join("|");
+        let t = words(&o);
+        assert!(t.contains("Oak, Kim") && !t.contains("SECRET") && !t.contains("Leave it"), "{t}");
+        o.store = "shopify".into();
+        assert!(!words(&o).contains("Kim"));
+    }
 
     fn long(n: usize) -> Order {
         Order {

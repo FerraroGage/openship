@@ -138,7 +138,7 @@ fn called(o: &Order) -> String {
 pub fn filled(w: &Words, o: &Order, shop: &str, own: Option<String>) -> Words {
     let l = &o.label;
     let carrier = Carrier::of(&l.carrier).or_else(|| Carrier::of_number(&l.tracking));
-    let items = o.lines.iter().map(|l| format!("{} x {}{}", l.count, l.name, if l.options.is_empty() { String::new() } else { format!(", {}", l.options) })).collect::<Vec<_>>().join("\n");
+    let items = o.lines.iter().map(|l| format!("{} x {}{}", l.count, l.name, if l.picked().is_empty() { String::new() } else { format!(", {}", l.picked()) })).collect::<Vec<_>>().join("\n");
     let first = o.to.name.split_whitespace().next().unwrap_or("there").to_string();
     let link = own.or_else(|| carrier.and_then(|c| c.page(&l.tracking))).unwrap_or_default();
     let parts = [("first", first), ("name", o.to.name.clone()), ("order", called(o)), ("items", items), ("carrier", carrier.map_or(l.carrier.clone(), |c| c.name().into())), ("tracking", l.tracking.clone()), ("link", link), ("shop", shop.into())];

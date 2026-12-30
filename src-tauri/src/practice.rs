@@ -165,7 +165,7 @@ impl Db {
         let parts = self.practice_from()?;
         let from: i64 = self.conn.query_row("SELECT COALESCE(MAX(CAST(SUBSTR(ext,10) AS INTEGER)),0) FROM orders WHERE store='sample' AND ext LIKE 'practice-%'", [], |r| r.get(0))?;
         let ids: Vec<i64> = parts.iter().map(|p| p.id).collect();
-        let have: Vec<Vec<Line>> = self.on_table(&[])?.into_iter().rev().filter(|o| o.store == "sample" && o.lines.iter().all(|l| ids.contains(&l.item))).map(|o| o.lines).collect();
+        let have: Vec<Vec<Line>> = self.on_table(&[])?.into_iter().rev().filter(|o| o.store == "sample" && o.lines.iter().all(|l| ids.contains(&l.item))).map(|o| o.lines.into_iter().map(|l| Line { said: String::new(), note: String::new(), ..l }).collect()).collect();
         let made = make(&parts, &have, n.clamp(1, 50), from + 1, dice);
         self.take_orders("sample", &made.iter().map(|m| m.0.clone()).collect::<Vec<_>>())?;
         for (o, _) in made.iter().filter(|m| m.1 != Some(Odd::Weight)) {

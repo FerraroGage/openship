@@ -24,11 +24,25 @@ pub struct Thing {
     pub item: i64,
     /// What goes into one of them, when it is a kit.
     pub inside: Vec<Inside>,
+    /// How to pack it, as it stands on the product.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub care: String,
     /// What people call it across a room: "2PK 1241" for 2PK-NOR-341241-BELT-DRYER.
     pub nick: String,
     /// Said by that instead of its name.
     #[serde(skip)]
     pub by_nick: bool,
+}
+
+/// What was written about one of the things in a box: by the buyer, and by the shop.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Told {
+    /// Which of the things in the group.
+    pub at: usize,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -41,8 +55,13 @@ pub struct Box_ {
     pub store: String,
     /// How many serial numbers are still missing.
     pub lacks: i64,
-    /// Whether its buyer wrote something with the order.
+    /// Whether its buyer wrote something with the order or one of its parts.
     pub wrote: bool,
+    /// The shop's own note on the order.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<Told>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -285,6 +304,14 @@ fn upper(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
+/// In the middle of a sentence. "GE knob" stays, and so does a short name in capitals.
+fn lower(s: &str) -> String {
+    let mut c = s.chars();
+    match (c.next(), s.chars().nth(1)) {
+        (Some(f), Some(n)) if n.is_lowercase() => f.to_lowercase().chain(c).collect(),
+        _ => s.into(),
+    }
+}
 /// "S-1042" is read as "10 42", which is how people say it.
 fn read_no(no: &str) -> String {
     let d: String = no.chars().filter(char::is_ascii_digit).collect();
@@ -368,6 +395,43 @@ fn say_nick(nick: &str) -> String {
     nick.split_whitespace().map(one).collect::<Vec<_>>().join(", ")
 }
 
+/// Which of the things in a group this is. Orders in one group can call the same part by other names.
+fn place_in(things: &[Thing], name: &str, options: &str, sku: &str) -> usize {
+    let alike = |t: &Thing| if sku.is_empty() { t.name.eq_ignore_ascii_case(name) } else { squash(&t.sku) == squash(sku) };
+    things.iter().position(|t| t.name == name && t.options == options && t.sku == sku).or_else(|| things.iter().position(alike)).unwrap_or(0)
+}
+
+/// What was written with an order, for a group with these things in each box.
+fn written(o: &Order, things: &[Thing]) -> (bool, String, Vec<Told>) {
+    let told = o.lines.iter().filter(|l| !(l.said.is_empty() && l.note.is_empty())).map(|l| Told { at: place_in(things, &l.name, &l.options, &l.sku), said: l.said.clone(), note: l.note.clone() }).collect();
+    (!(o.said.is_empty() && o.gift.is_empty() && o.lines.iter().all(|l| l.said.is_empty())), o.note.clone(), told)
+}
+
+/// As much of a note as somebody listens to while they pack: whole sentences, or else whole words.
+fn brief(t: &str) -> String {
+    const MOST: usize = 110;
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= MOST {
+        return ended(&t);
+    }
+    let cut = &t[..t.char_indices().nth(MOST).map_or(t.len(), |c| c.0)];
+    let end = cut.rfind(['.', '!', '?', ';']).filter(|n| *n > 20).or_else(|| cut.rfind(' ')).unwrap_or(cut.len());
+    format!("{} There's more to it.", ended(&cut[..end]))
+}
+
+/// With a full stop behind it, unless it has an end of its own.
+fn ended(t: &str) -> String {
+    let t = t.trim().trim_end_matches([',', ';', ':', ' ']);
+    if t.is_empty() || t.ends_with(['.', '!', '?']) { t.into() } else { format!("{t}.") }
+}
+
+/// The notes of the shop's own in the words that are read out, so that they are kept from online voices.
+pub fn own_words(o: &Order) -> Vec<String> {
+    // They are made sentence by sentence, and one word on its own gives nobody away.
+    let bits = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ").split_inclusive(". ").flat_map(|p| p.split_inclusive(['!', '?'])).map(plain).filter(|p| p.contains(' ')).collect::<Vec<_>>();
+    std::iter::once(&o.note).chain(o.lines.iter().map(|l| &l.note)).flat_map(|t| bits(t.as_str())).collect()
+}
+
 impl Thing {
     /// Its name as it is said, for as many as go in a box.
     fn called(&self) -> String {
@@ -437,6 +501,61 @@ impl Stop {
             all => all.iter().map(|t| format!("{}, part number {}.", upper(&short(&t.name)), spell(&t.part_no))).collect::<Vec<_>>().join(" "),
         }
     }
+    /// How to pack what is in it, by part when there is more than one kind.
+    fn careful(&self, whole: bool) -> String {
+        let all: Vec<(String, &str)> = self.things.iter().flat_map(|t| std::iter::once((t.called(), t.care.as_str())).chain(t.inside.iter().map(|i| (short(&i.name), i.care.as_str())))).filter(|c| !c.1.trim().is_empty()).collect();
+        let kinds = self.things.iter().map(|t| 1 + t.inside.len()).sum::<usize>();
+        let text = |t: &str| if whole { ended(&t.split_whitespace().collect::<Vec<_>>().join(" ")) } else { brief(t) };
+        all.iter().map(|(name, t)| {
+            // "Careful: be careful" would be odd.
+            let bare = t.trim();
+            let bare = if bare.to_ascii_lowercase().starts_with("careful") { bare[7..].trim_start_matches([':', ',', '.', '!', ' ', '-']) } else { bare };
+            let t = text(if bare.is_empty() { t } else { bare });
+            if kinds == 1 { format!("Careful: {}", lower(&t)) } else { format!("Careful with the {}: {}", lower(name), lower(&t)) }
+        }).collect::<Vec<_>>().join(" ")
+    }
+    /// Which orders have a note of the shop's own. Its words are read when somebody asks.
+    fn noted(&self) -> String {
+        let with: Vec<&Box_> = self.boxes.iter().filter(|b| !b.note.is_empty() || b.told.iter().any(|t| !t.note.is_empty())).collect();
+        match &with[..] {
+            [] => String::new(),
+            [_] if self.boxes.len() == 1 => "This order has a note.".into(),
+            [b] => format!("The box for order {} has a note.", read_no(&b.no)),
+            all => format!("{} of these boxes have a note.", upper(&count(all.len() as i64))),
+        }
+    }
+    /// Everything that was written for whoever packs, for "what's the note?".
+    fn notes(&self) -> String {
+        let mut all = vec![self.careful(true)];
+        let one = |t: &str| ended(&t.split_whitespace().collect::<Vec<_>>().join(" "));
+        let with = |b: &&Box_| !b.note.is_empty() || b.told.iter().any(|t| !t.note.is_empty());
+        let many = self.boxes.iter().filter(with).count();
+        for b in self.boxes.iter().filter(with).take(5) {
+            let for_ = if self.boxes.len() == 1 { String::new() } else { format!(" for order {}", read_no(&b.no)) };
+            if !b.note.is_empty() {
+                all.push(format!("Note{}: {}", if for_.is_empty() { " on the order".into() } else { for_.clone() }, one(&b.note)));
+            }
+            for t in b.told.iter().filter(|t| !t.note.is_empty()) {
+                let part = if self.things.len() > 1 { self.things.get(t.at).map(|x| format!(" on the {}", lower(&x.called()))).unwrap_or_default() } else { String::new() };
+                all.push(format!("Note{part}{for_}: {}", one(&t.note)));
+            }
+        }
+        if many > 5 {
+            all.push(format!("{} more boxes have a note, on the screen.", upper(&count(many as i64 - 5))));
+        }
+        // What buyers write is only ever shown.
+        all.push(self.wrote());
+        all.retain(|t| !t.is_empty());
+        if all.is_empty() { "There's no note on this one.".into() } else { all.join(" ") }
+    }
+    /// The notes, when the group comes up.
+    fn heed(&self, words: u8) -> String {
+        if words <= 1 {
+            let any = !self.careful(false).is_empty() || !self.noted().is_empty();
+            return if any { "Note on this one.".into() } else { String::new() };
+        }
+        [self.careful(false), self.noted()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+    }
     /// Somebody who packs by ear would never see a message, so it is said that there is one.
     fn wrote(&self) -> String {
         match self.boxes.iter().filter(|b| b.wrote).count() {
@@ -455,13 +574,13 @@ impl Stop {
                 (1, _) => String::new(),
                 (_, p) => p.strip_prefix("It's all in ").map_or(p.clone(), upper),
             };
-            return [format!("{what}."), place, self.carton.read(words, cm), self.wrote()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+            return [format!("{what}."), place, self.heed(words), self.carton.read(words, cm), self.wrote()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
         }
         let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
         let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
         // How many there are in all stands on the screen, and "Group 2." was said before, so it needs no making.
         let first = if all < 2 { String::new() } else if words >= 4 { format!("Group {} of {all}. ", at + 1) } else { format!("Group {}. ", at + 1) };
-        let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places(), self.carton.read(words, cm)];
+        let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places(), self.heed(words), self.carton.read(words, cm)];
         if words >= 4 {
             more.push(match &self.parcel {
                 Some(p) if n == 1 => format!("It weighs {}.", weight(p.ounces)),
@@ -483,9 +602,11 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
     let mut out: Vec<Stop> = vec![];
     // Oldest first inside a group.
     for o in orders.iter().rev().filter(|o| o.status == "ready" && !o.packed && !o.lines.is_empty()) {
-        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o), wrote: !(o.said.is_empty() && o.gift.is_empty()) };
+        let b = Box_ { id: o.id, no: o.no.clone(), name: o.to.name.clone(), town: [&o.to.city, &o.to.state].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "), store: o.store.clone(), lacks: crate::serials::lacks(o), wrote: false, note: String::new(), told: vec![] };
         let labels = if o.label.state == "practice" { Labels::Practice } else { Labels::No };
+        let with = |things: &[Thing]| { let (wrote, note, told) = written(o, things); Box_ { wrote, note, told, ..b.clone() } };
         if let Some(s) = out.iter_mut().find(|s| s.key == o.key && s.labels == labels) {
+            let b = with(&s.things);
             s.boxes.push(b);
             continue;
         }
@@ -493,10 +614,10 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
         for l in &o.lines {
             match things.iter_mut().find(|t| t.name == l.name && t.options == l.options && t.sku == l.sku) {
                 Some(t) => t.count += l.count,
-                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone(), ..Default::default() }),
+                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone(), care: l.care.clone(), ..Default::default() }),
             }
         }
-        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false, turn: 0 });
+        out.push(Stop { key: o.key.clone(), boxes: vec![with(&things)], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false, turn: 0 });
     }
     tell_apart(&mut out);
     let place = |s: &Stop| s.things.iter().flat_map(Thing::spots).map(|t| t.1.to_lowercase()).filter(|p| !p.is_empty()).min();
@@ -707,6 +828,21 @@ impl Run {
             if let Some(o) = s.boxes.iter().find_map(|b| is.get(&b.id)).filter(|o| o.key == s.key && o.carton.long > 0.0) {
                 s.carton = o.carton.clone();
             }
+            // Notes that were written meanwhile, on the orders and on the products.
+            for b in &mut s.boxes {
+                let Some(o) = is.get(&b.id) else { continue };
+                (b.wrote, b.note, b.told) = written(o, &s.things);
+                for l in o.lines.iter().filter(|l| l.item != 0) {
+                    for t in s.things.iter_mut().filter(|t| t.item == l.item) {
+                        t.care.clone_from(&l.care);
+                        for p in &mut t.inside {
+                            if let Some(i) = l.inside.iter().find(|i| i.item == p.item) {
+                                p.care.clone_from(&i.care);
+                            }
+                        }
+                    }
+                }
+            }
         }
         match &cancelled[..] {
             [] => {}
@@ -782,7 +918,13 @@ impl Run {
                     } else {
                         later += n;
                     }
-                    self.stops[t].boxes.extend(s.boxes);
+                    let mut boxes = s.boxes;
+                    for x in boxes.iter_mut().flat_map(|b| &mut b.told) {
+                        if let Some(was) = s.things.get(x.at) {
+                            x.at = place_in(&self.stops[t].things, &was.name, &was.options, &was.sku);
+                        }
+                    }
+                    self.stops[t].boxes.extend(boxes);
                     first = first.or(Some(t));
                 }
                 None => {
@@ -1127,6 +1269,7 @@ impl Run {
             Ask::Where => vec![Do::Say(match s.places() { p if p.is_empty() => "I don't have a place for that. You can add one under Products.".into(), p => p })],
             Ask::WhatsIn => self.read(),
             Ask::Box => vec![Do::Say(match s.carton.answer(self.cm) { a if a.is_empty() => "I don't know which box it needs.".into(), a => a })],
+            Ask::Note => vec![Do::Say(s.notes())],
             Ask::Who => {
                 let all: Vec<String> = s.boxes.iter().take(4).map(|b| format!("{} in {}", b.name, b.town)).collect();
                 let more = s.boxes.len().saturating_sub(4);
@@ -1185,6 +1328,65 @@ impl Run {
 mod tests {
     use super::*;
     use crate::{db::Db, orders, words};
+
+    #[test]
+    fn notes_are_read_and_shown() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        let mug = d.add(crate::db::Item { name: "Enamel Mug".into(), sku: "MUG-BLUE".into(), count: 9, care: "It breaks, wrap it twice".into(), ..Default::default() }, "Added").unwrap();
+        let mut all = orders::sample();
+        all[4].lines[0].said = "Print labels".into();
+        d.take_orders("etsy", &all).unwrap();
+        d.line_note(1, 0, "Enamel Mug, 12 oz", "Add the spoon").unwrap();
+        d.note(3, "Call Dana Whitlock first.").unwrap();
+        let now = |d: &Db| d.orders(None).unwrap();
+        let mut r = Run::new(&now(&d));
+        r.at = r.stops.iter().position(|s| s.boxes.len() == 4).unwrap();
+        let s = r.now().unwrap().clone();
+        // Nobody is left out of the group for a note. It says which box has it.
+        assert_eq!(s.things[0].care, "It breaks, wrap it twice");
+        let of = |id| s.boxes.iter().find(|b| b.id == id).unwrap().clone();
+        assert_eq!((of(1).told, of(3).note, of(5).told[0].said.clone(), of(5).wrote, of(9).told.len()), (vec![Told { at: 0, note: "Add the spoon".into(), ..Default::default() }], "Call Dana Whitlock first.".into(), "Print labels".into(), true, 0));
+        let v = serde_json::to_value(of(9)).unwrap();
+        assert!(v.get("told").is_none() && v.get("note").is_none());
+        // How much of it is read goes by the setting. What a buyer wrote is never read.
+        let tail = "Careful: it breaks, wrap it twice. Two of these boxes have a note.";
+        for (words, want) in [(1, "Note on this one."), (2, tail), (3, tail), (5, tail)] {
+            r.words = words;
+            let t = said(&r.read());
+            assert!(t.contains(want) && t.contains("One buyer left a message.") && !t.contains("Print labels") && !t.contains("spoon"), "{words}: {t}");
+            assert_eq!(t.contains("Careful"), words > 1);
+        }
+        let t = said(&r.ask(&Ask::Note));
+        assert_eq!(t, format!("Careful: it breaks, wrap it twice. Note for order {}: Call Dana Whitlock first. Note for order {}: Add the spoon. One buyer left a message.", read_no(&of(3).no), read_no(&of(1).no)));
+        // The shop's own notes on orders stay on this computer, and how to pack a part may go to an online voice.
+        let hidden = crate::station::hidden(&now(&d));
+        assert!(hidden.has("Add the spoon.") && hidden.has("Note on the order: Call Dana Whitlock first.") && !hidden.has("Careful: it breaks, wrap it twice."));
+        // Written while it's on the table.
+        d.save(crate::db::Item { care: String::new(), ..mug }).unwrap();
+        d.note(3, "").unwrap();
+        d.line_note(1, 0, "Enamel Mug, 12 oz", "").unwrap();
+        r.arrived(&now(&d));
+        assert_eq!((r.now().unwrap().things[0].care.clone(), said(&r.ask(&Ask::Note)).as_str()), (String::new(), "One buyer left a message."));
+        r.at = r.stops.iter().position(|s| s.boxes.iter().any(|b| b.id == 6)).unwrap();
+        assert_eq!(said(&r.ask(&Ask::Note)), "There's no note on this one.");
+    }
+
+    #[test]
+    fn a_long_note_is_cut_short() {
+        assert_eq!((brief("Wrap it "), brief("Wrap it!"), brief("")), ("Wrap it.".into(), "Wrap it!".into(), String::new()));
+        let long = brief("Put the shelf in the long box with foam under it. Then two layers of paper on top, and tape every side of the box twice so that it holds.");
+        assert_eq!(long, "Put the shelf in the long box with foam under it. There's more to it.");
+        assert!(brief(&"word ".repeat(60)).ends_with("word. There's more to it."));
+        let s = Stop { things: vec![Thing { name: "Glass Shelf".into(), count: 1, care: "Careful: glass.".into(), ..Default::default() }, Thing { name: "Knob".into(), count: 1, ..Default::default() }], ..stops(&run_orders()).remove(0) };
+        assert_eq!(s.careful(false), "Careful with the glass Shelf: glass.");
+    }
+    fn run_orders() -> Vec<Order> {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        d.take_orders("sample", &orders::sample()).unwrap();
+        d.orders(None).unwrap()
+    }
 
     fn run() -> Run {
         let t = tempfile::tempdir().unwrap();
