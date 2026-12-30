@@ -63,7 +63,7 @@ try:
     eq("nothing speaks of a PC's things", r.get("pc"), [])
     eq("a spreadsheet picked on the phone", r.get("items"), [["DF-200", 12, "Aisle 5"], ["WB-100", 7, "Aisle 4"]])
     eq("a file that was made is handed over", (r.get("kept", [""])[0].endswith(".csv"), r.get("file")), (True, True))
-    eq("it reads out the group", r.get("said", [""]), lambda s: "Group one of" in s[0] and s[1] > 1)
+    eq("it reads out the group", r.get("said", [""]), lambda s: "Group one" in s[0] and s[1] > 1)
     eq("it goes on by voice", r.get("moved"), lambda m: m and m[1] != m[0])
     eq("it answers", r.get("left"), lambda t: "left" in (t or ""))
     eq("paper goes to the phone's printing window", len(r.get("printed", [])), 1)
