@@ -40,7 +40,7 @@ const parcelCounts = () => {
 
 // The prices from every carrier, for the panel on the right of the orders.
 const daysWord = c => c.days ? many(c.days, 'day') : 'Days not given';
-const rateRow = (c, q) => `<button data-rate="${esc(c.key)}" aria-pressed="${c.key === q.picked}"><span><span class="svc">${esc(c.service)}</span><small>${[daysWord(c), c.cheapest && '<b>Cheapest</b>', c.quickest && '<b>Quickest</b>'].filter(Boolean).join(', ')}</small></span><span class="num">${money(c.total)}</span></button>`;
+const rateRow = (c, q) => `<button data-rate="${esc(c.key)}" aria-pressed="${c.key === q.picked}"><span><span class="svc">${esc(c.service)}</span><small>${[daysWord(c), c.cheapest && '<b>Cheapest</b>', c.quickest && '<b>Quickest</b>', c.swaps?.length && (c.swaps.length > 1 ? 'in other boxes' : `in the ${esc(c.swaps[0].to.name) || `${boxSides(c.swaps[0].to)} box`}`)].filter(Boolean).join(', ')}</small></span><span class="num">${money(c.total)}</span></button>`;
 const ownList = q => q.own?.length ? `<div class="own"><p class="dim sm">USPS’s own prices, to compare</p>${q.own.map(c => `<div class="split sm"><span>${esc(c.service)}</span><span class="num">${money(c.total)}</span></div>`).join('')}</div>` : '';
 const rateList = q => {
   const all = q.choices || []; if (all.length < 2) return '';
@@ -48,9 +48,14 @@ const rateList = q => {
   const shown = S.allRates || all.length <= 6 ? all : all.filter((c, i) => i < 4 || c.quickest || c.key === q.picked);
   return `<div class="rates" role="group" aria-label="Prices">${shown.map(c => rateRow(c, q)).join('')}</div>${shown.length < all.length ? `<button class="link sm" data-allrates>Show all ${all.length} prices</button>` : ''}<div id="own">${ownList(q)}</div>`;
 };
+// The other box that a price is for, with the way back to the one that it was.
+const swapPart = q => (q.swaps || []).map(x => `<div class="swap">${boxArt(x.to)}<p>${q.swaps.length > 1 ? `<small>${esc((S.orders.find(o => o.id === x.ids[0])?.lines || []).map(l => l.name).join(', '))}</small>` : ''}${swapLine(x)} <button class="link sm" data-keepbox="${x.ids}">Keep the ${boxSides(x.was)}</button></p></div>`).join('');
+// For an order whose label is there already, so that it isn't packed in another box.
+const boughtBox = list => { const c = list[0].carton; return c?.why === 'cheap' && list.every(o => o.label.state && o.key === list[0].key && o.carton?.why === 'cheap' && boxSides(o.carton) === boxSides(c)) ? `<div class="swap">${boxArt(c)}<p>${list.length > 1 ? 'These labels are' : 'The label is'} for the <b>${swapBox(c)}</b>${c.name ? '' : ' box'}.</p></div>` : ''; };
 // Never waited for, and only when USPS is connected.
 async function ownPrices(q, ids) {
-  if (!S.carriers.some(c => c.id === 'usps' && c.linked)) return;
+  // They are for the box from before, so beside a price for another one they would only mislead.
+  if (q.swaps?.length || !S.carriers.some(c => c.id === 'usps' && c.linked)) return;
   try { const own = await invoke('usps_prices', { ids }); if (S.quote?.id === q.id && own.length) { S.quote.own = own; const at = $('#own'); if (at) at.innerHTML = ownList(S.quote); } } catch { /* it is only to compare */ }
 }
 
@@ -65,6 +70,14 @@ const carrierRows = () => S.carriers.map(c => `<section class="panel acc">${logo
 
 Object.assign(A, {
   async rate(key) { const own = S.quote.own, q = await invoke('pick_rate', { quote: S.quote.id, key }); S.quote = { ...q, own }; draw(); },
+  // The box from before. It counts as picked from then on, so no other one is tried for these things.
+  async keepbox(ids) {
+    const here = S.view === 'pack', x = ((here ? S.pack?.run?.quote : S.quote)?.swaps || []).find(x => String(x.ids) === ids), key = S.orders.find(o => o.id === x?.ids[0])?.key;
+    if (!key) return;
+    await call('carton', { key, long: x.was.long, wide: x.was.wide, high: x.was.high });
+    if (here) return invoke('pack_do', { what: 'print' });
+    fresh(); await getOrders(); await A.price();
+  },
   allrates() { S.allRates = true; draw(); },
   async takeaddress(id) { await call('address_decide', { id: +id, take: true }); fresh(); await again(); say('The address is changed here. The store still has the old one.'); },
   async keepaddress(id) { await call('address_decide', { id: +id, take: false }); await again(); },

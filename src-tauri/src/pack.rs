@@ -1,7 +1,8 @@
 //! Packing, one group of matching orders at a time. It decides what to say and what happens next.
 //! It talks to nothing itself: main.rs carries out what comes back, so all of this can be tested.
 
-use crate::carriers::{Carrier, Choice};
+use crate::carriers::{Carrier, Choice, Swap};
+use crate::cartons::Carton;
 use crate::db::squash;
 use crate::orders::{Order, Parcel};
 use crate::shelf::Inside;
@@ -67,7 +68,10 @@ pub struct Stop {
     pub things: Vec<Thing>,
     pub parcel: Option<Parcel>,
     /// The box that each of them goes in.
-    pub carton: crate::cartons::Carton,
+    pub carton: Carton,
+    /// The one from before, while `carton` is another one that costs less with the price that was read out or bought.
+    #[serde(skip)]
+    pub was: Option<Carton>,
     pub labels: Labels,
     pub done: bool,
     pub skipped: bool,
@@ -101,9 +105,18 @@ pub struct Quote {
     pub picked: String,
     /// What a rule or a person picked for an order isn't offered, so it's something else.
     pub missed: bool,
+    /// Where it takes another box than the orders would go in otherwise.
+    pub swaps: Vec<Swap>,
     /// The company and service for each order.
     #[serde(skip)]
     pub named: Vec<(i64, String, String)>,
+}
+
+impl Quote {
+    /// The other box that this order's label is for, when it is one.
+    pub fn box_of(&self, id: i64) -> Option<&Carton> {
+        self.swaps.iter().find(|s| s.ids.contains(&id)).map(|s| &s.to)
+    }
 }
 
 /// What a scanned code is for the group on the table.
@@ -394,6 +407,18 @@ impl Thing {
 }
 
 impl Stop {
+    /// Goes in the box that this price is for.
+    fn goes_with(&mut self, q: &Quote) {
+        self.unswap();
+        if let Some(c) = self.boxes.first().and_then(|b| q.box_of(b.id)) {
+            self.was = Some(std::mem::replace(&mut self.carton, c.clone()));
+        }
+    }
+    fn unswap(&mut self) {
+        if let Some(c) = self.was.take() {
+            self.carton = c;
+        }
+    }
     pub fn ids(&self) -> Vec<i64> {
         self.boxes.iter().map(|b| b.id).collect()
     }
@@ -496,7 +521,7 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
                 None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone(), ..Default::default() }),
             }
         }
-        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false, turn: 0 });
+        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), was: None, labels, done: false, skipped: false, turn: 0 });
     }
     tell_apart(&mut out);
     let place = |s: &Stop| s.things.iter().flat_map(Thing::spots).map(|t| t.1.to_lowercase()).filter(|p| !p.is_empty()).min();
@@ -609,6 +634,7 @@ impl Run {
         for s in &mut self.stops {
             if matches!(s.labels, Labels::Asking | Labels::Pricing) {
                 s.labels = Labels::No;
+                s.unswap();
             }
         }
     }
@@ -647,6 +673,11 @@ impl Run {
     /// Only a group without labels can still grow.
     fn open(s: &Stop) -> bool {
         !s.done && matches!(s.labels, Labels::No | Labels::Pricing | Labels::Asking)
+    }
+
+    /// A label that was bought for another box stays with that box.
+    fn may_change(s: &Stop) -> bool {
+        s.was.is_none() || Self::open(s)
     }
 
     /// New orders that could be added now.
@@ -705,7 +736,7 @@ impl Run {
             });
             // The box for them may be another one by now.
             if let Some(o) = s.boxes.iter().find_map(|b| is.get(&b.id)).filter(|o| o.key == s.key && o.carton.long > 0.0) {
-                s.carton = o.carton.clone();
+                *s.was.as_mut().unwrap_or(&mut s.carton) = o.carton.clone();
             }
         }
         match &cancelled[..] {
@@ -947,13 +978,21 @@ impl Run {
         out
     }
 
+    /// The other box that a price is for, or nothing when it is the one that it was before.
+    fn box_words(&self, q: &Quote) -> String {
+        let Some(x) = q.swaps.first() else { return String::new() };
+        let what = x.to.brief(self.cm);
+        if self.much() <= 2 || x.saves == 0 { format!("Use the {what}. ") } else { format!("Use the {what}, {} cheaper. ", dollars(x.saves)) }
+    }
+
     fn ask_price(&mut self, q: &Quote) -> Do {
         let n = q.rates.len();
+        let other = self.box_words(q);
         // The price and the words that buy are always said.
         if self.much() <= 2 {
-            return self.say(format!("{}. Say pay for the {}.", dollars(q.total), if n == 1 { "label" } else { "labels" }));
+            return self.say(format!("{}. {other}Say pay for the {}.", dollars(q.total), if n == 1 { "label" } else { "labels" }));
         }
-        self.say(format!("{}, {} in all, with {}. To buy, say pay for the {}.", upper(&many(n, "label")), dollars(q.total), q.service, if n == 1 { "label" } else { "labels" }))
+        self.say(format!("{}, {} in all, with {}. {other}To buy, say pay for the {}.", upper(&many(n, "label")), dollars(q.total), q.service, if n == 1 { "label" } else { "labels" }))
     }
 
     fn stop_of(&mut self, key: &str, was: Labels) -> Option<usize> {
@@ -974,10 +1013,15 @@ impl Run {
             }
             Ok(q) if q.practice || q.allowed && !self.hands_off => {
                 self.stops[n].labels = Labels::Buying;
-                vec![Do::Buy(q)]
+                self.stops[n].goes_with(&q);
+                // Nobody is asked, so it has to be said which box it is.
+                let other = self.box_words(&q);
+                let say = (!other.is_empty()).then(|| Do::Say(other.trim().into()));
+                [Do::Buy(q)].into_iter().chain(say).collect()
             }
             Ok(q) => {
                 self.stops[n].labels = Labels::Asking;
+                self.stops[n].goes_with(&q);
                 self.quote = Some(q.clone());
                 vec![self.ask_price(&q)]
             }
@@ -992,10 +1036,12 @@ impl Run {
             self.stops[n].labels = if q.practice { Labels::Practice } else { Labels::Printed };
             let paid = if q.practice { "practice ".into() } else { String::new() };
             if self.auto && why.is_empty() && n == self.at && self.mode == Mode::Going {
+                // The next one comes right away, so this is the last chance to say it.
+                let other = self.stops[n].was.as_ref().map_or(String::new(), |_| format!("That one goes in the {}. ", self.stops[n].carton.brief(self.cm)));
                 let mut next = self.command(Cmd::Next);
                 let says = next.iter_mut().find_map(|d| if let Do::Say(t) = d { Some(t) } else { None });
                 if let Some(t) = says {
-                    *t = format!("Printing. {t}");
+                    *t = format!("Printing. {other}{t}");
                 }
                 return next;
             }
@@ -1005,6 +1051,7 @@ impl Run {
         let mut rest = self.stops[n].clone();
         rest.boxes.retain(|b| left.contains(&b.id));
         rest.labels = Labels::No;
+        rest.unswap();
         self.stops[n].boxes.retain(|b| !left.contains(&b.id));
         if self.stops[n].boxes.is_empty() {
             self.stops[n] = rest;
@@ -1020,11 +1067,12 @@ impl Run {
     }
 
     /// Said when someone asks what one company would cost. It never touches the price that waits for a yes.
-    fn would_cost(q: &Quote, c: Carrier, fast: bool) -> String {
+    fn would_cost(q: &Quote, c: Carrier, fast: bool, cm: bool) -> String {
         let n = q.rates.len();
+        let place = |x: &Choice| x.swaps.first().map_or(String::new(), |s| format!(", in the {}", s.to.brief(cm)));
         match q.from(c, fast) {
-            Some(x) if x.key == q.picked => format!("{}{}, with {}. That's the one I picked.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service),
-            Some(x) => format!("{}{}, with {}. To change to it, say use {}.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service, c.name()),
+            Some(x) if x.key == q.picked => format!("{}{}, with {}{}. That's the one I picked.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service, place(x)),
+            Some(x) => format!("{}{}, with {}{}. To change to it, say use {}.", dollars(x.total), if n == 1 { "" } else { " in all" }, x.service, place(x), c.name()),
             None => format!("{} gave no price for {}.", c.name(), if n == 1 { "this one" } else { "these" }),
         }
     }
@@ -1036,7 +1084,7 @@ impl Run {
         }
         vec![Do::Say(match answer {
             Ok(q) if q.practice => "These are practice labels, so they cost nothing.".into(),
-            Ok(q) => Self::would_cost(&q, c, self.fast),
+            Ok(q) => Self::would_cost(&q, c, self.fast, self.cm),
             Err(e) => e,
         })]
     }
@@ -1057,10 +1105,11 @@ impl Run {
 
     /// The weight or size changed on the screen or by voice.
     pub fn weighed(&mut self, key: &str, p: &Parcel) {
-        for s in self.stops.iter_mut().filter(|s| s.key == key) {
+        for s in self.stops.iter_mut().filter(|s| s.key == key && Self::may_change(s)) {
+            s.unswap();
             s.parcel = Some(p.clone());
             if p.long > 0.0 && p.wide > 0.0 && p.high > 0.0 && (s.carton.long, s.carton.wide, s.carton.high) != (p.long, p.wide, p.high) {
-                s.carton = crate::cartons::Carton { long: p.long, wide: p.wide, high: p.high, name: String::new(), why: String::new() };
+                s.carton = Carton { long: p.long, wide: p.wide, high: p.high, name: String::new(), why: String::new() };
             }
             s.carton.why = "kept".into();
         }
@@ -1070,8 +1119,9 @@ impl Run {
     }
 
     /// Another box for this group.
-    pub fn boxed(&mut self, key: &str, c: &crate::cartons::Carton) {
-        for s in self.stops.iter_mut().filter(|s| s.key == key) {
+    pub fn boxed(&mut self, key: &str, c: &Carton) {
+        for s in self.stops.iter_mut().filter(|s| s.key == key && Self::may_change(s)) {
+            s.was = None;
             s.carton = c.clone();
             if let Some(p) = &mut s.parcel {
                 (p.long, p.wide, p.high) = (c.long, c.wide, c.high);
@@ -1140,7 +1190,7 @@ impl Run {
                 vec![Do::Weigh(s.key, *oz), self.say(format!("{}{}.", self.either("", "Got it, "), weight(*oz)))]
             }
             Ask::Costs(c) => match self.quote.clone() {
-                Some(q) => vec![Do::Say(Self::would_cost(&q, *c, self.fast))],
+                Some(q) => vec![Do::Say(Self::would_cost(&q, *c, self.fast, self.cm))],
                 None if s.has_labels() => vec![Do::Say("This one already has its label.".into())],
                 None if s.parcel.is_none() => vec![self.say("I don't know what this box weighs. Say, for example, it weighs twelve ounces.")],
                 None => vec![Do::Compare { key: s.key.clone(), ids: s.ids(), carrier: *c }],
@@ -1153,6 +1203,8 @@ impl Run {
                     // The new one waits for its own yes, whatever was allowed ahead of time.
                     let Some(q) = q.from(*c, self.fast).and_then(|x| q.with(&x.key)) else { return vec![self.say(format!("{} gave no price for {}.", c.name(), if s.boxes.len() == 1 { "this one" } else { "these" }))] };
                     self.only = Some(*c);
+                    let at = self.at;
+                    self.stops[at].goes_with(&q);
                     self.quote = Some(q.clone());
                     return vec![self.ask_price(&q)];
                 }
@@ -1209,6 +1261,39 @@ mod tests {
         let r = run();
         assert_eq!(r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>(), [4, 2, 2, 1]);
         assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue. Use the 6 by 6 by 5 box.");
+    }
+
+    #[test]
+    fn says_and_shows_the_other_box() {
+        let mut r = run();
+        let swapped = |r: &Run| { let ids = r.now().unwrap().ids(); Quote { swaps: vec![Swap { ids, to: Carton { long: 14.0, wide: 10.0, high: 6.0, why: "cheap".into(), ..Default::default() }, was: r.now().unwrap().carton.clone(), saves: 190 }], ..quote(r) } };
+        let (q, key, was) = (swapped(&r), r.stops[0].key.clone(), r.stops[0].carton.clone());
+        r.command(Cmd::Print);
+        assert_eq!(said(&r.priced(&key, Ok(q.clone()))), "Four labels, 20 dollars and 80 cents in all, with USPS Ground Advantage. Use the 14 by 10 by 6 box, 1 dollar and 90 cents cheaper. To buy, say pay for the labels.");
+        assert_eq!((r.stops[0].carton.long, said(&r.ask(&Ask::Box))), (14.0, "Use the 14 by 10 by 6 box.".into()));
+        // Without a yes it is the box from before.
+        r.command(Cmd::Cancel);
+        assert_eq!(r.stops[0].carton, was);
+        r.words = 1;
+        r.command(Cmd::Print);
+        assert_eq!(said(&r.priced(&key, Ok(q.clone()))), "20 dollars and 80 cents. Use the 14 by 10 by 6 box. Say pay for the labels.");
+        // One of them doesn't go through. The rest is for that box, and it goes back to the usual one.
+        assert_eq!(r.command(Cmd::Buy), [Do::Buy(q.clone())]);
+        let one = r.stops[0].ids()[0];
+        r.bought(&key, &q, &[one], "No.");
+        assert_eq!((r.stops[0].carton.long, r.stops[1].carton.clone()), (14.0, was.clone()));
+        // A new weight is for the ones that are left.
+        r.weighed(&key, &Parcel { ounces: 9.0, long: 7.0, wide: 7.0, high: 5.0 });
+        assert_eq!((r.stops[0].carton.long, r.stops[1].carton.long), (14.0, 7.0));
+
+        // Within the limit nobody is asked, so the box is said by itself.
+        let mut r = run();
+        r.auto = true;
+        r.command(Cmd::Print);
+        let q = Quote { allowed: true, ..swapped(&r) };
+        assert_eq!(r.priced(&key, Ok(q.clone())), [Do::Buy(q.clone()), Do::Say("Use the 14 by 10 by 6 box, 1 dollar and 90 cents cheaper.".into())]);
+        assert!(said(&r.bought(&key, &q, &[], "")).starts_with("Printing. That one goes in the 14 by 10 by 6 box. Group 2."));
+        assert_eq!(r.stops[0].carton.long, 14.0);
     }
 
     #[test]
@@ -1302,7 +1387,7 @@ mod tests {
         let ids = r.now().unwrap().ids();
         let rate = |c: &str, s: &str, cents, days| crate::carriers::Rate { id: format!("{c}{cents}"), carrier: c.into(), service: s.into(), cents, days };
         let found: Vec<_> = ids.iter().map(|i| (*i, vec![rate("USPS", "Ground Advantage", 540, 4), rate("UPS", "Ground", 910, 3)])).collect();
-        crate::carriers::quote(&found, &crate::carriers::Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap()
+        crate::carriers::one_box(&found, &crate::carriers::Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap()
     }
 
     #[test]
@@ -1775,7 +1860,7 @@ mod tests {
             all.push(said(&r.ask(&a)));
         }
         for c in Carrier::ALL {
-            all.push(Run::would_cost(&choices(&r), c, false));
+            all.push(Run::would_cost(&choices(&r), c, false, false));
         }
         for c in [Cmd::Next, Cmd::Skip, Cmd::Skip, Cmd::Skip] {
             all.push(said(&r.command(c)));

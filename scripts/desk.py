@@ -1,5 +1,5 @@
 """The packing table in the real app, against the pretend stores: a USB scale (its bytes come from a file), a rule that
-picks the shipping, and USPS coming for the boxes. Starts like real.py, on ports of its own."""
+picks the shipping, USPS coming for the boxes, and another box that costs less to send. Starts like real.py, on ports of its own."""
 import os, pathlib, sys, tempfile
 
 scale = pathlib.Path(tempfile.mkdtemp()) / "scale"
@@ -102,6 +102,29 @@ try:
     a.js("return A.pickup()")
     eq("the number is there afterwards", wait("it", lambda: a.text("#dlg p b") and a.text("#dlg")), lambda t: "WTC123" in t and "2 boxes" in t)
     a.shot("desk-coming")
+
+    # A bigger, flat box that costs less. The parts have sizes, so "Tiny" is never asked about.
+    a.js("A.shut&&A.shut();return setting('boxes',JSON.stringify([{name:'Cube',long:12,wide:9,high:6,weight:6},{name:'Flat box',long:20,wide:14,high:3,weight:8},{name:'Tiny',long:5,wide:4,high:2,weight:1}])).then(()=>1)")
+    last = a.js("return getOrders().then(()=>{const o=S.orders.find(o=>o.status==='ready');return [o.id,o.key,o.lines[0].name,o.lines[0].sku]})")
+    a.js("const [id,key,name,sku]=arguments[0],i=S.items.find(i=>i.sku===sku||i.partNo===sku),it={...(i||blank()),name,sku,partNo:sku,count:9,size:sidesTyped('11 × 8 × 2')};return invoke(i?'save':'add',{item:it}).then(reload).then(()=>invoke('sync')).then(()=>invoke('carton',{key,long:0,wide:0,high:0})).then(()=>invoke('parcel',{key,parcel:{ounces:30,long:0,wide:0,high:0}})).then(()=>invoke('order_extra',{ids:[id],extra:{cover:0,sign:'',by:''}})).then(getOrders).then(()=>1)", last)
+    eq("they go in the cube", a.js("return (o=>[o.carton.name,o.parcel.long])(S.orders.find(o=>o.id===arguments[0]))", last[0]), ["Cube", 12])
+    boxes_asked = lambda: [(float(x[3]["parcels"][0]["length"]), float(x[3]["parcels"][0]["weight"])) for x in said() if x[1] == "/shippo/shipments/"]
+    n = len(boxes_asked())
+    show(0)
+    a.click("[data-price]")
+    eq("the flat one is cheaper, and it says so", wait("the price", lambda: a.text(".swap"), 20), lambda t: "Flat box, 20 × 14 × 3 in" in t and "$1.90 cheaper than the 12 × 9 × 6 in" in t)
+    eq("only boxes that they fit in were asked about, each with its own weight", sorted(boxes_asked()[n:]), [(12, 30), (20, 32)])
+    a.shot("desk-box")
+    q = a.js("return invoke('price',{ids:[arguments[0]],fast:false})", last[0])
+    eq("asked again, nobody has to ask Shippo", (len(boxes_asked()) - n, q["total"], q["swaps"][0]["saves"]), (2, 350, 190))
+    a.js("return setting('tryBoxes','0').then(()=>1)")
+    eq("it can be turned off", a.js("return invoke('price',{ids:[arguments[0]],fast:false}).then(q=>[q.total,q.swaps.length])", last[0]), [540, 0])
+    a.js("return setting('tryBoxes','1').then(()=>1)")
+    before = len([x for x in said() if x[0] == "POST" and x[1] == "/shippo/transactions/"])
+    a.click("[data-pay]")
+    wait("the label", lambda: a.js("return getOrders().then(()=>S.orders.find(o=>o.id===arguments[0]).label.state)", last[0]) == "bought", 20)
+    eq("the label is for that box, once", [x[3]["rate"].split("-", 2)[2] for x in said() if x[0] == "POST" and x[1] == "/shippo/transactions/"][before:], ["3x14x20-a"])
+    eq("and the order says which box it is", a.js("return (o=>[o.carton.name,o.carton.why,o.label.cost])(S.orders.find(o=>o.id===arguments[0]))", last[0]), ["Flat box", "cheap", 350])
     a.close()
 finally:
     for p in reversed(procs):

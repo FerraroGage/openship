@@ -5,7 +5,7 @@ const inMetric = () => S.settings?.sizeUnit === 'cm';
 const boxSide = n => { const v = inMetric() ? n * 2.54 : +n; return String(Math.round(v * 10) / 10); };
 const hasBox = c => c?.long > 0 && c.wide > 0 && c.high > 0;
 const boxSides = c => `${[c.long, c.wide, c.high].map(boxSide).join(' × ')} ${inMetric() ? 'cm' : 'in'}`;
-const boxWhy = c => ({ kept: 'Used for these before', fits: 'The smallest that fits', usual: 'Your usual box', big: 'None of your boxes is big enough' }[c.why] || '');
+const boxWhy = c => ({ kept: 'Used for these before', fits: 'The smallest that fits', usual: 'Your usual box', big: 'None of your boxes is big enough', cheap: 'Costs less to send' }[c.why] || '');
 // Drawn in its real proportions, so that a flat box looks flat.
 const boxArt = c => {
   const X = .866, Y = .5, m = Math.max(c.long, c.wide, c.high), l = Math.max(c.long, m * .06), w = Math.max(c.wide, m * .06), h = Math.max(c.high, m * .05);
@@ -15,4 +15,7 @@ const boxArt = c => {
   const tape = [P(0, w * .42, h), P(l, w * .42, h), P(l, w * .58, h), P(0, w * .58, h)];
   return `<svg class="boxart" viewBox="0 0 96 76" aria-hidden="true">${face('bl', 3, 2, 5, 6)}${face('br', 1, 2, 5, 4)}${face('bt', 0, 1, 2, 3)}<polygon class="tape" points="${tape.map(at).join(' ')}"/>${face('edge', 0, 1, 2, 3)}</svg>`;
 };
+// Another box, because it costs less to send. carriers.rs says which one and by how much, for all of them together.
+const swapBox = c => `${c.name ? `${esc(c.name)}, ` : ''}${boxSides(c).replaceAll(' ', '\u00a0')}`;
+const swapLine = x => `Use the <b>${swapBox(x.to)}</b>${x.to.name ? '' : ' box'}${x.saves > 0 ? `, $${(x.saves / 100).toFixed(2)} cheaper than the ${boxSides(x.was).replaceAll(' ', '\u00a0')}` : ''}.`;
 const boxName_ = c => c.name || boxWhy(c);

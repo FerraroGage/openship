@@ -9,7 +9,7 @@ const savedBoxes = () => { try { return JSON.parse(pref('boxes') || '[]'); } cat
 const boxName = b => `${b.name}, ${[b.long, b.wide, b.high].map(sizeBox).join(' × ')} ${inCm() ? 'cm' : 'in'}`;
 
 // Above the size of the box: the ones that were saved.
-const boxPick = () => { const all = savedBoxes(); return `<div class="split boxes1">${all.length ? `<select data-savedbox aria-label="Saved boxes"><option value="">Pick a box…</option>${all.map((b, i) => `<option value="${i}">${esc(boxName(b))}</option>`).join('')}</select>` : '<span class="dim sm">Use the same boxes a lot?</span>'}<button class="link" data-boxes>${all.length ? 'Change' : 'Save them'}</button></div>`; };
+const boxPick = () => { const all = savedBoxes(); return `<div class="split boxes1">${all.length ? `<select data-savedbox aria-label="Saved boxes"><option value="">Pick a box…</option><option value="app">Let the app pick</option>${all.map((b, i) => `<option value="${i}">${esc(boxName(b))}</option>`).join('')}</select>` : '<span class="dim sm">Use the same boxes a lot?</span>'}<button class="link" data-boxes>${all.length ? 'Change' : 'Save them'}</button></div>`; };
 D.boxes = d => `<h2>Your boxes</h2><p class="dim" style="margin-top:4px">Saved ones are one press away when you make a label.</p>
   ${savedBoxes().length ? `<ul class="links tagl">${savedBoxes().map((b, i) => `<li><span>${esc(boxName(b))}</span><button class="link" data-boxgone="${i}">Remove</button></li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:16px">Add one</h3><div class="f"><label for="k-name">Name</label><input id="k-name" data-key="name" maxlength="30" placeholder="Small box" value="${esc(d.typed.name || '')}" autocomplete="off"></div>
@@ -85,7 +85,8 @@ Object.assign(A, {
 document.addEventListener('change', guard(async e => {
   // What was picked is read now: while it is being saved the page may be drawn again, and the same box with it.
   const d = e.target.dataset, { checked, value } = e.target;
-  if ('savedbox' in d && e.target.value !== '') { const b = savedBoxes()[e.target.value]; for (const k of ['long', 'wide', 'high']) $(`#b-${k}`).value = sizeBox(b[k]); fresh(); if (b.weight > 0) { const o = chosen()[0], w = o && !o.parcel && weighs(o).oz; if (w) { const all = w + b.weight; if (inGrams()) $('#oz').value = weightBox(all); else { $('#lb').value = Math.floor(all / 16) || ''; $('#oz').value = +(all % 16).toFixed(1); } } } }
+  if (e.target.value === 'app' && 'savedbox' in d) { const o = chosen()[0]; if (o) { await call('carton', { key: o.key, long: 0, wide: 0, high: 0 }); S.boxBy = ''; fresh(); await again(); } }
+  else if ('savedbox' in d && e.target.value !== '') { S.boxBy = chosen()[0]?.key || ''; const b = savedBoxes()[e.target.value]; for (const k of ['long', 'wide', 'high']) $(`#b-${k}`).value = sizeBox(b[k]); fresh(); if (b.weight > 0) { const o = chosen()[0], w = o && !o.parcel && weighs(o).oz; if (w) { const all = w + b.weight; if (inGrams()) $('#oz').value = weightBox(all); else { $('#lb').value = Math.floor(all / 16) || ''; $('#oz').value = +(all % 16).toFixed(1); } } } }
   if (d.cover) await setExtra(nums(d.cover), (x, o) => ({ ...x, cover: checked ? o.total : 0 }));
   if (d.sign && value !== 'mixed') await setExtra(nums(d.sign), x => ({ ...x, sign: value }));
 }));

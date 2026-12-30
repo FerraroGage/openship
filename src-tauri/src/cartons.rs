@@ -1,14 +1,16 @@
 //! Which box a group of parts goes in, worked out before anything is weighed: the one that was used for the same
-//! things before, or the smallest saved box that they fit in, or the usual one.
+//! things before, or the smallest saved box that they fit in, or the usual one. `others` has the boxes that may turn
+//! out to be cheaper to send, for station.rs to ask about.
 use crate::{db::Db, orders::{Order, Parcel}};
 use anyhow::{bail, Result};
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// A box that was picked for a kind of order while its weight isn't known yet. With the weight it is a parcel.
 pub const TABLES: &str = "
- CREATE TABLE IF NOT EXISTS cartons(key TEXT PRIMARY KEY, long REAL NOT NULL, wide REAL NOT NULL, high REAL NOT NULL);";
+ CREATE TABLE IF NOT EXISTS cartons(key TEXT PRIMARY KEY, long REAL NOT NULL, wide REAL NOT NULL, high REAL NOT NULL);
+ CREATE TABLE IF NOT EXISTS boxed(ord INTEGER PRIMARY KEY, long REAL NOT NULL, wide REAL NOT NULL, high REAL NOT NULL);";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,7 +21,7 @@ pub struct Carton {
     /// What a saved box with this size is called.
     pub name: String,
     /// kept: used for these things before. fits: the smallest one that they fit in. big: they fit in none, and this is
-    /// the room that they need. usual: nothing is known yet.
+    /// the room that they need. usual: nothing is known yet. cheap: another box, because it costs less to send.
     pub why: String,
 }
 
@@ -48,6 +50,19 @@ fn sorted(mut s: Size) -> Size {
     s
 }
 
+/// The same box, whichever way around it was written down. Sizes that were typed in centimeters are a hair off.
+fn alike(a: Size, b: Size) -> bool {
+    let (a, b) = (sorted(a), sorted(b));
+    (0..3).all(|i| (a[i] - b[i]).abs() < 0.06)
+}
+/// As long as a parcel may be, and as much around it, at UPS and FedEx. USPS takes less.
+fn may_go(s: Size) -> bool {
+    let s = sorted(s);
+    s[0] <= 108.0 && s[0] + 2.0 * (s[1] + s[2]) <= 165.0
+}
+/// How many boxes are asked about, with the one that it would go in anyway.
+pub const MOST: usize = 4;
+
 /// The room that all of them take, lying on top of each other.
 fn pile(all: &[Size]) -> Size {
     let most = |i: usize| all.iter().map(|s| s[i]).fold(0.0, f64::max);
@@ -73,7 +88,7 @@ pub struct Boxes {
 
 impl Boxes {
     fn named(&self, long: f64, wide: f64, high: f64, why: &str) -> Carton {
-        let name = self.saved.iter().find(|b| sorted([b.long, b.wide, b.high]) == sorted([long, wide, high])).map(|b| b.name.clone()).unwrap_or_default();
+        let name = self.saved.iter().find(|b| alike([b.long, b.wide, b.high], [long, wide, high])).map(|b| b.name.clone()).unwrap_or_default();
         Carton { long, wide, high, name, why: why.into() }
     }
 
@@ -84,6 +99,11 @@ impl Boxes {
         if let Some([l, w, h]) = self.picked.get(&o.key) {
             return self.named(*l, *w, *h, "kept");
         }
+        self.guess(o)
+    }
+
+    /// Without anything that somebody said or used before.
+    fn guess(&self, o: &Order) -> Carton {
         let [l, w, h] = self.usual;
         let usual = self.named(l, w, h, "usual");
         let Some(all) = self.sizes(o) else { return usual };
@@ -97,6 +117,44 @@ impl Boxes {
                 Carton { long, wide, high, name: String::new(), why: "big".into() }
             }
         }
+    }
+
+    /// Whether a person or a rule said which box it is. A size that belongs to none of the boxes was typed by somebody.
+    pub fn fixed(&self, o: &Order) -> bool {
+        if self.picked.contains_key(&o.key) {
+            return true;
+        }
+        let Some(p) = o.parcel.as_ref().filter(|p| p.long > 0.0 && p.wide > 0.0 && p.high > 0.0) else { return false };
+        let is = |b: Size| alike(b, [p.long, p.wide, p.high]);
+        let guess = self.guess(o);
+        !(is(self.usual) || is([guess.long, guess.wide, guess.high]) || self.saved.iter().any(|b| is([b.long, b.wide, b.high])))
+    }
+
+    /// Other boxes that these could go in, and what the parcel would weigh in each. Never one that is too small: when a
+    /// size of a part isn't known, only boxes that are at least as big every way as the one they go in now.
+    pub fn others(&self, o: &Order) -> Vec<(Carton, Parcel)> {
+        let Some(p) = o.parcel.as_ref().filter(|p| p.ounces > 0.0 && p.long > 0.0 && p.wide > 0.0 && p.high > 0.0) else { return vec![] };
+        if self.fixed(o) {
+            return vec![];
+        }
+        let (now, parts) = ([p.long, p.wide, p.high], self.sizes(o));
+        let empty = |s: Size| self.saved.iter().find(|b| b.weight > 0.0 && alike([b.long, b.wide, b.high], s)).map(|b| b.weight);
+        // Without this box, when it is known what that weighs and it can be part of the weight.
+        let bare = empty(now).filter(|w| *w < p.ounces).map_or(p.ounces, |w| p.ounces - w);
+        let mut can: Vec<Size> = vec![];
+        for s in self.saved.iter().map(|b| [b.long, b.wide, b.high]).chain([self.usual]) {
+            let (room, old) = (sorted(s), sorted(now));
+            let right = room[2] > 0.0 && may_go(room) && !alike(s, now) && !can.iter().any(|c| alike(*c, s));
+            if right && parts.as_ref().map_or((0..3).all(|i| room[i] >= old[i] - 0.01), |all| fits(all, room)) {
+                can.push(s);
+            }
+        }
+        // The two that take up the least, then the flattest of the others, because carriers charge for air.
+        can.sort_by(|a, b| a.iter().product::<f64>().total_cmp(&b.iter().product()));
+        let mut rest = can.split_off(can.len().min(MOST - 2));
+        rest.sort_by(|a, b| sorted(*a)[2].total_cmp(&sorted(*b)[2]));
+        can.extend(rest.into_iter().take(1));
+        can.into_iter().map(|s| { let c = self.named(s[0], s[1], s[2], "cheap"); let w = empty(s).map_or(p.ounces, |w| bare + w); let p = c.weighing((w * 100.0).round() / 100.0); (c, p) }).collect()
     }
 
     /// The size of every single part in the box. Nothing when one of them isn't known, or when there are too many.
@@ -127,8 +185,49 @@ impl Db {
         let mut seen: HashMap<String, Carton> = HashMap::new();
         for o in all.iter_mut().filter(|o| matches!(o.status.as_str(), "ready" | "hold")) {
             o.carton = seen.entry(o.key.clone()).or_insert_with(|| boxes.of(o)).clone();
+            let c = &o.carton;
+            // Weighed, but with no box of its own.
+            if let Some(p) = o.parcel.as_mut().filter(|p| p.long <= 0.0 || p.wide <= 0.0 || p.high <= 0.0) {
+                (p.long, p.wide, p.high) = (c.long, c.wide, c.high);
+            }
+        }
+        // What the label was bought for counts, whatever would be picked now.
+        let mut q = self.conn.prepare("SELECT ord,long,wide,high FROM boxed")?;
+        let bought: HashMap<i64, Size> = q.query_map([], |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?])))?.collect::<rusqlite::Result<_>>()?;
+        if !bought.is_empty() {
+            for o in all.iter_mut().filter(|o| !o.label.state.is_empty()) {
+                if let Some([l, w, h]) = bought.get(&o.id) {
+                    o.carton = boxes.named(*l, *w, *h, "cheap");
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Written down with a purchase: the other box that its label is for, or nothing when it is the one it always was.
+    pub fn goes_in(&self, id: i64, c: Option<&Carton>) -> Result<()> {
+        match c {
+            Some(c) => self.conn.execute("INSERT OR REPLACE INTO boxed(ord,long,wide,high) VALUES(?,?,?,?)", params![id, c.long, c.wide, c.high])?,
+            None => self.conn.execute("DELETE FROM boxed WHERE ord=?", [id])?,
+        };
+        Ok(())
+    }
+
+    /// A weight that a person typed, with the size of the box. When that is another box than before, it stays that one.
+    pub fn parcel_typed(&self, key: &str, p: &Parcel) -> Result<()> {
+        let was: Option<Size> = self.conn.query_row("SELECT long,wide,high FROM parcels WHERE key=?1 AND long>0 UNION ALL SELECT long,wide,high FROM cartons WHERE key=?1", [key], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?])).optional()?;
+        self.parcel(key, p)?;
+        if p.long > 0.0 && p.wide > 0.0 && p.high > 0.0 && was.is_some_and(|w| !alike(w, [p.long, p.wide, p.high])) {
+            self.carton(key, p.long, p.wide, p.high)?;
+        }
+        Ok(())
+    }
+
+    /// Nobody says any more which box these go in, so the app picks it again.
+    pub fn carton_free(&self, key: &str) -> Result<Carton> {
+        self.conn.execute("DELETE FROM cartons WHERE key=?", [key])?;
+        self.conn.execute("UPDATE parcels SET long=0,wide=0,high=0 WHERE key=?", [key])?;
+        Ok(self.orders_shown()?.into_iter().find(|o| o.key == key && matches!(o.status.as_str(), "ready" | "hold")).map(|o| o.carton).unwrap_or_default())
     }
 
     pub fn boxes(&self) -> Result<Boxes> {
@@ -165,6 +264,10 @@ impl Carton {
     fn sides(&self, cm: bool) -> String {
         let one = |n: f64| { let n = if cm { n * 2.54 } else { n }; ((n * 10.0).round() / 10.0).to_string() };
         format!("{} by {} by {}", one(self.long), one(self.wide), one(self.high))
+    }
+    /// Its name or its size, as part of a sentence.
+    pub fn brief(&self, cm: bool) -> String {
+        if self.name.trim().is_empty() { format!("{} box", self.sides(cm)) } else { self.called() }
     }
     fn called(&self) -> String {
         let n = self.name.trim().to_lowercase();
@@ -226,6 +329,64 @@ mod tests {
         assert!(db.carton(&one.key, 0.0, 5.0, 2.0).is_err());
         let heavy = Order { parcel: Some(Parcel { ounces: 9.0, long: 26.0, wide: 13.0, high: 6.0 }), ..one };
         assert_eq!(of(&db, &heavy).1, "Long box");
+    }
+
+    #[test]
+    fn knows_which_others_to_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Db::open(dir.path()).unwrap();
+        let mut part = |name: &str, size: &str| db.add(Item { name: name.into(), size: size.into(), count: 5, ..Default::default() }, "").unwrap().id;
+        let (rack, fuse) = (part("Oven rack", "11 x 8 x 2"), part("Fuse", ""));
+        db.set("boxes", r#"[{"name":"Tiny","long":7,"wide":5,"high":2,"weight":2},{"name":"Cube","long":12,"wide":9,"high":6,"weight":6},{"name":"Same cube","long":9,"wide":12,"high":6},{"name":"Flat","long":14,"wide":10,"high":3,"weight":5},{"name":"Big","long":16,"wide":12,"high":8},{"name":"Bigger","long":20,"wide":16,"high":14},{"name":"Pole","long":100,"wide":20,"high":20},{"name":"Thin","long":24,"wide":20,"high":2.5}]"#).unwrap();
+        let o = |item: i64, p: [f64; 3]| {
+            let lines = vec![Line { item, name: format!("Part {item}"), count: 1, ..Default::default() }];
+            Order { key: crate::orders::key(&lines), lines, parcel: Some(Parcel { ounces: 30.0, long: p[0], wide: p[1], high: p[2] }), ..Default::default() }
+        };
+        let tried = |db: &Db, o: &Order| db.boxes().unwrap().others(o).into_iter().map(|(c, p)| (c.name, p.ounces)).collect::<Vec<_>>();
+        let (cube, usual) = ([12.0, 9.0, 6.0], [9.0, 6.0, 4.0]);
+        // Never the one that is too small, nor the same one again, nor one that no carrier takes. The flattest is in it.
+        // Each has its own weight in place of the cube's, where both are known.
+        let want = |l: &[(&str, f64)]| l.iter().map(|(n, w)| (n.to_string(), *w)).collect::<Vec<_>>();
+        assert_eq!(tried(&db, &o(rack, cube)), want(&[("Flat", 29.0), ("Thin", 30.0), ("Big", 30.0)]));
+        // With no size for a part, only what is at least as big every way. "Flat" is lower than the cube.
+        assert_eq!(tried(&db, &o(fuse, cube)), want(&[("Big", 30.0), ("Bigger", 30.0)]));
+        assert_eq!(tried(&db, &o(fuse, usual)), want(&[("Cube", 36.0), ("Big", 30.0), ("Bigger", 30.0)]));
+        assert!(db.boxes().unwrap().others(&o(rack, cube)).len() < MOST);
+        // A size of nobody's box was typed by a person, and one that was picked stays too.
+        assert_eq!(tried(&db, &o(rack, [13.0, 9.0, 6.0])), []);
+        let one = o(rack, cube);
+        db.carton(&one.key, 12.0, 9.0, 6.0).unwrap();
+        assert_eq!(tried(&db, &one), []);
+        db.carton_free(&one.key).unwrap();
+        assert_eq!(tried(&db, &one).len(), 3);
+        // Another size with the weight is as good as picking it. The same one isn't.
+        let p = |long: f64| Parcel { ounces: 20.0, long, wide: 9.0, high: 6.0 };
+        db.parcel_typed(&one.key, &p(12.0)).unwrap();
+        db.parcel_typed(&one.key, &p(12.04)).unwrap();
+        assert!(!db.boxes().unwrap().fixed(&one));
+        db.parcel_typed(&one.key, &p(16.0)).unwrap();
+        assert!(db.boxes().unwrap().fixed(&one));
+        // Nothing to go by.
+        assert_eq!(tried(&db, &Order { parcel: None, ..one }), []);
+    }
+
+    #[test]
+    fn an_order_keeps_the_box_of_its_label() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Db::open(dir.path()).unwrap();
+        db.take_orders("sample", &crate::orders::sample()).unwrap();
+        let flat = Carton { long: 14.0, wide: 10.0, high: 3.0, ..Default::default() };
+        let of = |db: &Db| { let c = db.order(1).unwrap().carton; (c.long, c.why) };
+        let was = of(&db);
+        db.buying(1, "r").unwrap();
+        db.goes_in(1, Some(&flat)).unwrap();
+        assert_eq!(of(&db), (14.0, "cheap".into()));
+        db.not_bought(1).unwrap();
+        assert_eq!(of(&db), was);
+        // A weight without a box gets the box that it would go in.
+        let key = db.order(1).unwrap().key;
+        db.parcel(&key, &Parcel { ounces: 9.0, ..Default::default() }).unwrap();
+        assert_eq!(db.order(1).unwrap().parcel.unwrap().long, was.0);
     }
 
     #[test]

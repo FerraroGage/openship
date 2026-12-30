@@ -44,7 +44,7 @@ D.carton = d => {
   return `<h2>Which box?</h2><p class="dim" style="margin-top:4px">It’s remembered for everything with the same things in it.</p>
     <div class="boxpicks">${all.map((b, i) => `<button data-boxuse="${i}" aria-pressed="${same(b)}">${boxArt(b)}<span><b>${esc(b.name)}</b><small>${boxSides(b)}</small></span></button>`).join('')}</div>
     <h3 style="margin-top:16px">Another size</h3><div class="sizes" style="margin-top:8px">${[['long', 'Length'], ['wide', 'Width'], ['high', 'Height']].map(([k, t]) => `<div><label for="k-${k}">${t}, ${inCm() ? 'cm' : 'in'}</label><input id="k-${k}" data-key="${k}" inputmode="decimal" placeholder="${now[k] ? sizeBox(now[k]) : ''}" value="${esc(d.typed[k] || '')}"></div>`).join('')}</div>
-    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-boxtyped>Use this size</button>${S.far ? '' : '<button class="btn" data-boxes>Your boxes</button>'}<button class="btn" data-shut>Cancel</button></div>`;
+    ${d.bad ? `<p class="warn" style="margin-top:12px">${esc(d.bad)}</p>` : ''}<div class="acts"><button class="btn go" data-boxtyped>Use this size</button><button class="btn" data-boxfree>Let the app pick</button>${S.far ? '' : '<button class="btn" data-boxes>Your boxes</button>'}<button class="btn" data-shut>Cancel</button></div>`;
 };
 const useBox = async b => {
   const key = S.dialog.key;
@@ -74,7 +74,7 @@ const SEE = {
   who: (r, s) => `<div class="buyers_"><div><h2 class="x">${title(s)}</h2>${scanLine(s)}${things(s)}<div class="boxrow">${boxTag(s)}<div>${weighRow(s)}</div></div>${serialPack(s)}</div><ol>${s.boxes.map((b, i) => `<li><i>${i + 1}</i><span><b>${esc(b.name || b.no)}</b><small class="nw1">${esc(b.town || b.no)}</small></span>${logo(shopOfBox(b))}</li>`).join('')}</ol></div>`,
   small: (r, s) => `<div class="titled"><h2>${title(s)}</h2>${boxTag(s, 'line')}</div>${scanLine(s)}<ul class="dense">${theseThings(s).map(t => `<li${scanOf(s).right.has(t.id) ? ' class="ok"' : ''}><b>${t.count}</b><strong class="text">${esc(t.no || '')}</strong><span>${esc(t.name)}${t.options ? `, ${esc(t.options)}` : ''}</span><em>${esc(t.place || '')}</em></li>`).join('')}</ul>${serialPack(s)}${weighRow(s)}${whoRow(s)}`,
 };
-const packNow = p => { const r = p.run, s = r.stops[r.at], k = lookNow(); return `<section class="now${k ? ` look-${k}` : ''}"><div class="see">${whereLine(r, s)}${offer(p)}${SEE[k](r, s)}</div>${cmds(p)}</section>`; };
+const packNow = p => { const r = p.run, s = r.stops[r.at], k = lookNow(); return `<section class="now${k ? ` look-${k}` : ''}"><div class="see">${whereLine(r, s)}${r.quote ? swapPart(r.quote) : ''}${offer(p)}${SEE[k](r, s)}</div>${cmds(p)}</section>`; };
 
 const lookTiles = () => tiles('packlook', pref('packShows') === 'board' ? 'board' : lookNow(), [...LOOKS_, ['board', 'Board', 'Every group, by how far it is']].map(([k, n, w]) => [k, n, lookArt(k), w]));
 Object.assign(A, {
@@ -91,5 +91,7 @@ Object.assign(A, {
     if (!hasBox(b)) { S.dialog.bad = 'Fill in all three sides.'; draw(); return $('#k-long').focus(); }
     await useBox(b);
   },
+  // Zeros take back what was picked.
+  boxfree: () => useBox({ long: 0, wide: 0, high: 0 }),
   tick(id) { const s = S.pack.run.stops[S.pack.run.at], n = scanOf(s); n.right.has(id) ? n.right.delete(id) : n.right.add(id); n.bad = ''; draw(); },
 });

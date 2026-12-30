@@ -29,7 +29,7 @@ Object.assign(A, {
     const p = presetList()[i], open = chosen().filter(o => ['ready', 'hold'].includes(o.status) && !['bought', 'practice'].includes(o.label.state));
     if (!p || !open.length) return;
     // A size is remembered for everything with the same things in it, so it is set once for each kind of box.
-    if (p.box) for (const key of new Set(open.map(o => o.key))) { const o = open.find(x => x.key === key), oz = o.parcel?.ounces || weighs(o).oz; if (oz > 0) await call('parcel', { key, parcel: { ounces: oz, ...p.box } }); }
+    if (p.box) for (const key of new Set(open.map(o => o.key))) { const o = open.find(x => x.key === key), oz = o.parcel?.ounces || weighs(o).oz; if (oz > 0) await call('parcel', { key, parcel: { ounces: oz, ...p.box } }); await call('carton', { key, ...p.box }); }
     for (const o of open) { const x = { ...extraOf(o) }; if (p.by) x.by = p.by; if (p.sign != null) x.sign = p.sign; if (p.cover) x.cover = o.total; if (p.by || p.sign != null || p.cover) await call('order_extra', { ids: [o.id], extra: x }); }
     fresh(); await again();
     const bare = p.box ? open.filter(o => !(o.parcel?.ounces || weighs(o).oz)).length : 0;

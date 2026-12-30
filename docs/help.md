@@ -258,6 +258,11 @@ Fill in where you ship from under **Settings** first.
 
 - **Cover and signature.** In the side panel, tick the cover for what the buyer paid, or ask for a signature. Both are in the price that's shown. Under **Settings** you can have them on by themselves from a certain amount.
 - **Saved boxes.** Press **Save them** above the size of the box. After that a box is one press.
+- **A cheaper box.** **Get the price** also asks what it costs in up to three more of your saved boxes, and takes the cheapest carrier, service and box together. When that is another box than usual, it says which one and how much you save. The Pack page, the other monitors and the order show that box, because the label is only for that one. **Keep the** and the size of the old box goes back to it.
+  - It never picks a box that is too small. When every part has a size under Products, it tries boxes that they fit in. Without sizes, it only tries boxes that are at least as big every way as the one you use.
+  - Type what each empty box weighs under **Your boxes**, so that the weight on the label is right for each of them.
+  - Orders with the same things in them all go in the same box, the one that costs the least for all of them together. In a big group the other boxes are tried with the first orders, and the best one of them with the rest. When you price many different orders at once, only the first kinds get other boxes tried.
+  - A box that you or a rule picked stays. **Let the app pick**, in the list of boxes, takes that back. To turn all of this off, open **Settings**, **Shipping**, **Try other boxes for a lower price**.
 - **Price of a box.** Under **Filter** on the Orders page. It shows what a box would cost to any ZIP code, without an order.
 - **Return label.** On an order that went out. Save it as a PDF for the buyer, or print it. USPS, UPS and FedEx charge for it when it's used.
 - **Cancel the label.** Until somebody scans it. The order waits again, its parts are back on the shelf, and the money comes back at Shippo in about two weeks. If the store already has the tracking number, put the new one in there yourself.
@@ -467,7 +472,7 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **Short names.** A SKU like `2PK-WP-341241-BELT` is long to read and to say, so **Now and just packed** calls it 2PK 1241: how many are in the pack, and the end of the number. When two parts on the list would end the same, both get more of their number, so they never look alike. **Settings, Voice, How it calls a part** has the voice use these names too.
 
-**The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
+**The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Once there is a price it can be another one that costs less to send. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
 
 **What is printed and what isn’t.** The list beside the group has three parts, each with its count. **Not printed yet** comes first and still needs labels. **Printed** has its label and waits to be packed. **Packed** is one line that opens when you press it. Every row says how many boxes, which part, where it is and who it’s for. Press one to go there. The Board on the Pack page and on other monitors has the same three.
 

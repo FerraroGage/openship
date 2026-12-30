@@ -191,11 +191,11 @@ function shipPanel(list) {
     <div class="sec"><h3>Label</h3>${POST[post] ? `<p class="dim sm" style="margin-top:2px">${POST[post]}</p>` : ''}
       ${['none', 'mockup'].includes(post) ? '' : `<div class="tabs" style="margin:8px 0 0"><button data-fast="0" aria-pressed="${pref('fast') !== '1'}">Cheapest</button><button data-fast="1" aria-pressed="${pref('fast') === '1'}">Fastest</button></div>`}
       ${presetPart(open)}${extraPart(open)}
-      ${q ? (q.practice ? '' : `<div class="bill"><span>${esc(q.service)}</span><strong>${money(q.total)}</strong></div><p class="dim sm">For ${many(q.rates.length, 'label')}</p>${rateList(q)}`) : ''}
+      ${q ? (q.practice ? '' : `<div class="bill"><span>${esc(q.service)}</span><strong>${money(q.total)}</strong></div><p class="dim sm">For ${many(q.rates.length, 'label')}</p>${swapPart(q)}${rateList(q)}`) : ''}
       <div class="acts">${limited() && !nowHere()?.may ? '<p class="dim sm">Labels are made by somebody who may buy them.</p>' : post === 'none' ? '<button class="btn go wide" data-view="stores">Connect postage</button>' : q && !q.practice ? `<button class="btn go wide" data-pay="${q.id}">Buy and print for ${money(q.total)}</button>` : `<button class="btn go wide" data-price${S.pricing || (keys.length > 1 && lacks.length) ? ' disabled' : ''}>${S.pricing ? 'One moment…' : post === 'mockup' ? `Print practice label${open.length > 1 ? 's' : ''}` : 'Get the price'}</button>`}</div></div>`;
   const a = one && one.to, l = one && one.label;
   return `<div class="split" style="align-items:flex-start"><div>${title}${one && one.due && toShip ? `<p class="sm">Ship by ${esc(nice(new Date(one.due)))}${late ? `. ${due(one)}` : ''}</p>` : ''}</div>${one ? `<button class="btn sq" data-none aria-label="Close">${icon('close')}</button>` : '<button class="btn" data-none>Deselect all</button>'}</div>
-    ${one ? saidBox(one) : ''}<div class="sec">${what}</div>
+    ${one ? saidBox(one) : ''}<div class="sec">${what}${boughtBox(list)}</div>
     ${list.every(o => o.status === 'hold') ? holdPart(list) : ''}${toShip ? whosePart(list) : ''}${resendPart(one)}${returnPart(one)}${serialPart(one)}${boxPart(list, waiting)}
     ${l && l.state === 'bought' ? `<div class="sec"><h3>Label</h3><p>${esc(l.service)}, ${money(l.cost)}</p><p class="text">${esc(l.tracking)}</p><p class="dim sm">${one.resend ? `${STORE[shopOf(one)] || 'The store'} isn’t told about a replacement. ${one.mails?.some(m => m.kind === 'shipped') ? 'The buyer has the number by email.' : 'Send the buyer this number yourself, unless your emails do.'}` : l.told ? `${STORE[shopOf(one)] || 'The store'} has the tracking number.` : ['sample', 'file'].includes(one.store) ? 'Give the buyer this number on the site they bought from.' : one.again ? `${STORE[one.store]} still has the number of the label you cancelled. Put this one in there yourself.` : `Telling ${STORE[one.store]} soon.`}</p>${labelMore(one)}</div>` : one && labelMore(one) ? `<div class="sec"><h3>Label</h3>${labelMore(one)}</div>` : ''}
     ${one ? parcelPart(one) : ''}
@@ -265,9 +265,12 @@ Object.assign(A, {
   async price() {
     const list = chosen().filter(o => !['bought', 'practice'].includes(o.label.state));
     if (new Set(list.map(o => o.key)).size === 1) {
-      const p = parcelNow();
+      const p = parcelNow(), { key } = list[0], was = list[0].parcel || usual(list[0]), other = ['long', 'wide', 'high'].some(k => Math.abs(p[k] - was[k]) > .05);
       if (!p.ounces) { $('#oz').focus(); return say('Type what the box weighs first.'); }
-      await call('parcel', { key: list[0].key, parcel: p });
+      await call('parcel', { key, parcel: p });
+      // A box that somebody picked stays, so no other one is tried for a lower price.
+      if (hasBox(p) && (other || S.boxBy === key)) await call('carton', { key, long: p.long, wide: p.wide, high: p.high });
+      S.boxBy = '';
       await getOrders();
     }
     S.pricing = true; S.quote = null; quiet(); draw();
@@ -279,8 +282,9 @@ Object.assign(A, {
     } catch (e) { S.pricing = false; await again(); throw e; }
   },
   async pay(id) {
+    const l = S.quote?.swaps || [], box_ = l.length > 1 ? ' Some go in another box. It stands beside each order.' : l.length ? ` Use the ${l[0].to.name ? `${l[0].to.name}, ` : 'box that is '}${boxSides(l[0].to)}.` : '';
     S.quote = null; S.pricing = true; draw();
-    try { const b = await invoke('buy', { quote: +id }); say(b.why || (b.bought ? `Printing ${many(b.bought, 'label')}.` : 'No labels were bought.')); }
+    try { const b = await invoke('buy', { quote: +id }); say(b.why || (b.bought ? `Printing ${many(b.bought, 'label')}.${box_}` : 'No labels were bought.')); }
     finally { S.pricing = false; await reload(); await again(); }
   },
 });
