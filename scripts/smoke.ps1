@@ -96,6 +96,7 @@ Press 'Remove'
 
 # A shipping label, on the test page of the setup.
 Press 'Settings'
+Press 'Updates and data'
 Press 'Run the setup again'
 Press 'Start'
 Press '*Label printer'
@@ -162,6 +163,7 @@ New-Item -ItemType Directory -Force $env:OPENSHIP_DATA | Out-Null
 Copy-Item ./voice (Join-Path $env:OPENSHIP_DATA 'voice') -Recurse -Force
 $app = Open-App
 Press 'Settings'
+Press 'Updates and data'
 Press 'Run the setup again'
 Press 'Start'
 Press '*Start'
