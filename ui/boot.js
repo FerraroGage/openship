@@ -5,7 +5,7 @@ async function start() {
     if (await waitForWho()) return;
     const s = await call('start');
     take(s.items);
-    Object.assign(S, { orders: s.orders, settings: s.settings, version: s.version, update: s.update });
+    Object.assign(S, { orders: s.orders, ordersNo: s.orders_no, settings: s.settings, version: s.version, update: s.update });
     if (s.settings.colors && s.settings.colors !== localStorage.colors) { localStorage.colors = s.settings.colors; paint(); }
     if (!opened && V[pref('startPage')]) S.view = pref('startPage');
     if (limited()) S.view = 'pack';

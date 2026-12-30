@@ -385,7 +385,7 @@ pub fn wakes(text: &str, keys: &[String]) -> bool {
     let w: Vec<&str> = s.split(' ').collect();
     let quick = keys.iter().any(|k| k == "unpause");
     let at = w.iter().position(|x| matches!(*x, "pause" | "paused" | "pauses" | "pausing" | "paws" | "pose" | "pas" | "pass"));
-    let front = |n: usize| w[..n].iter().all(|x| BEFORE.contains(x) || matches!(*x, "un" | "an" | "on" | "in" | "end" | "the" | "under" | "undo" | "im" | "i" | "am" | "a" | "are" | "hun" | "one" | "onto" | "own" | "our" | "ann" | "add" | "at" | "hum"));
+    let front = |n: usize| w[..n].iter().all(|x| BEFORE.contains(x) || matches!(*x, "un" | "an" | "on" | "in" | "end" | "the" | "under" | "undo" | "im" | "i" | "am" | "a" | "are" | "hun" | "one" | "onto" | "own" | "our" | "ann" | "add" | "at" | "hum" | "then"));
     let real = |n: usize| w[..n].iter().any(|x| !matches!(*x, "okay" | "ok" | "alright" | "please" | "hey" | "now" | "so" | "yeah" | "yep" | "yes" | "well" | "computer" | "just" | "you" | "can" | "the" | "lets"));
     w.len() <= 6 && at.is_some_and(|n| front(n) && (real(n) || quick)) || quick && w.len() <= 3
 }
@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn wakes_up_when_unpause_is_written_down_wrong() {
-        for s in ["and pause.", "And Pause it.", "I'm Pause packing.", "Under pause", "End the pause.", "okay, on pause", "Un pause"] {
+        for s in ["and pause.", "And Pause it.", "I'm Pause packing.", "Under pause", "Then pause.", "End the pause.", "okay, on pause", "Un pause"] {
             assert!(wakes(s, &[]), "{s}");
         }
         for s in ["Pause", "Okay, pause.", "Let's pause", "please pause it", "he said to pause", "and then we can pause it for dinner tomorrow", "Hello", ""] {

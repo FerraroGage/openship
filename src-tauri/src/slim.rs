@@ -163,10 +163,10 @@ pub fn folder(d: &Path) {
 pub fn way(home: &Path) -> Option<String> {
     set(home, "light.config", "SessionConfig.session.disable_prepacking=1\nSessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n")
 }
-/// The same, but with the numbers laid out in memory the way the processor likes them. That takes about 90 MB for what
-/// writes down what was said, and saves half of its work.
-pub fn ready(home: &Path) -> Option<String> {
-    set(home, "ready.config", "SessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n")
+/// The same for the voice, which keeps the memory that it works in, about 50 MB. Asking the computer for it again for
+/// every step was a third of its work.
+pub fn keeps(home: &Path) -> Option<String> {
+    set(home, "keeps.config", "SessionConfig.session.disable_prepacking=1\nSessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.use_device_allocator_for_initializers=1\nEnableCpuMemArena=1\nEnableMemPattern=0\n")
 }
 fn set(home: &Path, name: &str, how: &str) -> Option<String> {
     let f: PathBuf = home.join(name);

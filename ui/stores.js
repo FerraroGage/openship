@@ -67,7 +67,7 @@ async function entered(v) {
   if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
   else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
   else if (v === 'stores') { [S.flow] = await Promise.all([invoke('practice_now'), relink()]); }
-  else if (v === 'orders' || v === 'home' || v === 'reports') await getOrders();
+  else if (v === 'orders' || v === 'home' || v === 'reports') { if (await getOrders() === false) return; }
   else return;
   if (S.view === v && !S.dialog) draw();
 }

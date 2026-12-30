@@ -10,7 +10,7 @@ no build step for the screens.
    rules don't understand, and nothing ever waits for it.
 2. **No wrong move.** A command counts only when it is everything that was said. Buying needs its own
    words, right after a price was read out. Neither the quick word spotter, the helper nor a phone can buy, whatever limits are set.
-3. **Small.** Half a GB of memory and 10% of a processor with two slow cores, with the voice on. `scripts/weight.py` measures it, and `scripts/speed.py` how fast every page opens with 10,000 orders.
+3. **Small.** Half a GB of memory and 10% of a processor with two slow cores, with the voice on. `scripts/weight.py` measures it, `scripts/speed.py` how fast every page opens with 10,000 orders, and `scripts/smooth.py` how long the picture stands still after each press.
 4. **Easy to understand.** Short, plain words. No gradients, no glass, no emoji icons, no invented numbers.
 
 No keys, no real orders and no real addresses go into this repository. The signing key of the Android app stays outside it.
@@ -38,6 +38,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/scale.rs`, `ui/scale.js` | A USB scale, read only while a box for the weight is on the screen. In a debug build `OPENSHIP_SCALE` names a file with the bytes of one |
 | `src-tauri/src/pickup.rs`, `ui/pickup.js` | Asks USPS through Shippo to come for the boxes |
 | `src-tauri/src/customs.rs`, `ui/customs.js` | The customs form for boxes that go abroad. `needs` says which ones, `goods` remembers each part, and `form_of` gives a form only when a person has signed it for the order as it is now. Labels for abroad are bought as PDF_4x6, because PNG would lose pages, and `hand_over` saves and opens them |
+| `src-tauri/src/since.rs`, `ui/morph.js` | Only what changed. A screen asks for the orders since the number it knows (`getOrders`), and a page that is drawn again keeps every part that stays the same |
 | `src-tauri/src/shelf.rs`, `ui/shelf.js` | Deliveries, counting, orders at suppliers, and kits. A kit's count is worked out in `fill_kits` each time and is never its own. `shelve` takes a line's parts off the shelf or puts them back |
 | `ui/eye.js`, `eye.css` | The scanner that fills a phone's screen, with its four modes. The picture comes from the Android app (`Eye.java`, behind a see-through page), from the browser's camera on encrypted pages, or from photos |
 | `src-tauri/src/cartons.rs`, `ui/cartons.js` | Which box a group goes in before anything is weighed: `why` is kept, fits, big or usual. A picked one waits in the table `cartons` until there is a weight, and then it is part of the parcel. `preview/backend.js` has a copy of the sum |

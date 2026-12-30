@@ -22,7 +22,7 @@ pub const NO: &str = "Do this on the PC.";
 /// What another device may ask for. Each has its line in `answer`.
 pub const OPEN: &[&str] = &[
     // Looking
-    "start", "items", "orders_now", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
+    "start", "items", "orders_now", "orders_since", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
     // Orders
@@ -133,10 +133,16 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
     match name {
         "start" => {
             let v = crate::start(app.clone(), s)?;
-            Ok(json!({ "items": v.items, "orders": veiled(v.orders, addresses_of(&v.settings)), "settings": looks(v.settings), "version": v.version, "update": null }))
+            Ok(json!({ "items": v.items, "orders": veiled(v.orders, addresses_of(&v.settings)), "orders_no": v.orders_no * 2 + u64::from(addresses_of(&v.settings)), "settings": looks(v.settings), "version": v.version, "update": null }))
         }
         "items" => crate::items(s).map(|v| json!(v)),
         "orders_now" => crate::orders_now(s.clone()).map(|v| json!(veiled(v, addresses()))),
+        // Whether addresses may be seen is part of the number, so once that changes, all of them are sent again.
+        "orders_since" => {
+            let (seen, may) = (want::<u64>(a, "seen")?, addresses());
+            let n = crate::since::orders_since(s.clone(), if seen % 2 == u64::from(may) { seen / 2 } else { 0 })?;
+            Ok(json!({ "no": n.no * 2 + u64::from(may), "ids": n.ids, "some": veiled(n.some, may) }))
+        }
         "history" => crate::history(s, want(a, "id")?).map(|v| json!(v)),
         // What went wrong at a store can hold an answer from it, so only that something did.
         "stores_now" => Ok(json!(crate::stores_now(s).into_iter().map(|x| json!({ "id": x.id, "name": x.name, "linked": x.linked, "woe": if x.woe.is_empty() { "" } else { "Something needs you here. Look at it on the PC." } })).collect::<Vec<_>>())),

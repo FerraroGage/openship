@@ -236,7 +236,7 @@
   const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
   const read = () => { const s = run.stops[run.at], n = s.boxes.length, much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
     if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}`; return; }
-    saying = `Group ${run.at + 1} of ${run.stops.length}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`;
+    saying = `Group ${run.at + 1}. ${n === 1 ? `Order ${s.boxes[0].no}.` : `${n} orders, all the same.`} ${s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}${t.place ? ` in ${t.place}` : ''}`).join(', and ')}.`;
     if (much > 3) saying += ` ${s.things.map(t => t.partNo && `Part number ${t.partNo}.`).filter(Boolean).join(' ')}${s.parcel ? ` Each box weighs ${s.parcel.ounces} ounces.` : ''}`;
     if (much > 4) saying += ` ${run.stops.filter(x => !x.done).reduce((a, x) => a + x.boxes.length, 0)} orders left, counting this one.`;
   };

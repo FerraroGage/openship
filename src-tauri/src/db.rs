@@ -155,6 +155,7 @@ pub struct Db {
     pub dir: PathBuf,
     /// How the items of the last big change looked before it. None means it did not exist.
     pub undo: Vec<(i64, Option<Item>)>,
+    pub known: crate::since::Known,
 }
 
 /// The shape of the tables. Each change to it counts one up.
@@ -167,7 +168,7 @@ impl Db {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         // Every key press in a form is saved, so writes have to be cheap.
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
-        let db = Self { conn, dir: dir.into(), undo: vec![] };
+        let db = Self { conn, dir: dir.into(), undo: vec![], known: Default::default() };
         db.schema()?;
         Ok(db)
     }

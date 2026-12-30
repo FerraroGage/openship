@@ -100,22 +100,29 @@ const orow = (o, odd) => {
 };
 // The thin line on top of a group. Pressing it picks the whole group.
 const gline = g => { const ids = g.map(o => o.id), on = ids.every(i => S.picked.has(i)); return `<tr class="gline${on ? ' on' : ''}" data-pickgroup="${ids}"><td class="ck"></td><td colspan="${WIDE - 1}"><div class="alike"><button class="t" data-pickgroup="${ids}" aria-pressed="${on}">${g.length} the same</button><button class="link" data-packthese="${ids}">Pack all</button></div></td></tr>`; };
-// Only the first rows are drawn until someone scrolls down to the rest, so that the page opens at once.
-let whole_ = '';
+// Only the first rows are drawn. The next ones are put below them while somebody scrolls down, a few at a time, so that
+// neither the page nor the scrolling ever stands still.
+const ROWS = { first: 40, next: 50, most: 400 };
+let drawn_ = { of: '', n: ROWS.first };
 const nowList = () => [S.tab, S.oq, S.store, S.service, S.dueBy, S.tag, S.parcel, S.door].join('|');
-const moreOrders = l => { if (S.view !== 'orders' || whole_ === nowList() || !$('#orows') || l.scrollTop + l.clientHeight * 2 < l.scrollHeight) return; whole_ = nowList(); $('#orows').innerHTML = orows(); };
+const moreOrders = l => {
+  if (S.view !== 'orders' || !$('#orows') || l.scrollTop + l.clientHeight * 2.5 < l.scrollHeight) return;
+  const was = drawn_.of === nowList() ? drawn_.n : ROWS.first; drawn_ = { of: nowList(), n: was + ROWS.next };
+  const more = orows(was); if (more) $('#orows').insertAdjacentHTML('beforeend', more);
+};
 document.addEventListener('scroll', e => { const l = e.target; if (l.classList?.contains('olist') || l.id === 'main') moreOrders(l); }, true);
-const orows = () => {
-  const list = seen(), all = list.slice(0, 400), few = whole_ !== nowList() && all.length > 80, shown = few ? all.slice(0, 80) : all;
-  if (!list.length) return `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || S.door || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
+const orows = (from = 0) => {
+  const list = seen(), all = list.slice(0, ROWS.most), upto = drawn_.of === nowList() ? drawn_.n : ROWS.first;
+  if (!list.length) return from ? '' : `<tr><td colspan="${WIDE}" class="empty">${S.oq ? `Nothing matches “${esc(S.oq)}”.` : S.store || S.service || S.dueBy || S.tag || S.door || (S.parcel && S.tab === 'shipped') ? 'Nothing here with these filters. <button class="link" data-nofilter>Show everything</button>' : { ready: 'Nothing is waiting to ship.', hold: 'Nothing is on hold.', shipped: 'Nothing has shipped yet.', cancelled: 'Nothing was cancelled.' }[S.tab]}</td></tr>`;
   // Matching orders stand where their first one would.
   const groups = new Map();
-  for (const o of shown) groups.set(o.key, [...(groups.get(o.key) || []), o]);
+  for (const o of all) groups.set(o.key, [...(groups.get(o.key) || []), o]);
   // Every other order is a little darker, counted across the groups.
   let n = 0;
-  const rows = g => g.map(o => orow(o, n++ % 2)).join('');
-  const body = pref('groupOrders') === '1' && S.tab === 'ready' ? [...groups.values()].map(g => (g.length > 1 ? gline(g) : '') + rows(g)).join('') : rows(shown);
-  return body + (!few && list.length > 400 ? `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - 400).toLocaleString()} more. Search to narrow it down.</td></tr>` : '');
+  const rows = [], add = g => { for (const o of g) { const odd = n++ % 2; rows.push(() => orow(o, odd)); } };
+  if (pref('groupOrders') === '1' && S.tab === 'ready') for (const g of groups.values()) { if (g.length > 1) rows.push(() => gline(g)); add(g); } else add(all);
+  if (list.length > ROWS.most) rows.push(() => `<tr><td colspan="${WIDE}" class="empty">And ${(list.length - ROWS.most).toLocaleString()} more. Search to narrow it down.</td></tr>`);
+  return rows.slice(from, upto).map(f => f()).join('');
 };
 // Each heading sorts. A second press turns the order around.
 const ohead = (cls, ...cols) => { const { by, down } = sortNow(), on = cols.some(([k]) => k === by[0]); return `<th class="${cls}"${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${cols.map(([k, t]) => `<button data-osort="${k}"${k === by[0] ? ' class="on"' : ''}>${t}${k === by[0] ? (down ? ' ↓' : ' ↑') : ''}</button>`).join('')}</th>`; };
@@ -202,7 +209,21 @@ V.orders = () => {
     <div class="${list.length ? 'two' : 'col'}"${list.length ? '' : ' style="grid-template-rows:minmax(0,1fr)"'}><div class="pane flat olist${full ? ' full' : ''}${mostView() ? ' most' : ''}"><table class="ords"><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Pick every order"></th>${ohead('no', ['no', 'Order'])}${ohead('wh', ['name', 'Part'])}${ohead('pn', ['part', 'Part number'])}${ohead('qt num', ['items', 'Qty'])}${ohead('by', ['buyer', 'Buyer'])}${ohead('pl', ['placed', 'Placed'])}${S.tab === 'shipped' ? '<th class="du">Parcel</th>' : ohead('du', ['due', 'Ship by'])}${ohead('tt num', ['total', 'Total'])}</tr></thead><tbody id="orows">${orows()}</tbody></table></div>${list.length ? `<aside class="pane side">${shipPanel(list)}</aside>` : ''}</div></div>`;
 };
 
-async function getOrders() { S.orders = await call('orders_now'); for (const id of [...S.picked]) if (!S.orders.some(o => o.id === id)) S.picked.delete(id); if (S.order && !S.orders.some(o => o.id === S.order)) S.order = 0; }
+// Only what changed since the last time is asked for. Says whether anything did.
+async function getOrders() {
+  if (!S.ordersNo) S.orders = await call('orders_now');
+  else {
+    const n = await call('orders_since', { seen: S.ordersNo });
+    // An answer that was overtaken by a later one says nothing new.
+    if (!n.ids && !n.some.length || n.no < S.ordersNo) return false;
+    const by = new Map(n.some.map(o => [o.id, o]));
+    if (n.ids) for (const o of S.orders) if (!by.has(o.id)) by.set(o.id, o);
+    S.orders = n.ids ? n.ids.map(id => by.get(id)) : S.orders.map(o => by.get(o.id) || o);
+    S.ordersNo = n.no;
+  }
+  for (const id of [...S.picked]) if (!S.orders.some(o => o.id === id)) S.picked.delete(id); if (S.order && !S.orders.some(o => o.id === S.order)) S.order = 0;
+  return true;
+}
 const again = async () => { await getOrders(); draw(); };
 const fresh = () => { S.quote = null; S.allRates = false; S.pricing = false; };
 const sortOrders = async (k, down) => { const done = setting('orderSort', k + (down ? '-down' : '')); draw(); await done; };

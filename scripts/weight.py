@@ -85,6 +85,10 @@ exec(compile(top + '''
     wait("listening", lambda: a.pack()["listening"], 40)
     time.sleep(12)
     show("packing, nobody talks", 10)
+    # What it says for every group is made once and kept, so this goes on a little before anything is counted.
+    for _ in range(2):
+        play(f"{clips}/next.wav")
+        time.sleep(5)
     at = a.pack()["run"]["at"]
     show("packing, people talk and it answers", 20, lambda: (play(f"{clips}/stray.wav"), time.sleep(3), play(f"{clips}/next.wav"), time.sleep(6)))
     eq("it went on to the next group each time", a.pack()["run"]["at"] - at, lambda n: n >= 1)

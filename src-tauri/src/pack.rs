@@ -375,7 +375,8 @@ impl Stop {
         }
         let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
         let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
-        let first = if all > 1 { format!("Group {} of {}. ", at + 1, all) } else { String::new() };
+        // How many there are in all stands on the screen, and "Group 2." was said before, so it needs no making.
+        let first = if all < 2 { String::new() } else if words >= 4 { format!("Group {} of {all}. ", at + 1) } else { format!("Group {}. ", at + 1) };
         let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places(), self.carton.read(words, cm)];
         if words >= 4 {
             more.push(match &self.parcel {
@@ -1094,7 +1095,7 @@ mod tests {
     fn matching_orders_come_together() {
         let r = run();
         assert_eq!(r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>(), [4, 2, 2, 1]);
-        assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1 of 4. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue. Use the 6 by 6 by 5 box.");
+        assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue. Use the 6 by 6 by 5 box.");
     }
 
     #[test]
@@ -1248,7 +1249,7 @@ mod tests {
         assert!(said(&r.command(Cmd::Next)).contains("no labels yet"));
         let v = r.command(Cmd::Next);
         assert_eq!(v[0], Do::Packed(vec![1, 3, 5, 9].into_iter().rev().collect(), true));
-        assert!(said(&v).starts_with("Group 2 of 4. Two orders, all the same. In each box, one Canvas Watch Strap, 20 millimeter, Olive."), "{}", said(&v));
+        assert!(said(&v).starts_with("Group 2. Two orders, all the same. In each box, one Canvas Watch Strap, 20 millimeter, Olive."), "{}", said(&v));
         assert_eq!(r.command(Cmd::Pause)[0], Do::Hush);
         for c in [Cmd::Next, Cmd::Print, Cmd::Skip, Cmd::Back] {
             assert_eq!(r.command(c), []);
@@ -1310,8 +1311,8 @@ mod tests {
         let says: Vec<String> = (1..=5).map(|n| { r.words = n; r.at = 0; r.start(); r.last.clone() }).collect();
         assert_eq!(says[0], "Three orders. Two boxes, each with one Dryer Drum Belt.");
         assert_eq!(says[1], "Three orders. Two boxes, each with one Dryer Drum Belt. Aisle 3.");
-        assert_eq!(says[2], "You have three orders to pack, in two groups. Group 1 of 2. Two orders, all the same. In each box, one Dryer Drum Belt. It's all in Aisle 3.");
-        assert_eq!(says[3], format!("{} Each box weighs 1 pound and 2 ounces.", says[2].replace(" It's all", " The part number is three four one two, four one. It's all")));
+        assert_eq!(says[2], "You have three orders to pack, in two groups. Group 1. Two orders, all the same. In each box, one Dryer Drum Belt. It's all in Aisle 3.");
+        assert_eq!(says[3], format!("{} Each box weighs 1 pound and 2 ounces.", says[2].replace("Group 1.", "Group 1 of 2.").replace(" It's all", " The part number is three four one two, four one. It's all")));
         assert_eq!(says[4], format!("{} Three orders left, counting this one.", says[3]));
         // The box, once more is known than the usual one.
         let small = crate::cartons::Carton { long: 9.0, wide: 6.0, high: 4.0, name: "Small".into(), why: "fits".into() };
@@ -1458,7 +1459,7 @@ mod tests {
         come(&mut r, &all);
         r.command(Cmd::Next);
         assert_eq!(said(&r.command(Cmd::Next)), "That was the last one. One new order came in. To pack it too, say add it.");
-        assert!(said(&r.command(Cmd::Add)).starts_with("Group 2 of 2. Order"));
+        assert!(said(&r.command(Cmd::Add)).starts_with("Group 2. Order"));
         assert_eq!(r.mode, Mode::Going);
         // With nothing to pack at the start, the first order can still be added.
         let mut r = Run::new(&[]);
@@ -1489,7 +1490,7 @@ mod tests {
             o.status = "hold".into();
         }
         let next = come(&mut r, &all);
-        assert!(next.starts_with("Group 1 of 3. Two orders"), "{next}");
+        assert!(next.starts_with("Group 1. Two orders"), "{next}");
         // Taken off hold, they are new again.
         all.iter_mut().for_each(|o| if o.status == "hold" { o.status = "ready".into() });
         assert!(come(&mut r, &all).starts_with("Three new orders came in."));

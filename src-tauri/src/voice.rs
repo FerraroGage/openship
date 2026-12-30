@@ -181,10 +181,6 @@ fn at(p: PathBuf) -> Option<String> {
     Some(p.to_string_lossy().into_owned())
 }
 pub fn threads(most: usize) -> i32 {
-    #[cfg(test)]
-    if let Ok(n) = std::env::var("THREADS") {
-        return n.parse().unwrap();
-    }
     std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, most) as i32
 }
 
@@ -309,7 +305,8 @@ impl Scribe {
         c.model_config.model_type = Some("nemo_transducer".into());
         c.model_config.modeling_unit = Some("bpe".into());
         c.model_config.bpe_vocab = at(pieces(&d)?);
-        c.model_config.provider = crate::slim::ready(home);
+        c.model_config.provider = crate::slim::way(home);
+        // Half of it does the work of two, only a sixth of a second later.
         c.model_config.num_threads = 1;
         Ok(Scribe(OfflineRecognizer::create(&c).context("The listener couldn't start. Download the voice files again.")?))
     }
@@ -336,8 +333,8 @@ impl Reader {
         let mut c = OfflineTtsConfig::default();
         c.model.supertonic = OfflineTtsSupertonicModelConfig { duration_predictor: f("duration_predictor.int8.onnx"), text_encoder: f("text_encoder.int8.onnx"), vector_estimator: f("vector_estimator.int8.onnx"), vocoder: f("vocoder.int8.onnx"), tts_json: f("tts.json"), unicode_indexer: f("unicode_indexer.bin"), voice_style: f("voice.bin") };
         crate::slim::folder(&d);
-        c.model.provider = crate::slim::way(home);
-        c.model.num_threads = threads(2);
+        c.model.provider = crate::slim::keeps(home);
+        c.model.num_threads = 1;
         Ok(Reader(OfflineTts::create(&c).context("The voice couldn't start. Download the voice files again.")?))
     }
     pub fn read(&self, text: &str, voice: i32, speed: f32) -> (Vec<f32>, i32) {
@@ -364,7 +361,7 @@ pub fn sentences(s: &str) -> Vec<String> {
         // The dot of "12 oz. mug", "St. Louis" and "J. Smith" ends nothing.
         let word = w.trim_start_matches('(').trim_end_matches('.').to_lowercase();
         let short = w.ends_with('.') && (word.len() == 1 && word.chars().all(char::is_alphabetic) || ["st", "mt", "ft", "dr", "mr", "mrs", "ms", "jr", "sr", "no", "vs", "approx", "qty"].contains(&word.as_str()) || ["oz", "lb", "lbs", "in", "pk", "pc", "pcs", "ct", "gal", "qt"].contains(&word.trim_start_matches(|c: char| c.is_ascii_digit())) && all.get(k + 1).is_some_and(|n| n.starts_with(char::is_lowercase)));
-        if w.ends_with(['.', '!', '?']) && l.len() > 12 && !short {
+        if w.ends_with(['.', '!', '?']) && (l.len() > 12 || l.starts_with("Group ")) && !short {
             out.push(String::new());
         }
     }
