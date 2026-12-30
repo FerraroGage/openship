@@ -6,7 +6,7 @@ const savedList = key => { try { return JSON.parse(pref(key) || '[]'); } catch {
 let tagsRead = { of: null };
 const tagList = () => { const k = pref('tags'); if (tagsRead.of !== S.orders || tagsRead.k !== k) tagsRead = { of: S.orders, k, v: tagsAll() }; return tagsRead.v; };
 const tagsAll = () => { const known = savedList('tags'), names = new Set(known.map(t => t[0])); return [...known, ...[...new Set(S.orders.flatMap(o => o.tags || []))].filter(t => !names.has(t)).map(t => [t, 7])]; };
-const tagChip = t => `<span class="tg" style="--tc:${TAGC[tagList().find(x => x[0] === t)?.[1] ?? 7]}">${esc(t)}</span>`;
+const tagChip = t => `<span class="tg" title="${esc(t)}" style="--tc:${TAGC[tagList().find(x => x[0] === t)?.[1] ?? 7]}">${esc(t)}</span>`;
 const tagsOf = o => marksOf(o).map(tagChip).join('');
 // In a list with one line for each order there is room for one name. More than that are dots.
 const tagsShort = o => { const t = marksOf(o); return t.length === 1 && o.lines.length === 1 ? tagsOf(o) : t.length ? `<span class="tgd" title="${esc(t.join(', '))}">${t.map(x => tagChip(x).replace(/>.*</, ` role="img" aria-label="${esc(x)}"><`)).join('')}</span>` : ''; };

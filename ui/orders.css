@@ -62,6 +62,9 @@
 @media(max-width:600px){.ohold .head:first-child{gap:8px;flex-wrap:nowrap}.ohold .views{margin-left:auto}.ohold .views button{padding:0 8px;font-size:15px}.ohold .views .i{display:none}.most .mlines .pic{width:84px;height:84px}.most .ords .pn2.pn2{display:block}.most.most .mlines small.by2{display:none}.head .views.wide button{padding:0 16px}}
 @media(max-width:380px){.ohold h1{font-size:22px}.ohold .head:first-child{gap:6px}.ohold .views{gap:0}.ohold .views button{padding:0 6px;font-size:14px}.sync.sync{width:44px}}
 
+/* With an order open beside it, the list has little room. The name of the part gets it, and a tag is only its dot. */
+@media(min-width:601px){@container (max-width:600px){.olist:not(.full) .one .tg{font-size:0;padding:0;border:0;background:none}.olist:not(.full) .one .tg::before{width:10px;height:10px}.olist:not(.full) .one .more_{display:none}}}
+
 /* The pretend printer of Mockup mode. */
 #paper{position:fixed;z-index:30;top:84px;right:28px;width:226px;cursor:pointer}#paper p{background:var(--ink);color:var(--bg);border-radius:10px 10px 0 0;padding:9px 12px;font-size:14px;font-weight:600;text-align:center}
 #paper .slot{height:9px;background:var(--ink);border-radius:0 0 10px 10px;position:relative;z-index:1}#paper .out{overflow:hidden;margin:-4px 12px 0;padding:0 6px 10px 0}
@@ -73,7 +76,7 @@
 /* Tags, saved filters, and orders that share a box */
 .tgd{display:inline-flex;gap:4px;flex:none;align-items:center}.tgd .tg{padding:0;border:0;background:none}.tgd .tg::before{width:10px;height:10px}
 .tg{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px;line-height:1;padding:4px 7px;border-radius:6px;border:1px solid var(--line);background:var(--bg);white-space:nowrap}.tg::before,.tgb::before,.dots button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tc)}.tgs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
-.chips .tgb{display:inline-flex;align-items:center;gap:6px}.chips .link{padding:0 6px}.dots{display:flex;gap:6px;margin-top:12px}.dots button{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid transparent}.dots button::before{width:20px;height:20px}.dots [aria-pressed=true]{border-color:var(--one)}
+.chips .tgb{display:inline-flex;align-items:center;gap:6px}.chips .tgb[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--bg)}.chips .link{padding:0 6px}.dots{display:flex;gap:6px;margin-top:12px}.dots button{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid transparent}.dots button::before{width:20px;height:20px}.dots [aria-pressed=true]{border-color:var(--one)}
 .pl1{font-size:13px;font-weight:600;padding:2px 5px;border-radius:5px;background:var(--soft)}.odd .pl1{background:var(--bg)}
 .saved{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}.saved button:not(.link){border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;background:var(--bg)}.saved button span{color:var(--dim);margin-left:6px}.saved [aria-pressed=true]{border-color:var(--one);font-weight:600}
 .hint1{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:15px}.hint1 span{flex:1}

@@ -3,12 +3,12 @@ same from files. Starts like real.py, on ports of its own."""
 import pathlib, sys
 
 src = (pathlib.Path(__file__).parent / "real.py").read_text()
-for was, now in [("4445", "4472"), ("9911", "9944"), ('":97"', '":86"'), ('standins.py"))', 'standins.py"), "9944")')]:
+for was, now in [("4445", "4473"), ("9911", "9945"), ('":97"', '":73"'), ('standins.py"))', 'standins.py"), "9945")')]:
     assert was in src, was
     src = src.replace(was, now)
 exec(compile(src[:src.index("try:\n    a = App()")], "real.py", "exec"))
 import urllib.request
-asked = lambda: [x for x in json.load(urllib.request.urlopen("http://127.0.0.1:9944/log")) if x[1].startswith("/shipstation")]
+asked = lambda: [x for x in json.load(urllib.request.urlopen("http://127.0.0.1:9945/log")) if x[1].startswith("/shipstation")]
 try:
     a = App()
     a.click("[data-skipsetup]")

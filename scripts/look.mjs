@@ -53,7 +53,8 @@ export async function tour(p, out, tag, touch, far) {
   if (!small) { await click('[data-columns]'); await pic('columns'); await click('#dlg [data-shut]'); }
   // The other pages with a list and what opens from it.
   await view('shipments'); await pic('shipments'); await click('.lines tr[data-o]'); await pic('shipment', small); if (small) await click('[data-goback]');
-  await click('[data-endday=""]'); await pic('endday'); await click('#dlg [data-shut]');
+  // The USPS form and the pickup are only done on the PC.
+  if (far) { if (await p.locator('[data-endday]').count()) bad.push(`${tag}: “End of the day” shows over the link`); } else { await click('[data-endday=""]'); await pic('endday'); await click('#dlg [data-shut]'); }
   await view('returns'); await pic('returns'); await click('[data-startback]'); await pic('return-new'); await click('#dlg [data-shut]');
   await view('buyers'); await pic('buyers'); await click('.lines [data-buyrow]'); await pic('buyer'); if (small) await click('[data-goback]');
   await view('orders');

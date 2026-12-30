@@ -76,12 +76,12 @@ impl Report {
             self.did.push(Row { what: if n == 1 { one } else { more }.into(), n, some: vec![] });
         }
     }
-    fn left(&mut self, some: &[String], what: &str) {
-        self.left_n(some.len(), some, what);
+    fn left(&mut self, some: &[String], one: &str, more: &str) {
+        self.left_n(some.len(), some, one, more);
     }
-    fn left_n(&mut self, n: usize, some: &[String], what: &str) {
+    fn left_n(&mut self, n: usize, some: &[String], one: &str, more: &str) {
         if n > 0 {
-            self.left.push(Row { what: what.into(), n, some: some.iter().take(8).cloned().collect() });
+            self.left.push(Row { what: if n == 1 { one } else { more }.into(), n, some: some.iter().take(8).cloned().collect() });
         }
     }
 }
@@ -384,7 +384,7 @@ impl Db {
             }
             if want.past > 0 {
                 d.take_past(run, past, want.past, &mut rep)?;
-                rep.left_n(x.void, &[], "cancelled labels and return labels");
+                rep.left_n(x.void, &[], "cancelled label or return label", "cancelled labels and return labels");
             }
             Ok(())
         })?;
@@ -466,9 +466,9 @@ impl Db {
         rep.did(filled, "product with blanks filled in", "products with blanks filled in");
         rep.did(boxes, "weight and box size remembered", "weights and box sizes remembered");
         rep.did(customs, "product with its customs details", "products with their customs details");
-        rep.left_n(same, &[], "products that were here already, with nothing new");
-        rep.left(&other, "products whose SKU is an older or other number of a part here");
-        rep.left_n(x.without_sku, &[], "products without a SKU");
+        rep.left_n(same, &[], "product that was here already, with nothing new", "products that were here already, with nothing new");
+        rep.left(&other, "product whose SKU is an older or other number of a part here", "products whose SKU is an older or other number of a part here");
+        rep.left_n(x.without_sku, &[], "product without a SKU", "products without a SKU");
         Ok(())
     }
 
@@ -511,7 +511,7 @@ impl Db {
         }
         let same = x.tags.len() - new.len();
         rep.did(self.add_to(run, "tags", new, false)?, "tag", "tags");
-        rep.left_n(same, &[], "tags that were here already");
+        rep.left_n(same, &[], "tag that was here already", "tags that were here already");
         Ok(())
     }
 
@@ -557,7 +557,7 @@ impl Db {
         }
         n += self.add_to(run, "froms", new, false)?;
         rep.did(n, "address that you ship from", "addresses that you ship from");
-        rep.left_n(same, &[], "addresses that were here already");
+        rep.left_n(same, &[], "address that was here already", "addresses that were here already");
         Ok(())
     }
 
@@ -587,7 +587,7 @@ impl Db {
                 come.push(w.order.clone());
             }
         }
-        rep.left(&empty, "orders without their parts or address. The file with order line items has them");
+        rep.left(&empty, "order without its parts or address. The file with order line items has them", "orders without their parts or address. The file with order line items has them");
         self.take_orders("file", &come)?;
         for o in &come {
             let id: i64 = self.conn.query_row("SELECT id FROM orders WHERE store='file' AND ext=?", [&o.ext], |r| r.get(0))?;
@@ -634,10 +634,10 @@ impl Db {
         rep.did(n, "waiting order with its tags, notes and days", "waiting orders with their tags, notes and days");
         rep.did(held, "of them is on hold now, as it is there", "of them are on hold now, as they are there");
         rep.did(boxes, "weight and box of a waiting order", "weights and boxes of waiting orders");
-        rep.left(&gone, "orders that wait there, but have a label or are cancelled here. Don’t ship them again");
-        rep.left(&away, "orders that your linked stores haven’t brought yet. Look for new orders, then run this again for their tags and notes");
+        rep.left(&gone, "order that waits there, but has a label or is cancelled here. Don’t ship it again", "orders that wait there, but have a label or are cancelled here. Don’t ship them again");
+        rep.left(&away, "order that your linked stores haven’t brought yet. Look for new orders, then run this again for its tags and notes", "orders that your linked stores haven’t brought yet. Look for new orders, then run this again for their tags and notes");
         if !want.lonely {
-            rep.left(&lonely, "waiting orders that no linked store has. Link their store, or ship them at ShipStation");
+            rep.left(&lonely, "waiting order that no linked store has. Link its store, or ship it at ShipStation", "waiting orders that no linked store has. Link their store, or ship them at ShipStation");
         }
         Ok(())
     }
@@ -713,9 +713,9 @@ impl Db {
         rep.did(new, "past shipment", "past shipments");
         rep.did(onto, "order that has its tracking number now", "orders that have their tracking number now");
         rep.did(out, "of them still waited here and counts as shipped now", "of them still waited here and count as shipped now");
-        rep.left_n(same, &[], "past shipments that were here already");
-        rep.left(&waits, "orders that went out there at least in part, but still wait here. Look at them before you ship them");
-        rep.left_n(over, &[], "older shipments, because more than 30,000 would make the app slow");
+        rep.left_n(same, &[], "past shipment that was here already", "past shipments that were here already");
+        rep.left(&waits, "order that went out there at least in part, but still waits here. Look at it before you ship it", "orders that went out there at least in part, but still wait here. Look at them before you ship them");
+        rep.left_n(over, &[], "older shipment, because more than 30,000 would make the app slow", "older shipments, because more than 30,000 would make the app slow");
         Ok(())
     }
 
@@ -765,7 +765,7 @@ impl Db {
             }
             d.conn.execute("DELETE FROM moves WHERE run=?", [run])?;
             rep.did(n, "thing is as it was before the move", "things are as they were before the move");
-            rep.left(&kept, "that you have used or changed since. They stay");
+            rep.left(&kept, "that you have used or changed since. It stays", "that you have used or changed since. They stay");
             Ok(())
         })?;
         self.loosen()?;
@@ -1117,7 +1117,7 @@ mod tests {
         assert_eq!((one.no.as_str(), one.via.as_str(), one.total, two.total, two.no.as_str(), two.piece_of, one.status.as_str()), ("2001", "bigcommerce", 4000, 0, "2001-2", one.id, "shipped"));
         assert_eq!((one.mail.as_str(), one.to.name.as_str(), one.lines[0].item), ("ann@example.com", "Ann Doe", 1));
         // The one that no store has stays out, and the list says so.
-        assert_eq!((did(&r, "no linked store"), did(&r, "cancelled labels")), (1, 1));
+        assert_eq!((did(&r, "no linked store"), did(&r, "cancelled label")), (1, 1));
         assert!(d.orders(None).unwrap().iter().all(|o| o.no != "M-7"));
         // No store hears about any of it, nobody looks for the parcels, and there is a backup.
         assert!(d.untold().unwrap().is_empty() && d.to_look_for(4).unwrap().is_empty());
@@ -1205,7 +1205,7 @@ mod tests {
         let want = Want { past: 3, ..Default::default() };
         let r = d.switch_run(&Found::default(), &[sent("03-1", "9400100000000000000005", false)], &want, &links()).unwrap();
         // Only a part of it may have gone, so somebody has to look.
-        assert_eq!((d.order(1).unwrap().status.as_str(), did(&r, "still wait here")), ("ready", 1));
+        assert_eq!((d.order(1).unwrap().status.as_str(), did(&r, "still waits here")), ("ready", 1));
         let r = d.switch_run(&Found::default(), &[sent("03-1", "9400100000000000000005", true)], &want, &links()).unwrap();
         assert_eq!((d.order(1).unwrap().status.as_str(), did(&r, "still waited here"), d.get(1).unwrap().unwrap().count), ("shipped", 1, 6));
         d.switch_undo().unwrap();
@@ -1215,7 +1215,7 @@ mod tests {
         let w = Waiting { shop: "ebay".into(), tags: vec!["Late".into()], order: from("03-1", "03-1", "Ann Doe", "83702", Is::Ready, vec![]), ..Default::default() };
         let x = Found { waiting: vec![w], ..Default::default() };
         let r = d.switch_run(&x, &[], &Want { orders: true, ..Default::default() }, &links()).unwrap();
-        assert_eq!((did(&r, "Don’t ship them again"), d.order(1).unwrap().tags.len()), (1, 0));
+        assert_eq!((did(&r, "Don’t ship it again"), d.order(1).unwrap().tags.len()), (1, 0));
     }
 
     #[test]

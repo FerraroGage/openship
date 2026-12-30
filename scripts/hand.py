@@ -155,6 +155,8 @@ try:
 
     # How to install it: a pasted link without a key, and videos that are found with one
     bin_ = a.js("return invoke('add',{item:{...blank(),name:'Refrigerator Door Shelf Bin',brand:'Whirlpool',partNo:'WPW10321304',replaces:'2171046',count:3}}).then(i=>reload().then(()=>A.big(i.id)).then(()=>i.id))")
+    # Orders that were here before the part meet it when the stores are asked the next time.
+    a.js("return invoke('sync').then(getOrders).then(()=>1)")
     wait("the place for videos", lambda: a.js("return !!S.how.now"))
     eq("without a key it only opens YouTube or takes a link", a.js("return [!!document.querySelector('#how [data-vidfind]'),!!document.querySelector('#how [data-vidopen]'),!!document.querySelector('#how [data-vidpaste]')]"), [False, True, True])
     a.click("#how [data-vidpaste]")
@@ -168,6 +170,7 @@ try:
     a.click("#how [data-vidfree]")
     wait("not picked any more", lambda: not a.js("return find(arguments[0]).video", bin_))
     a.js("return setting('videos','0').then(()=>{openSet('Products','#vidkey');return 1})")
+    wait("the box for the key", lambda: a.js("return !!document.querySelector('#vidk')"))
     a.fill("#vidk", "not-a-key-that-google-knows")
     a.click("[data-vidkeep]")
     eq("a wrong key is explained", wait("why", lambda: a.text("#vidkey .warn")), lambda t: "know this key" in t)
@@ -179,6 +182,7 @@ try:
     a.click("#how [data-vidfind]")
     got = wait("videos", lambda: a.js("return S.how.now?.list.length&&S.how.now.list.map(c=>[c.vid,c.no,!!c.pic])"), 20)
     eq("the one with the number is first, and what is about something else isn't there", got, [["binbinbin01", "WPW10321304", True], ["kindkind001", "", True]])
+    a.js("document.querySelector('#how').scrollIntoView({block:'center'})")
     a.shot("hand-videos")
     a.click("#how [data-vidno=kindkind001]")
     wait("put away", lambda: a.js("return S.how.now.list.length===1"))
@@ -190,6 +194,7 @@ try:
     eq("the list keeps nothing but the ids", a.js("return invoke('start').then(s=>JSON.stringify(s).includes('Example Channel'))"), False)
     a.click("[data-morepics]")
     eq("more pictures say where they are from", wait("them", lambda: a.js("return S.dialog?.list?.map(p=>p.from)"), 60), lambda l: "Your listing on Shopify" in l)
+    time.sleep(.5)
     a.shot("hand-pictures")
     a.click("[data-pictake]")
     wait("it is the photo", lambda: a.js("return !S.dialog&&find(arguments[0]).photo.startsWith('w')", bin_))
