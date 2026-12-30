@@ -311,6 +311,10 @@
       for (const o of rest) { orders.splice(orders.indexOf(o), 1); stay.total += o.total; for (const l of o.lines) { const x = stay.lines.find(y => y.name === l.name && y.options === l.options); x ? x.count += l.count : stay.lines.push(l); } }
       stay.pieces = orders.some(x => x.pieceOf === whole); stay.key = keyOf(stay.lines); send(); return stay.id;
     },
+    order_extra: ({ ids, extra }) => { for (const i of ids) order(i).extra = extra; }, label_cancel: () => real('cancels a label'),
+    back_price: () => [{ id: 'practice', carrier: 'USPS', service: 'Practice', cents: 0, days: 3 }], back_buy: ({ id }) => { order(id).back = { state: 'practice', carrier: 'USPS', service: 'Practice', tracking: '', cost: 0, at: '' }; }, back_out: ({ id }) => news('pretend-print', [id]),
+    price_guess: ({ zip, parcel }) => { if (!/^\d{5}/.test(zip)) throw 'Type the ZIP code it goes to.'; if (!(parcel.ounces > 0)) throw 'Type what it weighs and how big the box is.'; return PRICES.map(([carrier, service, base, oz, days]) => ({ id: service, carrier, service, cents: base + Math.round(oz * parcel.ounces), days })).sort((a, b) => a.cents - b.cents); },
+    form_waits: () => 0, day_form: () => real('makes the USPS form'),
     pick_print: ({ ids }) => news('pretend-print', ids),
     order_note: ({ id, note }) => { order(id).note = note; },
     parcel: ({ key, parcel }) => { weigh(key, parcel); send(); },

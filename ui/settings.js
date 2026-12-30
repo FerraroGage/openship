@@ -16,6 +16,8 @@ const sells = k => S.stores.some(s => s.id === k && s.linked) || S.orders.some(o
 const voiceReady = () => !!S.voices?.ready;
 const SETTINGS = [
   { key: 'shipPrinter', group: 'Shipping', sub: 'Labels', label: 'Shipping label printer', help: 'Labels are 4 × 6 in.', type: 'choice', id: 'ship', start: '', words: 'thermal pdf', options: () => [['', S.printers?.length ? 'The usual printer' : 'No printer found'], ...(S.printers || []).map(p => [p, p]), ['pdf', 'Save as PDF in Downloads']] },
+  { key: 'coverOver', group: 'Shipping', sub: 'Labels', label: 'Cover orders from', help: 'Loss and damage, for what the buyer paid. 0 leaves it off. You can still pick it for one order.', type: 'number', min: 0, max: 10000, unit: 'dollars', start: '0', words: 'insurance insure' },
+  { key: 'signOver', group: 'Shipping', sub: 'Labels', label: 'Ask for a signature from', help: '0 leaves it off.', type: 'number', min: 0, max: 10000, unit: 'dollars', start: '0' },
   { key: 'copies', group: 'Shipping', sub: 'Labels', label: 'Copies of each shipping label', type: 'number', min: 1, max: 5, start: '1' },
   { key: 'slipToo', group: 'Shipping', sub: 'Labels', label: 'Print a packing slip with each label', type: 'switch', start: '0' },
   { key: 'fast', group: 'Shipping', sub: 'Postage', label: 'Postage to look for', type: 'choice', start: '0', words: 'speed', options: [['0', 'Cheapest'], ['1', 'Fastest']] },

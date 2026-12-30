@@ -12,3 +12,5 @@
 .pcount{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:-2px 0 -4px}.pcount strong{display:block;font-size:23px;line-height:1.15;letter-spacing:-.02em}.pcount em{font-style:normal;font-size:14px;color:var(--dim)}.pcount button:hover em{color:var(--ink)}
 .ords td.pcell{min-width:104px}.pcell .say,.pcell small span{white-space:nowrap}.otools #parcel{width:auto}
 @media(max-width:1080px){.otools #parcel{width:134px}}
+/* Cover, signatures, saved boxes, and prices that are only shown */
+.boxes1{margin:0 0 8px;gap:8px;align-items:center}.boxes1 select{flex:1;min-width:0}.extras{display:grid;gap:8px;margin-top:10px}.extras select{width:100%}.rates.plain li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 12px}.rates.plain li+li{border-top:1px solid var(--line)}.rates.plain small{display:block;color:var(--dim);font-size:14px}

@@ -177,9 +177,24 @@ class Web(BaseHTTPRequestHandler):
     def shippo(self, how, path, q, b):
         if path.startswith("/label"):
             return self.give(png(812, 1218), kind="image/png")
+        if path.startswith("/refunds"):
+            r = next((r for r, x in bought.items() if x["object_id"] == b["transaction"]), None)
+            if not r or bought[r]["status"] != "SUCCESS":
+                return self.give({"detail": "Not found."}, 404)
+            bought[r]["status"] = "REFUNDPENDING"
+            return self.give({"object_id": "refund-1", "status": "QUEUED", "transaction": b["transaction"], "test": False}, 201)
+        if path.startswith("/rates/"):
+            return self.give({"object_id": path.split("/")[-1], "carrier_account": "usps-1"})
+        if path.startswith("/manifests"):
+            # It takes a moment, and turns away what was cancelled.
+            if how == "POST":
+                no = {t: {"reason": "refunded"} for t in b["transactions"] if any(x["object_id"] == t and x["status"] != "SUCCESS" for x in bought.values())}
+                if no:
+                    return self.give({"transactions": no}, 404)
+            return self.give({"object_id": "form-1", "status": "QUEUED" if how == "POST" else "SUCCESS", "documents": [] if how == "POST" else [f"{HERE}/shippo/label-form.pdf"], "errors": []}, 201 if how == "POST" else 200)
         if path.startswith("/shipments"):
             time.sleep(.25)
-            n = b["address_to"]["street1"].split()[0]
+            n = (b["address_to"]["street1"] or "guess").split()[0]
             if DOOR:
                 # Several boxes go to one address, and each has rates of its own.
                 n += f"x{len(log)}"

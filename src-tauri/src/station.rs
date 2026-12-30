@@ -340,7 +340,11 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
         let _ = app.emit("orders", ());
         bail!("{} already had a label from before, so nothing was bought. Look at it under Orders.", if have.len() == 1 { "One of these" } else { "Some of these" });
     }
-    let all = s.with(|d| d.orders(Some(ids)))?;
+    let all = s.with(|d| {
+        let mut all = d.orders(Some(ids))?;
+        d.with_extras(&mut all);
+        Ok(all)
+    })?;
     if let Some(o) = all.iter().find(|o| o.status != "ready") {
         bail!("Order {} isn't waiting to ship any more.", o.no);
     }

@@ -122,6 +122,12 @@ pub struct Order {
     /// Something about the address that the person has to decide.
     pub check: Option<crate::parcels::Doubt>,
     pub tags: Vec<String>,
+    /// Cover and a signature, when somebody has picked them for this order. Without that, the settings say.
+    pub extra: Option<crate::extras::Extra>,
+    /// The label for sending it back.
+    pub back: Option<crate::extras::Back>,
+    /// Its first label was cancelled after the store had its number, so the store thinks that it is gone.
+    pub again: bool,
     /// The order whose box this one goes in, or 0. Only the stores are told about it by itself.
     pub joined: i64,
     /// The orders that go in this one's box.
@@ -145,6 +151,9 @@ pub struct Label {
     pub at: String,
     /// Whether the store has the tracking number.
     pub told: bool,
+    /// Shippo's own number for it, to cancel it with.
+    #[serde(skip)]
+    pub txn: String,
 }
 
 pub const TABLES: &str = "
@@ -175,7 +184,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -193,7 +202,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         refunded: r.get(10)?,
         packed: r.get(11)?,
         note: r.get(12)?,
-        label: Label { state: r.get(13)?, file: r.get(14)?, carrier: r.get(15)?, service: r.get(16)?, tracking: r.get(17)?, cost: r.get(18)?, at: r.get(19)?, told: r.get(20)? },
+        label: Label { state: r.get(13)?, file: r.get(14)?, carrier: r.get(15)?, service: r.get(16)?, tracking: r.get(17)?, cost: r.get(18)?, at: r.get(19)?, told: r.get(20)?, txn: r.get(30)? },
         via: r.get(21)?,
         packed_at: r.get(22)?,
         shipped_at: r.get(23)?,
@@ -201,6 +210,8 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         tags: crate::boxes::tags(&r.get::<_, String>(25)?),
         joined: r.get(26)?,
         piece_of: r.get(27)?,
+        extra: serde_json::from_str(&r.get::<_, String>(28)?).ok(),
+        again: r.get(29)?,
         ..Default::default()
     })
 }
@@ -238,9 +249,9 @@ impl Db {
         }
         let mut q = self.conn.prepare("SELECT DISTINCT piece_of FROM orders WHERE piece_of<>0")?;
         let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let (mut tracks, mut doubts) = (self.tracks()?, self.doubts()?);
+        let (mut tracks, mut doubts, mut backs) = (self.tracks()?, self.doubts()?, self.backs()?);
         for o in &mut all {
-            (o.track, o.check) = (tracks.remove(&o.id), doubts.remove(&o.id));
+            (o.track, o.check, o.back) = (tracks.remove(&o.id), doubts.remove(&o.id), backs.remove(&o.id));
             o.lines = lines.remove(&o.id).unwrap_or_default();
             o.pieces = split.contains(&o.id);
         }
@@ -301,6 +312,8 @@ impl Db {
                         let next = match (is.as_str(), says) {
                             ("shipped", _) => "shipped",
                             (_, "cancelled") => "cancelled",
+                            // Its label was cancelled here after the store had heard of it. It still has to go out.
+                            (is, "shipped") if self.conn.query_row("SELECT again FROM orders WHERE id=?", [id], |r| r.get(0))? => is,
                             (_, "shipped") => "shipped",
                             ("hold", _) if paid => "ready",
                             (is, _) => is,
@@ -412,8 +425,8 @@ impl Db {
 
     pub fn labelled(&mut self, id: i64, l: &Label) -> Result<()> {
         self.conn.execute(
-            "UPDATE orders SET l_state=?, l_file=?, l_carrier=?, l_service=?, l_tracking=?, l_cost=?, l_at=? WHERE id=?",
-            params![l.state, l.file, l.carrier, l.service, l.tracking, l.cost, now(), id],
+            "UPDATE orders SET l_state=?, l_file=?, l_carrier=?, l_service=?, l_tracking=?, l_cost=?, l_at=?, l_txn=? WHERE id=?",
+            params![l.state, l.file, l.carrier, l.service, l.tracking, l.cost, now(), l.txn, id],
         )?;
         if l.state == "bought" {
             self.ship(&[id])?;
@@ -448,7 +461,7 @@ impl Db {
     /// went in a box with others, with the number that its store knows.
     pub fn untold(&self) -> Result<Vec<Order>> {
         let mut all = self.rows(None)?;
-        all.retain(|o| o.label.state == "bought" && !o.label.told && !matches!(o.store.as_str(), "sample" | "file"));
+        all.retain(|o| o.label.state == "bought" && !o.label.told && !o.again && !matches!(o.store.as_str(), "sample" | "file"));
         for o in &mut all {
             o.ext = crate::boxes::real(&o.ext).to_string();
         }
@@ -477,7 +490,7 @@ impl Db {
     }
 
     pub fn drop_store(&self, store: &str) -> Result<()> {
-        for t in ["lines", "tracks", "checks"] {
+        for t in ["lines", "tracks", "checks", "backs"] {
             self.conn.execute(&format!("DELETE FROM {t} WHERE ord IN (SELECT id FROM orders WHERE store=?)"), [store])?;
         }
         self.conn.execute("DELETE FROM orders WHERE store=?", [store])?;

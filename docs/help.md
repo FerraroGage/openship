@@ -84,6 +84,13 @@ Fill in where you ship from under **Settings** first.
 
 **Get the price** shows what every carrier asks, with the days it takes, and marks the cheapest and the quickest. The app picks USPS unless another carrier is cheaper by more than 50 cents. Press another one to change it. Which carrier is preferred, and how much more it may cost, is under **Settings**.
 
+- **Cover and signature.** In the side panel, tick the cover for what the buyer paid, or ask for a signature. Both are in the price that's shown. Under **Settings** you can have them on by themselves from a certain amount.
+- **Saved boxes.** Press **Save them** above the size of the box. After that a box is one press.
+- **Price of a box.** Under **Filter** on the Orders page. It shows what a box would cost to any ZIP code, without an order.
+- **Return label.** On an order that went out. Save it as a PDF for the buyer, or print it. USPS, UPS and FedEx charge for it when it's used.
+- **Cancel the label.** Until somebody scans it. The order waits again, its parts are back on the shelf, and the money comes back at Shippo in about two weeks. If the store already has the tracking number, put the new one in there yourself.
+- **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
+
 ## Where a parcel is
 
 Shipped orders show whether the parcel is on its way, out for delivery, delivered, or has a problem. The app looks by itself every few hours and stops when it has arrived, or after 45 days. **Where is it** looks right away, and the button next to it opens the carrier's own page. On the **Shipped** tab you can show only the ones with a problem, or the ones that haven't moved for 5 days.

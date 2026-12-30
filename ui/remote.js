@@ -8,7 +8,7 @@ window.__TAURI__ || (() => {
   const mine = () => { try { return JSON.parse(localStorage.looks || '{}'); } catch { return {}; } };
   // Clicks that only the PC takes. The first group leaves a line behind, the others are just not there.
   const TOLD = { ordersfile: NO, make: 'Send these to eBay on the PC.' };
-  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'flow', 'mockup', 'reorderfile', 'stock', 'linkall', 'newtag', 'taggone', 'pickprint'];
+  const GONE = ['sync', 'connect', 'disconnect', 'sent', 'slips', 'import', 'label', 'labels', 'send', 'page', 'mine', 'bare', 'screen', 'monitors', 'secondshows', 'phone', 'listen', 'quiet', 'getvoice', 'stopget', 'install', 'check', 'export', 'backups', 'sethelper', 'unhelper', 'print', 'pdf', 'price', 'pay', 'fast', 'practice', 'flow', 'mockup', 'reorderfile', 'stock', 'linkall', 'newtag', 'taggone', 'pickprint', 'boxes', 'sendback', 'backout', 'cancellabel', 'guess', 'dayform'];
   const listeners = {}, sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function ask(name, args = {}) {

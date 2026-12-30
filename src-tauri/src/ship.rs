@@ -65,8 +65,55 @@ fn reason(v: &Value) -> String {
     v["detail"].as_str().map(cut).unwrap_or_default()
 }
 
+fn size(p: &Parcel) -> Value {
+    json!({ "length": p.long.to_string(), "width": p.wide.to_string(), "height": p.high.to_string(), "distance_unit": "in", "weight": p.ounces.to_string(), "mass_unit": "oz" })
+}
+
+/// Cover and a signature, in Shippo's words. The price of both is in the price of the label.
+fn extra(o: &Order) -> Value {
+    let mut v = json!({});
+    if let Some(e) = &o.extra {
+        if e.cover > 0 {
+            let what = o.lines.first().map_or("Parts".into(), |l| cut(&l.name));
+            v["insurance"] = json!({ "amount": format!("{}.{:02}", e.cover / 100, e.cover % 100), "currency": "USD", "content": what });
+        }
+        if !e.sign.is_empty() {
+            v["signature_confirmation"] = json!(e.sign.to_uppercase());
+        }
+    }
+    v
+}
+
 /// What each service would cost for one order, cheapest first.
 pub fn rates(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+    let p = ready(o, from, email)?;
+    price(json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [size(&p)], "extra": extra(o), "async": false }), &format!("order {}", o.no))
+}
+
+/// The same way back. Shippo turns the two addresses around by itself, and asks for the same company as on the way there.
+pub fn rates_back(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
+    let p = ready(o, from, email)?;
+    let mut all = price(json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [size(&p)], "extra": { "is_return": true }, "async": false }), &format!("a return of order {}", o.no))?;
+    let same = |r: &Rate| r.carrier.eq_ignore_ascii_case(&o.label.carrier);
+    if !o.label.carrier.is_empty() {
+        all.retain(same);
+    }
+    if all.is_empty() {
+        bail!("{} has no return label for order {}.", o.label.carrier, o.no);
+    }
+    Ok(all)
+}
+
+/// What a box would cost to somewhere, before there is an order.
+pub fn guess(from: &Address, zip: &str, p: &Parcel) -> Result<Vec<Rate>> {
+    if from.zip.is_empty() {
+        bail!("Fill in where you ship from, under Settings.");
+    }
+    let end = |a: &Address, zip: &str| json!({ "name": "", "street1": a.street1, "city": a.city, "state": a.state, "zip": zip, "country": "US" });
+    price(json!({ "address_from": end(from, &from.zip), "address_to": end(&Address::default(), zip), "parcels": [size(p)], "async": false }), "that box")
+}
+
+fn ready(o: &Order, from: &Address, email: &str) -> Result<Parcel> {
     if !from.whole() || from.phone.is_empty() || email.is_empty() {
         bail!("Fill in where you ship from, under Settings. Carriers want a phone number and an email too.");
     }
@@ -77,12 +124,14 @@ pub fn rates(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
     if p.long <= 0.0 || p.wide <= 0.0 || p.high <= 0.0 {
         bail!("Order {} needs the size of its box.", o.no);
     }
-    let parcel = |p: &Parcel| json!({ "length": p.long.to_string(), "width": p.wide.to_string(), "height": p.high.to_string(), "distance_unit": "in", "weight": p.ounces.to_string(), "mass_unit": "oz" });
-    let body = json!({ "address_from": address(from, email), "address_to": address(&o.to, ""), "parcels": [parcel(&p)], "async": false });
+    Ok(p)
+}
+
+fn price(body: Value, what: &str) -> Result<Vec<Rate>> {
     let a = ask("Shippo", "POST", &format!("{}/shipments/", base()), &[("Authorization", &token()?)], Some(&Body::Json(body)))?;
     let v = a.json();
     if !a.ok() {
-        bail!("Shippo couldn't price order {}. {}", o.no, reason(&v));
+        bail!("Shippo couldn't price {what}. {}", reason(&v));
     }
     let mut out: Vec<Rate> = v["rates"]
         .as_array()
@@ -102,7 +151,7 @@ pub fn rates(o: &Order, from: &Address, email: &str) -> Result<Vec<Rate>> {
         .collect();
     out.sort_by_key(|r| (r.cents, r.days));
     if out.is_empty() {
-        bail!("No carrier gave a price for order {}. {}", o.no, reason(&v));
+        bail!("No carrier gave a price for {what}. {}", reason(&v));
     }
     Ok(out)
 }
@@ -183,7 +232,7 @@ fn finish(v: &Value) -> Result<Bought> {
     match v["status"].as_str().unwrap_or("") {
         "SUCCESS" => {
             let url = v["label_url"].as_str().context("no label")?;
-            let label = Label { state: "bought".into(), carrier: carrier_of(v).unwrap_or_default(), tracking: v["tracking_number"].as_str().unwrap_or("").into(), ..Default::default() };
+            let label = Label { state: "bought".into(), carrier: carrier_of(v).unwrap_or_default(), tracking: v["tracking_number"].as_str().unwrap_or("").into(), txn: v["object_id"].as_str().unwrap_or("").into(), ..Default::default() };
             Ok(Bought::Yes(label, download(url).unwrap_or_default()))
         }
         "ERROR" => Ok(Bought::No(reason(v))),
@@ -244,6 +293,82 @@ pub fn buy(rate: &str, note: &str) -> Bought {
         Ok(a) if (400..500).contains(&a.status) && a.status != 408 && a.status != 429 => Bought::No(reason(&a.json())),
         _ => look_up(rate),
     }
+}
+
+/// What Shippo has written down about a label, by the rate it was bought with.
+fn sale(rate: &str) -> Result<Value> {
+    let a = ask_within("Shippo", "GET", &format!("{}/transactions/?rate={}", base(), crate::web::encode(rate)), &[("Authorization", &token()?)], None, 20)?;
+    let of = |t: &Value| t["rate"].as_str().or(t["rate"]["object_id"].as_str()) == Some(rate);
+    a.json()["results"].as_array().into_iter().flatten().find(|t| of(t) && t["status"] != "ERROR").cloned().context("Shippo doesn't know that label.")
+}
+
+/// Shippo's number for a label. Ones that were bought before this was kept are looked up.
+pub fn number_of(txn: &str, rate: &str) -> Result<String> {
+    if !txn.is_empty() {
+        return Ok(txn.into());
+    }
+    sale(rate)?["object_id"].as_str().map(String::from).context("Shippo doesn't know that label.")
+}
+
+/// Asks for the money back for a label that wasn't used. Shippo looks whether anybody scanned it, which takes up to two weeks.
+pub fn cancel(txn: &str, rate: &str) -> Result<()> {
+    let txn = number_of(txn, rate)?;
+    let a = ask_within("Shippo", "POST", &format!("{}/refunds/", base()), &[("Authorization", &token()?)], Some(&Body::Json(json!({ "transaction": txn, "async": false }))), 40);
+    let no = match a {
+        Ok(a) if a.ok() && a.json()["status"] != "ERROR" => return Ok(()),
+        Ok(a) if a.ok() => "The label was used already, so there is no money back for it.".to_string(),
+        Ok(a) => reason(&a.json()),
+        Err(e) => e.to_string(),
+    };
+    // It may have gone through all the same, or was asked for before.
+    if sale(rate).is_ok_and(|t| matches!(t["status"].as_str(), Some("REFUNDED" | "REFUNDPENDING"))) {
+        return Ok(());
+    }
+    bail!("Shippo didn't cancel that label. {no}")
+}
+
+/// The account at the carrier that a label was bought through.
+fn account_of(rate: &str) -> Result<String> {
+    let a = ask("Shippo", "GET", &format!("{}/rates/{}", base(), crate::web::encode(rate)), &[("Authorization", &token()?)], None)?;
+    a.json()["carrier_account"].as_str().map(String::from).context("Shippo doesn't say which USPS account these are from.")
+}
+
+/// One page that USPS scans in place of every box. Gives back the pages, and the labels that are on them.
+pub fn day_form(all: &[(String, String)], from: &Address, email: &str, day: &str) -> Result<(Vec<Vec<u8>>, Vec<String>)> {
+    let first = all.first().context("There are no USPS labels from today.")?;
+    let account = account_of(&first.1)?;
+    let mut txns = all.iter().map(|(t, r)| number_of(t, r)).collect::<Result<Vec<_>>>()?;
+    let me = token()?;
+    let mut v = Value::Null;
+    for again in [true, false] {
+        let body = json!({ "carrier_account": account, "shipment_date": format!("{day}T23:59:59Z"), "address_from": address(from, email), "transactions": txns, "async": false });
+        let a = ask_within("Shippo", "POST", &format!("{}/manifests/", base()), &[("Authorization", &me)], Some(&Body::Json(body)), 60)?;
+        v = a.json();
+        if a.ok() {
+            break;
+        }
+        // Shippo names the ones that can't be on it. The others get their page.
+        let no: Vec<String> = v["transactions"].as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect();
+        let why = v["transactions"].as_object().into_iter().flatten().find_map(|(_, x)| x["reason"].as_str()).map(|r| cut(&r.replace('_', " "))).unwrap_or_else(|| reason(&v));
+        txns.retain(|t| !no.contains(t));
+        if !again || no.is_empty() || txns.is_empty() {
+            bail!("Shippo didn't make the form. {why}");
+        }
+    }
+    let id = v["object_id"].as_str().unwrap_or("").to_string();
+    for secs in [2, 3, 5, 10, 15, 20] {
+        match v["status"].as_str() {
+            Some("SUCCESS") => {
+                let pages = v["documents"].as_array().into_iter().flatten().filter_map(Value::as_str).map(download).collect::<Result<Vec<_>>>()?;
+                return Ok((pages, txns));
+            }
+            Some("ERROR") => bail!("Shippo didn't make the form. {}", v["errors"].as_array().and_then(|e| e.first()).and_then(Value::as_str).map(cut).unwrap_or_default()),
+            _ => {}
+        }
+        std::thread::sleep(Duration::from_secs(if cfg!(debug_assertions) && std::env::var_os("OPENSHIP_WEB").is_some() { 1 } else { secs }));
+        v = ask("Shippo", "GET", &format!("{}/manifests/{}", base(), crate::web::encode(&id)), &[("Authorization", &me)], None)?.json();
+    }
+    bail!("Shippo is still working on the form. Try again in a few minutes.")
 }
 
 #[cfg(test)]
