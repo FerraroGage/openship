@@ -115,9 +115,10 @@ fn puzzled(app: &AppHandle) {
 
 /// What is read out follows Settings, in the middle of packing too.
 pub fn tune(s: &App) {
-    let words = words(s);
+    let (words, cm) = (words(s), setting(s, "sizeUnit") == "cm");
     if let Some(r) = &mut *s.station.run.lock().unwrap() {
         r.words = words;
+        r.cm = cm;
     }
 }
 
@@ -209,7 +210,7 @@ pub fn carry_out(app: &AppHandle, todo: Vec<Do>) {
                 let _ = s.with(|d| d.hold(&ids, true));
             }
             Do::Weigh(key, oz) => {
-                let old = s.station.run.lock().unwrap().as_ref().and_then(|r| r.stops.iter().find(|s| s.key == key).and_then(|s| s.parcel.clone())).unwrap_or_else(|| usual_box(&s));
+                let old = kept_box(&s, &key);
                 let p = orders::Parcel { ounces: oz, ..old };
                 if s.with(|d| d.parcel(&key, &p)).is_ok() {
                     if let Some(r) = &mut *s.station.run.lock().unwrap() {
@@ -291,7 +292,12 @@ fn warm(app: &AppHandle) {
     }
 }
 
-fn usual_box(s: &App) -> orders::Parcel {
+/// The box that the group on the table goes in, for when somebody says what it weighs.
+fn kept_box(s: &App, key: &str) -> orders::Parcel {
+    let known = s.station.run.lock().unwrap().as_ref().and_then(|r| r.stops.iter().find(|s| s.key == key).map(|s| s.parcel.clone().filter(|p| p.long > 0.0).unwrap_or_else(|| s.carton.weighing(0.0))));
+    if let Some(p) = known.filter(|p| p.long > 0.0) {
+        return p;
+    }
     let get = |k: &str, or: f64| setting(s, k).parse().ok().filter(|n| *n > 0.0).unwrap_or(or);
     orders::Parcel { ounces: 0.0, long: get("boxLong", 9.0), wide: get("boxWide", 6.0), high: get("boxHigh", 4.0) }
 }
@@ -573,6 +579,7 @@ pub fn start(app: &AppHandle, ids: Option<Vec<i64>>) -> Result<()> {
     run.knows(s.with(|d| d.on_table(&[]))?.iter().map(|o| o.id));
     run.fast = setting(&s, "fast") == "1";
     run.words = words(&s);
+    run.cm = setting(&s, "sizeUnit") == "cm";
     let first = run.start();
     let hidden = secrets(&s);
     if let Some(v) = &*s.station.voice.lock().unwrap() {

@@ -76,7 +76,7 @@ main{display:block;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:
 
 /* Stores and Settings */
 .acc{grid-template-columns:38px minmax(0,1fr)}.acc>.btn{grid-column:2;justify-self:start;margin-top:6px}
-.setp{display:block}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav:empty{display:none}.setpages button{min-height:60px}.whois button{min-height:44px;flex:1;padding:0 4px}.vgrid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.whois{padding:0 6px 6px}.vo:has(.whois){padding-right:0}
+#setpage .head input{flex:1 1 100%}.setp{display:block;margin-top:10px}.setp aside{position:static;margin-bottom:12px;gap:8px}.setp aside h1{gap:10px}#setnav:empty{display:none}.setpages button{min-height:60px}.whois button{min-height:44px;flex:1;padding:0 4px}.vgrid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.whois{padding:0 6px 6px}.vo:has(.whois){padding-right:0}
 #setlist .panel{padding:16px}.setrow{grid-template-columns:minmax(0,1fr) 250px}.setrow.switch{grid-template-columns:minmax(0,1fr) auto}
 
 /* Windows over the screen */

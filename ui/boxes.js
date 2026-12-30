@@ -114,7 +114,7 @@ Object.assign(A, {
   weights(ids) { const list = S.orders.filter(o => nums(ids).includes(o.id) && !o.parcel); S.dialog = { kind: 'weights', ids: list.map(o => o.id), keys: [...new Set(list.map(o => o.key))].slice(0, 40), typed: {} }; draw(); $('#k-w0')?.focus(); },
   async saveweights() {
     const d = S.dialog; let n = 0;
-    for (const [i, key] of d.keys.entries()) { const oz = weightTyped(d.typed[`w${i}`] || ''); if (!(oz > 0)) continue; await call('parcel', { key, parcel: { ounces: oz, long: +pref('boxLong'), wide: +pref('boxWide'), high: +pref('boxHigh') } }); n++; }
+    for (const [i, key] of d.keys.entries()) { const oz = weightTyped(d.typed[`w${i}`] || ''); if (!(oz > 0)) continue; await call('parcel', { key, parcel: { ...usual(S.orders.find(o => o.key === key)), ounces: oz } }); n++; }
     S.dialog = null; fresh(); await again(); say(n ? `${many(n, 'weight')} saved.` : 'Nothing was filled in.');
   },
 });

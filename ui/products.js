@@ -19,7 +19,7 @@ const S = {
 };
 let byId = {};
 const find = id => { if (byId.of !== S.items || byId.n !== S.items.length) byId = { of: S.items, n: S.items.length, all: new Map(S.items.map(i => [i.id, i])) }; return byId.all.get(id); };
-const blank = () => ({ id: 0, name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', price: '', cost: '', weight: '', supplier: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '' });
+const blank = () => ({ id: 0, name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', price: '', cost: '', weight: '', size: '', supplier: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '' });
 const places = but => [...new Set(S.items.filter(i => i !== but).map(i => i.place).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const shown = at => at ? at[0].toUpperCase() + at.slice(1) : at;
 
@@ -68,8 +68,8 @@ function setting(key, value) {
 // Parts
 
 // What stands in a box. Weights are kept in ounces, whatever they are typed in.
-const boxed = (o, f) => f === 'weight' ? weightBox(+o.weight) : o[f] ?? '';
-const kept = (f, v) => f === 'count' ? v.replace(/\D/g, '').slice(0, 9) : f === 'price' || f === 'cost' ? v.replace(/[$,\s]/g, '') : f === 'weight' ? String(weightTyped(v) || '') : ['alt', 'replaces', 'fits'].includes(f) ? v.replace(/\s*\n\s*/g, ', ') : v;
+const boxed = (o, f) => f === 'weight' ? weightBox(+o.weight) : f === 'size' ? sidesBox(o.size) : o[f] ?? '';
+const kept = (f, v) => f === 'count' ? v.replace(/\D/g, '').slice(0, 9) : f === 'price' || f === 'cost' ? v.replace(/[$,\s]/g, '') : f === 'weight' ? String(weightTyped(v) || '') : f === 'size' ? sidesTyped(v) : ['alt', 'replaces', 'fits'].includes(f) ? v.replace(/\s*\n\s*/g, ', ') : v;
 const field = (o, f, label, cls = '', more = '') =>
   `<div class="f"><label for="f-${f}">${label}</label><input id="f-${f}" class="${cls}" data-f="${f}" value="${esc(boxed(o, f))}" autocomplete="off" spellcheck="false" ${more}></div>`;
 const stepper = (id, value, attr, label) =>
@@ -86,6 +86,7 @@ const F = {
   price: o => field(o, 'price', 'Price, $', '', 'inputmode="decimal" placeholder="0.00"'),
   supplier: o => field(o, 'supplier', 'Supplier', '', 'placeholder="Who you buy it from" list="suppliers"') + suggest('suppliers', known('supplier')),
   cost: o => field(o, 'cost', 'Cost, $', '', 'inputmode="decimal" placeholder="What you paid"'),
+  size: o => field(o, 'size', inCm() ? 'Size, cm' : 'Size, in', '', 'placeholder="Length x width x height"'),
   weight: o => field(o, 'weight', inGrams() ? 'Weight, g' : 'Weight, oz', '', 'inputmode="decimal"'),
   notes: o => `<div class="f"><label for="f-notes" class="tall">Notes</label><textarea id="f-notes" data-f="notes" rows="3">${esc(o.notes)}</textarea></div>`,
 };
@@ -117,7 +118,7 @@ const repeat = () => {
   return d ? `<div class="dup"><b>You already have ${esc(d.partNo || d.upc)}.</b><p class="sm">${esc(d.name)}, ${d.count}${d.place ? ` in ${esc(d.place)}` : ''}.</p><button class="btn" data-more="${d.id}">Add ${+S.draft.count || 1} to that one</button></div>` : '';
 };
 const adder = () => `<div class="pane" id="side"><h2>Add item</h2><div id="dup">${repeat()}</div>${['name', 'brand', 'kind', 'partNo', 'count', 'place', 'price'].map(f => F[f](S.draft)).join('')}
-  ${S.more ? NUMBERS.slice(1).map(([f, t, hint = '']) => field(S.draft, f, t, '', `placeholder="${hint}"`)).join('') + field(S.draft, 'fits', 'Fits models', '', 'placeholder="Model numbers"') + F.cost(S.draft) + F.supplier(S.draft) + F.weight(S.draft) : `<div class="f"><span></span><button class="btn" data-more-numbers="1">More numbers</button></div>`}${F.notes(S.draft)}
+  ${S.more ? NUMBERS.slice(1).map(([f, t, hint = '']) => field(S.draft, f, t, '', `placeholder="${hint}"`)).join('') + field(S.draft, 'fits', 'Fits models', '', 'placeholder="Model numbers"') + F.cost(S.draft) + F.supplier(S.draft) + F.weight(S.draft) + F.size(S.draft) : `<div class="f"><span></span><button class="btn" data-more-numbers="1">More numbers</button></div>`}${F.notes(S.draft)}
   <div class="acts"><button class="btn go" id="save" data-save${S.draft.name.trim() ? '' : ' disabled'}>Save</button><button class="btn" id="next" data-next${S.draft.name.trim() ? '' : ' disabled'}>Save and add another</button><button class="btn" data-cancel>Cancel</button></div>
   <p class="dim sm" style="margin-top:10px">Only a name is needed. Fill in the rest any time.</p></div>`;
 const past_ = () => S.history.map(h => `<li><span class="dim">${esc(when(h.at))}</span> ${esc(h.what)}</li>`).join('');
@@ -263,7 +264,7 @@ const V = {
         ${sec('fits', 'Fits these models', `<div id="models">${models(o)}</div>`, `<button class="link" data-editing="1">${S.editing ? 'Done' : 'Change'}</button>`)}
         ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.notes(o))}
       </div><div>
-        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
+        ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'place', 'price', 'cost', 'weight', 'size', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>${serialRow(o)}`, `<span id="stock">${stockWord(o)}</span>`)}
         ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
         ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
         ${sec('orders', 'Last orders', lastOrders(o.id))}

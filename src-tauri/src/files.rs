@@ -259,9 +259,9 @@ fn save(path: &Path, bytes: Vec<u8>) -> Result<()> {
 
 pub fn export(path: &Path, items: &[Item]) -> Result<()> {
     let mut w = csv::Writer::from_writer(b"\xef\xbb\xbf".to_vec());
-    w.write_record(["Number", "Name", "Brand", "Part number", "Count", "Place", "Notes", "Type", "UPC", "Replaces", "Fits", "Other numbers", "Price", "Cost", "SKU", "ASIN", "Weight (oz)", "Supplier"])?;
+    w.write_record(["Number", "Name", "Brand", "Part number", "Count", "Place", "Notes", "Type", "UPC", "Replaces", "Fits", "Other numbers", "Price", "Cost", "SKU", "ASIN", "Weight (oz)", "Size (in)", "Supplier"])?;
     for i in items {
-        w.write_record([&i.no, &i.name, &i.brand, &i.part_no, &i.count.to_string(), &i.place, &i.notes, &i.kind, &i.upc, &i.replaces, &i.fits, &i.alt, &i.price, &i.cost, &i.sku, &i.asin, &i.weight, &i.supplier])?;
+        w.write_record([&i.no, &i.name, &i.brand, &i.part_no, &i.count.to_string(), &i.place, &i.notes, &i.kind, &i.upc, &i.replaces, &i.fits, &i.alt, &i.price, &i.cost, &i.sku, &i.asin, &i.weight, &i.size, &i.supplier])?;
     }
     save(path, w.into_inner()?)
 }

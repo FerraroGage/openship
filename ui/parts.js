@@ -9,6 +9,7 @@ const DRAW = {
   tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>',
   chart: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>',
   link: '<path d="M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>',
+  looks: '<rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6" rx="1.5"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   mail: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.6 7 8.4 6.2L20.4 7"/>',
   truck: '<path d="M3 6h11v10H3zM14 9h4l3 3.5V16h-7"/><circle cx="7.5" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
@@ -23,6 +24,7 @@ const DRAW = {
   file: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 16h6"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  fold: '<path d="M6 9l6 6 6-6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };
@@ -72,6 +74,9 @@ const weightShown = oz => !(oz > 0) ? '' : inGrams() ? (oz * GRAMS >= 1000 ? `${
 const weightBox = oz => oz > 0 ? inGrams() ? Math.round(oz * GRAMS) : round(oz, 2) : '';
 const weightTyped = v => { const n = parseFloat(String(v).replace(',', '.')) || 0; return inGrams() ? round(n / GRAMS, 3) : n; };
 const sizeBox = inches => inCm() ? round(inches * 2.54) : inches;
+// The three sides of a part, kept in inches like 10 x 4 x 3.
+const sidesBox = t => (String(t || '').match(/[\d.]+/g) || []).map(n => sizeBox(+n)).join(' x ');
+const sidesTyped = v => { const n = String(v).replace(/,(?=\d)/g, '.').match(/\d+(?:\.\d+)?/g) || []; return n.slice(0, 3).map(x => +sizeTyped(x)).join(' x '); };
 const sizeTyped = v => { const n = parseFloat(String(v).replace(',', '.')) || 0; return inCm() ? round(n / 2.54, 3) : n; };
 // Goes into every toLocaleString that shows a time of day.
 const hours = () => pref('clock') ? { hour12: pref('clock') === '12' } : {};

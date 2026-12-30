@@ -26,6 +26,7 @@ const GUIDE = [
   ["Questions", [
     ["Where is it?", "Says which shelf it's on.", ["Where are they", "Where is that", "Where are those", "Where do I find it", "What shelf", "Which shelf"], "Ask(Where)"],
     ["What's in it?", "Reads out what goes in the box.", ["What goes in", "What's in the box", "What do I pack", "What am I packing", "Read the order"], "Ask(WhatsIn)"],
+    ["What box?", "Says which box it goes in, and its size.", ["Which box", "What size box", "What size is the box", "How big is the box", "What kind of box"], "Ask(Box)"],
     ["Who is it for?", "Says who bought it.", ["Who is this for", "Who bought it", "Where is it going"], "Ask(Who)"],
     ["How many are left?", "Counts what's still to pack.", ["How many more", "How many orders", "How many groups", "What's left"], "Ask(HowMany)"],
     ["What can I say?", "Reads out the main commands.", ["Help", "What are the commands"], "Ask(Help)"]

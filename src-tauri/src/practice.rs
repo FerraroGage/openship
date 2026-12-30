@@ -3,7 +3,7 @@
 //! shelf (orders.rs and station.rs see to that).
 
 use crate::db::{Db, Item};
-use crate::orders::{key, Address, FromStore, Is, Line, Order, Parcel, Samples, SAMPLES};
+use crate::orders::{key, Address, FromStore, Is, Line, Order, Samples, SAMPLES};
 use crate::{say, station, App, Out};
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -173,8 +173,7 @@ impl Db {
     pub fn guess_weight(&self, parts: &[Item], lines: &[Line]) -> Result<()> {
         let each: Option<Vec<f64>> = lines.iter().map(|l| parts.iter().find(|p| p.sample && p.id == l.item)?.weight.parse::<f64>().ok().map(|w| w * l.count as f64)).collect();
         if let Some(w) = each.filter(|e| !e.is_empty()) {
-            let get = |k: &str, or| self.number(k, or) as f64;
-            let p = Parcel { ounces: w.iter().sum::<f64>().ceil() + 4.0, long: get("boxLong", 9), wide: get("boxWide", 6), high: get("boxHigh", 4) };
+            let p = self.boxes()?.of(&Order { key: key(lines), lines: lines.to_vec(), ..Default::default() }).weighing(w.iter().sum::<f64>().ceil() + 4.0);
             self.conn.execute("INSERT OR IGNORE INTO parcels(key,ounces,long,wide,high) VALUES(?,?,?,?,?)", rusqlite::params![key(lines), p.ounces, p.long, p.wide, p.high])?;
         }
         Ok(())

@@ -37,6 +37,8 @@ pub struct Item {
     pub replaces: String,
     /// Model numbers of the appliances it fits.
     pub fits: String,
+    /// Length, width and height of the part itself in inches, like 10 x 4 x 3.
+    pub size: String,
     pub cost: String,
     /// Ounces.
     pub weight: String,
@@ -53,7 +55,7 @@ pub struct Item {
 }
 
 /// The columns that version 3 and later added. Older lists get them when they are opened.
-const NEWER: [&str; 12] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier", "serials"];
+const NEWER: [&str; 13] = ["kind", "sku", "upc", "asin", "alt", "replaces", "fits", "cost", "weight", "photo", "supplier", "serials", "size"];
 
 /// For everything that would mix real things into the made-up shop.
 pub const MOCKUP: &str = "Mockup mode is on. Turn it off under Settings first.";
@@ -106,7 +108,7 @@ pub fn now() -> String {
 }
 
 const COLS: &str =
-    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,supplier,serials,sample";
+    "id,name,brand,part_no,count,place,notes,condition,price,category,on_ebay,deleted,kind,sku,upc,asin,alt,replaces,fits,cost,weight,photo,supplier,serials,sample,size";
 
 fn read(r: &Row) -> rusqlite::Result<Item> {
     let id = r.get(0)?;
@@ -137,6 +139,7 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         supplier: r.get(22)?,
         serials: r.get(23)?,
         sample: r.get(24)?,
+        size: r.get(25)?,
         kit: vec![],
     })
 }
@@ -155,7 +158,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 18;
+pub const SCHEMA: i64 = 19;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -186,7 +189,7 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::books::TABLES,
             crate::parcels::TABLES,
@@ -199,7 +202,8 @@ impl Db {
             crate::front::TABLES,
             crate::inbox::TABLES,
             crate::news::TABLES,
-            crate::serials::TABLES
+            crate::serials::TABLES,
+            crate::cartons::TABLES
         ))?;
         let newer = || -> Result<()> {
             for c in NEWER {
@@ -264,11 +268,11 @@ impl Db {
     fn put(&self, i: &Item) -> Result<i64> {
         let id = (i.id != 0).then_some(i.id);
         self.conn.execute(
-            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+            &format!("INSERT OR REPLACE INTO items({COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
             params![
                 id, i.name, i.brand, i.part_no, i.count, i.place, i.notes, i.condition, i.price,
                 i.category, i.on_ebay, i.deleted, i.kind, i.sku, i.upc, i.asin, i.alt, i.replaces,
-                i.fits, i.cost, i.weight, i.photo, i.supplier, i.serials, i.sample
+                i.fits, i.cost, i.weight, i.photo, i.supplier, i.serials, i.sample, i.size
             ],
         )?;
         Ok(id.unwrap_or_else(|| self.conn.last_insert_rowid()))
@@ -323,7 +327,7 @@ impl Db {
     }
 
     fn clean(mut i: Item) -> Result<Item> {
-        for s in [&mut i.name, &mut i.brand, &mut i.part_no, &mut i.price, &mut i.category, &mut i.kind, &mut i.sku, &mut i.upc, &mut i.asin, &mut i.cost, &mut i.weight] {
+        for s in [&mut i.name, &mut i.brand, &mut i.part_no, &mut i.price, &mut i.category, &mut i.kind, &mut i.sku, &mut i.upc, &mut i.asin, &mut i.cost, &mut i.weight, &mut i.size] {
             *s = s.trim().to_string();
         }
         for s in [&mut i.place, &mut i.alt, &mut i.replaces, &mut i.fits] {
@@ -574,7 +578,7 @@ impl Db {
                 };
                 let mut i = Item { count, ..old.clone() };
                 // What the list doesn't know yet comes along. What it knows stays.
-                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier)] {
+                for (is, new) in [(&mut i.kind, r.kind), (&mut i.upc, r.upc), (&mut i.replaces, r.replaces), (&mut i.fits, r.fits), (&mut i.alt, r.alt), (&mut i.price, r.price), (&mut i.cost, r.cost), (&mut i.supplier, r.supplier), (&mut i.size, r.size)] {
                     if is.is_empty() {
                         *is = new;
                     }
@@ -800,7 +804,7 @@ mod tests {
             // Opening it twice is the same as opening it once.
             for _ in 0..2 {
                 let d = Db::open(t.path()).unwrap();
-                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 18);
+                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), SCHEMA);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
                 assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
@@ -814,7 +818,7 @@ mod tests {
             assert_eq!(d.add(item("b", "", 1, ""), "Added").unwrap().no, "WH-1008");
         }
         let t = tempfile::tempdir().unwrap();
-        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=19").unwrap();
+        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=999").unwrap();
         assert!(Db::open(t.path()).err().unwrap().to_string().contains("newer version"));
     }
 

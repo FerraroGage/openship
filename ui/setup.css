@@ -3,7 +3,7 @@
 .dev{display:grid;grid-template-columns:20px minmax(0,1fr) 150px;gap:12px;align-items:center;padding:7px 14px;min-height:50px}.dev+.dev{border-top:1px solid var(--line)}.dev:hover{background:var(--soft)}.dev:focus-visible{outline-offset:-3px}
 .dev .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--ctl)}.dev[aria-pressed=true]{background:var(--soft)}.dev[aria-pressed=true] .dot{border:6px solid var(--ink)}
 .dev b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dev small{display:block;color:var(--dim);font-size:14px;line-height:1.3}.dev small:empty{display:none}.dev.gone b{color:var(--dim)}
-.lv{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.lv u{display:block;height:100%;background:var(--done);transform:scaleX(0);transform-origin:0 50%;transition:transform .1s linear}
+.lv{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.lv u{display:block;height:100%;background:var(--done);transform:scaleX(0);transform-origin:0 50%;transition:transform .1s ease-in-out}
 #outs .dev{grid-template-columns:20px minmax(0,1fr) 20px}
 #mic-woe .warn,#out-woe .warn{margin-top:10px}#findbox .acts{align-items:center}.hintline{flex:1 1 200px}
 .sayit{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px}.line{font-size:21px;font-weight:650;letter-spacing:-.01em;line-height:1.25;margin-top:4px}
@@ -32,9 +32,9 @@ body:has(#strip) #setup{top:var(--strip,35px)}
 .sbody .last{align-items:center;margin-top:24px}.sbody .last .btn{min-height:48px;padding:0 20px;font-size:16px}.sbody .last .link{margin-left:6px}.sbody .set{margin-top:16px}
 .setting #toast{bottom:92px}.sbody .setrow.switch{grid-template-columns:minmax(0,1fr) 24px}
 @media(prefers-reduced-motion:no-preference){
-#setup.new .sbody>*,#setup.new .helloside{animation:come .32s cubic-bezier(.2,.7,.3,1) both}#setup.new .sbody>:nth-child(n+3){animation-delay:.05s}#setup.new .sbody>:nth-child(n+4){animation-delay:.1s}
+#setup.new .sbody>*,#setup.new .helloside{animation:come .32s ease-in-out both}#setup.new .sbody>:nth-child(n+3){animation-delay:.05s}#setup.new .sbody>:nth-child(n+4){animation-delay:.1s}
 @keyframes come{from{opacity:0;transform:translateY(10px)}}
-.yes svg.i path{stroke-dasharray:24;animation:tick .45s .1s ease-out both}@keyframes tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+.yes svg.i path{stroke-dasharray:24;animation:tick .45s .1s ease-in-out both}@keyframes tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 }
 @media(max-width:1080px){.dev{grid-template-columns:20px minmax(0,1fr) 120px}.hello{gap:36px}.wiz{grid-template-columns:186px minmax(0,1fr);padding:16px;gap:14px}.sbody{padding:20px 24px}}
 @media(max-width:900px){.hello{grid-template-columns:1fr;gap:20px;padding:20px;align-content:center}.bigbox{padding-top:40px}.bigbox #logo{width:120px;height:128px}.wiz{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#rail,.gotline{display:none}.sbody{padding:18px 16px}.wiz footer{flex-wrap:wrap;padding:10px 12px}.dev{grid-template-columns:20px minmax(0,1fr) 80px}.tries li{grid-template-columns:minmax(0,1fr) auto}.tries li b{grid-column:1/-1}}

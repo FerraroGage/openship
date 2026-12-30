@@ -66,16 +66,60 @@ impl Service {
 /// Checks that the key works, and keeps it.
 pub fn link(id: &str, key: &str) -> Result<()> {
     let s = service(id).context("Pick a service first.")?;
-    let key = key.trim();
+    let key = &bare_key(id, key);
     if key.is_empty() {
         bail!("Paste the key first.");
+    }
+    if key.contains('*') || key.contains("..") || key.contains('…') {
+        bail!("That's only part of the key. {} shows the whole key once, right after you make it. Make a new one and copy it there.", s.name);
+    }
+    if key.starts_with("ek-fish-") {
+        bail!("That one works only once. Make an API key instead. It starts with sk-fish-.");
     }
     if !key.chars().all(|c| c.is_ascii_graphic()) {
         bail!("That key has a space or an odd letter in it. Copy it again.");
     }
+    if id == "fish" {
+        may_speak(s, key)?;
+    }
     find(s, key, "", "", 1, 1)?;
     keys::put(&s.entry(), &json!({ "key": key }))
 }
+/// The key by itself, when quotes, a name or the words of an example came along with it.
+fn bare_key(id: &str, t: &str) -> String {
+    if id == "fish" {
+        if let Some(n) = t.find("sk-fish-") {
+            return t[n..].chars().take_while(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | '`' | ',' | ';' | '<' | '>')).collect();
+        }
+    }
+    let t = t.trim().trim_matches(['"', '\'', '`']);
+    t.strip_prefix("Bearer ").unwrap_or(t).trim().into()
+}
+
+/// Fish Audio lists its voices to anybody, even with a wrong key, so the key is asked about by itself.
+fn may_speak(s: &Service, key: &str) -> Result<()> {
+    let head = format!("Bearer {key}");
+    let a = ask_within(s.name, "GET", &format!("{}/apikey/self", s.base()), &[("Authorization", &head)], None, 15)?;
+    if matches!(a.status, 401 | 403) {
+        return Err(refused(s, a.status, &a.text));
+    }
+    // What it may do is a list like tts:write, when the answer has one.
+    fn lists(v: &Value) -> Vec<&str> {
+        match v {
+            Value::Array(l) => l.iter().flat_map(|x| x.as_str().map_or_else(|| lists(x), |t| vec![t])).collect(),
+            Value::Object(o) => o.values().filter(|x| !x.is_string()).flat_map(lists).collect(),
+            _ => vec![],
+        }
+    }
+    let v: Value = serde_json::from_str(&a.text).unwrap_or_default();
+    let may: Vec<&str> = lists(&v).into_iter().filter(|t| t.contains(':')).collect();
+    if a.ok() && !may.is_empty() && !may.contains(&"tts:write") {
+        return Err(anyhow!(Final(NO_SPEECH.into())));
+    }
+    Ok(())
+}
+const NO_SPEECH: &str = "This key isn't allowed to make speech. Make a new one on Fish Audio, with text to speech (tts:write) turned on.";
+
 pub fn unlink(id: &str) -> Result<()> {
     keys::clear(&service(id).context("Pick a service first.")?.entry())
 }
@@ -225,6 +269,8 @@ fn refused(s: &Service, status: u16, text: &str) -> anyhow::Error {
     let v: Value = serde_json::from_str(text).unwrap_or_default();
     let why = [&v["message"], &v["detail"]["message"], &v["error"]["message"], &v["error"], &v["title"]].into_iter().find_map(Value::as_str).unwrap_or("");
     match status {
+        403 if s.id == "fish" && text.contains("scope") => anyhow!(Final(NO_SPEECH.into())),
+        401 if s.id == "fish" => anyhow!(Final("Fish Audio doesn't know this key. It's incomplete, or it was deleted there. Make a new one and copy it right away, because the whole key shows only once. It starts with sk-fish-.".into())),
         401 | 403 => anyhow!(Final(format!("{n} doesn't accept the key. {}", cut(why)).trim().to_string())),
         402 => anyhow!(Final(format!("{n} says there is no credit for this on your account. Credit for the app on its website doesn't count here.{}", if s.id == "fish" { " Pick Free under the voices, or add API credit there." } else { "" }))),
         400 | 404 | 422 => anyhow!(Final(format!("{n} can't use this voice. {}", cut(why)).trim().to_string())),
@@ -321,6 +367,20 @@ fn samples(odd: &mut Option<u8>, b: &[u8]) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_the_key_out_of_what_was_copied() {
+        for t in ["sk-fish-aB3_x-9", " sk-fish-aB3_x-9\n", "Authorization: Bearer sk-fish-aB3_x-9", "FISH_API_KEY=\"sk-fish-aB3_x-9\"", "`sk-fish-aB3_x-9`"] {
+            assert_eq!(bare_key("fish", t), "sk-fish-aB3_x-9", "{t}");
+        }
+        assert_eq!(bare_key("fish", " 0123456789abcdef "), "0123456789abcdef");
+        assert_eq!(bare_key("eleven", "'sk_1'"), "sk_1");
+        assert!(link("fish", "sk-fish-ab****cd").unwrap_err().to_string().contains("only part of the key"));
+        assert!(link("fish", "ek-fish-abc").unwrap_err().to_string().contains("only once"));
+        let fish = service("fish").unwrap();
+        assert!(refused(fish, 401, r#"{"message":"Invalid Token"}"#).to_string().contains("copy it right away"));
+        assert!(refused(fish, 403, r#"{"code":"insufficient_scope"}"#).to_string().contains("tts:write"));
+    }
 
     #[test]
     fn reads_ids_and_links() {

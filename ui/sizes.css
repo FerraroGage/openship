@@ -1,0 +1,29 @@
+/* Gaps that can be dragged, drop-downs, and how things move. sizes.js and motion.js do the work. */
+.grip{position:absolute;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:3;outline:0}
+.grip::after{content:"";position:absolute;left:5px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:3px;background:var(--ctl);opacity:0;transition:opacity .16s ease-in-out,height .16s ease-in-out,margin .16s ease-in-out,background-color .16s ease-in-out}
+.grip:hover::after{opacity:.75}.grip:is(.on,:focus-visible)::after{opacity:1;height:88px;margin-top:-44px;background:var(--ink)}
+#app>.grip{left:calc(var(--navw) - 5px);z-index:4}
+:is(.two,.pack,.mgrid)>.grip[data-grip=side]{right:var(--sidew)}:is(.two,.pack,.setp)>.grip[data-grip=tree]{left:var(--treew)}.setp>.grip{bottom:auto;height:calc(100vh - 100px)}
+.mgrid>.grip[data-grip=tree]{left:min(var(--tree,300px),40vw)}.mgrid>.grip[data-grip=side]{right:min(var(--side,270px),40vw)}
+.grip[data-grip=split]{right:-12px}.pv>*{position:relative;overflow:visible}
+.sizing,.sizing *{cursor:col-resize!important}.sizing iframe{pointer-events:none}
+@media(max-width:900px){.grip{display:none}}
+@media(min-width:901px) and (max-width:1080px){.pack:not(.left)>.grip{right:min(var(--side,236px),40vw)}}
+@media(min-width:1081px){.home{grid-template-columns:repeat(7,minmax(0,calc((var(--split,58%) - 78px)/7))) repeat(5,minmax(0,1fr))}.home>.span7{position:relative}}
+/* The side bar with nothing but its pictures */
+nav{position:relative;isolation:isolate}.navhi{position:absolute;left:14px;right:0;border-radius:10px;background:var(--bg);z-index:-1}nav:has(.navhi)>button[aria-current]{background:none}
+@media(min-width:901px){.slim nav{padding-left:10px;overflow:visible}.slim nav>button{justify-content:center;padding:0;position:relative}.slim nav>button>span,.slim nav .up p{display:none}.slim nav>button.name{font-size:0;gap:0;padding:0}.slim nav i{position:absolute;right:2px;top:2px;font-size:12px}.slim .navhi{left:10px}.slim nav .up{padding:6px 0}.slim nav .up .btn{padding:0;font-size:13px;white-space:normal}}
+/* Drop-downs */
+.fold{border-top:1px solid var(--line);margin-top:12px}.fold+.fold,.setblock+.fold{margin-top:0}.setblock+.fold,.setrows+.fold{margin-top:16px}
+.foldh{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 4px}.foldh h3{flex:none}.foldh .i{margin-left:auto;color:var(--dim);transition:transform .22s ease-in-out}.foldh:hover .i{color:var(--ink)}.fold.open>.foldh .i{transform:rotate(180deg)}
+.foldb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease-in-out}.foldb>div{min-height:0;overflow:hidden;visibility:hidden;opacity:0;transition:opacity .24s ease-in-out,visibility 0s .24s}
+.fold.open>.foldb{grid-template-rows:1fr}.fold.open>.foldb>div{visibility:visible;opacity:1;transition:opacity .24s ease-in-out,visibility 0s}
+.foldb .setrows{margin:0 0 10px}.foldb .setblock{margin:0;padding:0 0 16px;border:0}.foldb .setblock>h3:first-child{display:none}.foldb .setblock>h3:first-child+p{margin-top:0!important}
+/* Softly in and softly out */
+button,.btn,input,select,textarea,.chips button,tr[data-i],tr[data-o],.bcard{transition:background-color .15s ease-in-out,border-color .15s ease-in-out,color .15s ease-in-out,opacity .15s ease-in-out,box-shadow .15s ease-in-out}
+.btn:active,.tile:active{transform:scale(.985)}
+.toast,.newsbox{animation:rise .2s ease-in-out both}@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.enter .days>i{transform-origin:50% 100%;animation:grow .42s ease-in-out both}@keyframes grow{from{transform:scaleY(.04)}}
+.ghost{pointer-events:none}
+.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

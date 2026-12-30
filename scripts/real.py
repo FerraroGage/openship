@@ -69,7 +69,8 @@ class App:
     def fill(self, q, v): self.js("const e=document.querySelector(arguments[0]);e.focus();e.value=arguments[1];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))", q, v); time.sleep(.08)
     def shot(self, n): (out / f"{n}.png").write_bytes(base64.b64decode(ask("GET", self.at + "/screenshot")["value"]))
     # One page of Settings. The others aren't on the screen then.
-    def part(self, name): self.js("A.part(GROUPS.indexOf(arguments[0]))", name)
+    # Every drop-down on it is open, so that what is inside can be pressed.
+    def part(self, name): self.js("A.part(GROUPS.indexOf(arguments[0]));document.querySelectorAll('.fold:not(.open)>.foldh').forEach(b=>b.click())", name)
     def toast(self, has): return wait(f"“{has}”", lambda: has in (self.text("#toast") or ""))
     def pack(self): return self.js("return S.pack")
     def close(self): ask("DELETE", self.at)
@@ -401,7 +402,10 @@ try:
         a.click("[data-vtab=fish]")
         a.fill("#fishkey", "wrong")
         a.click("[data-fishlink]")
-        eq("a wrong key for a voice is named", wait("the reason", lambda: a.text("#vtab .warn")), lambda t: "accept the key" in t)
+        eq("a wrong key for a voice is named", wait("the reason", lambda: a.text("#vtab .warn")), lambda t: "doesn't know this key" in t)
+        a.fill("#fishkey", "sk-fish-mute")
+        a.click("[data-fishlink]")
+        wait("a key that may not speak is named too", lambda: "tts:write" in (a.text("#vtab .warn") or ""))
         # Pasting the right one connects by itself.
         a.js("const e=document.querySelector('#fishkey');e.focus();e.value='standin-key-long-enough';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))")
         found = lambda: a.js("return [...document.querySelectorAll('[data-fishpick] b')].map(b=>b.innerText)")

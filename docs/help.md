@@ -310,7 +310,7 @@ Under **Settings, Voice**, press the arrow next to a voice to listen, and press 
 
 - **Get 8 that sound more like a person** downloads them, about 350 MB. They run on your computer. They take a little longer to begin than the quick ones, but the next group is always prepared ahead.
 - **Add from a file** takes any [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en) in English. Download its `.onnx` and `.onnx.json` files into one folder, and pick the `.onnx` file. Its MODEL_CARD says what it may be used for, and some are not for business.
-- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there, copy it and paste it in that tab. It connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick women or men and a style such as Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
+- **Fish Audio** has thousands, with a free [key](https://fish.audio/app/api-keys) of your own. Make one there and copy it right away, because the whole key shows only once. It starts with `sk-fish-`, and it has to be allowed to make speech (`tts:write`). Paste it in that tab. It's checked, and then it connects by itself and shows popular voices. Press the arrow to listen and the name to use it, pick women or men and a style such as Calm, search, or paste the link of a voice. The free model costs nothing and has limits on fair use, but Fish Audio's terms allow free use for personal things only. For your shop, pick the paid model. It costs 15 dollars for each million letters. People under 18 need a parent's permission there.
 - **Others** does the same with ElevenLabs or Cartesia. Both use up credits of your plan there, and neither allows business use on its free plan. An ElevenLabs key has to be allowed to read voices and to use text to speech.
 
 Prices and terms are from December 2026. Look at each site before you count on them.
@@ -364,6 +364,12 @@ Under **Reports, QuickBooks** you make a file with your sales for QuickBooks Onl
 
 QuickBooks Desktop doesn't take this file.
 
+## Sizes and motion
+
+Drag the gap beside the side bar, or the one between two panels, to make them wider or narrower. A very narrow side bar shows only its pictures. Press a gap twice to put it back, or use **Put them all back** under **Settings, Look**. With the keyboard, the arrow keys do the same.
+
+**Move things softly**, on the same page, turns the motion off.
+
 ## Colors
 
 Under **Settings, Look** you pick one color for light mode and one for dark mode. **Your own** has a slider, and a field for a code like #1b7044. The backgrounds stay gray. In the charts, every store keeps its own color.
@@ -378,6 +384,10 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 **Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. Move the mouse on such a screen to change it right there, F11 fills the monitor, and Esc goes back to a window.
 
+**The box.** Every group shows the box it goes in, with its size and a drawing, before anything is weighed. It's the one you used for the same things before. Otherwise, when every part has a size under Products, it's the smallest of your saved boxes that they fit in. Until then it's your usual box. Press it to use another one, and that is remembered for everything with the same things in it. Ask "what box?" to hear it.
+
+**Look** on the Pack page has nine ways for the page to look: Standard, Big, Photo, Steps, Checklist, Slip, Buyers, Small and the Board. Tap one, and the page changes right away.
+
 **Set up** on the Pack page changes that page: how big it is, which group comes first, where the list stands, which parts are shown and which buttons there are. Before you start, **Or only** packs just what is due by tomorrow, the orders with one part, or one store.
 
 **Link a phone** shows a code to scan. The phone has to be on the same Wi-Fi, and Windows may ask whether to allow OpenShip on private networks.
@@ -385,6 +395,10 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 The code opens all of OpenShip in the phone's browser, on an iPhone, an Android phone or a tablet. To keep it on the home screen, use **Add to Home Screen** in the browser's menu. The address under the code does the same on another computer.
 
 If the phone can't open it, press **My phone can't open it** in the same window on the PC. That lets devices on your own network through the Windows firewall. Windows asks you first.
+
+**Run the shop on the phone alone.** The Android app doesn't need a PC. Press **Run my shop on this phone** on its first page. Orders, products, stores, postage and packing are all there, and everything stays on that phone. Labels open in the phone's own print window.
+
+**Move it to a PC later.** Install OpenShip on the PC and pick **My shop is on my phone** on its first page. It shows a code. On the phone, open **More**, press **Move to a computer**, and scan it. Orders, products, photos, keys and settings go over your own Wi-Fi, locked with a secret that is only in the code. If that PC already has a shop, it asks first and keeps a backup. From then on the PC runs the shop, and the phone is linked to it.
 
 **Talk through the phone.** In the OpenShip app for Android, press **Scan the code**, and then **Talk through this phone** on the Pack page. The phone is then the PC's microphone and speaker. The PC does the listening, so it needs its voice files, and nothing leaves your own Wi-Fi. It stops when you leave the app. Browsers don't allow the microphone over a link like this, so on an iPhone you press the buttons, and the phone can read out what to pack.
 

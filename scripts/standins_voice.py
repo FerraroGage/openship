@@ -45,7 +45,10 @@ PORTS = []
 def answer(who, web, how, path, q, b):
     if path == "/ports":
         return web.give(PORTS)
-    if key_of(web) in ("", "wrong"):
+    if who == "fish" and path == "/apikey/self" and key_of(web) == "sk-fish-mute":
+        return web.give({"type": "scoped", "scopes": ["models:read"], "expires_at": None})
+    # Like the real one, Fish Audio lists its voices to anybody, also with a wrong key.
+    if key_of(web) in ("", "wrong") and not (who == "fish" and path.startswith("/model")):
         return web.give({"status": 401, "message": "Invalid token", "detail": {"message": "Invalid API key"}, "title": "Unauthorized"}, 401)
     ids = [ID[who] % (n + 1) for n in range(len(NAMES))]
     kind = lambda i: NAMES[ids.index(i)].split()[0].lower() if i in ids else ""
@@ -56,6 +59,8 @@ def answer(who, web, how, path, q, b):
         if voice not in ids:
             return web.give({"status": 400, "message": "Reference not found"}, 400)
         return stream(web, b.get("text") or b.get("transcript"), kind(voice))
+    if path == "/apikey/self":
+        return web.give({"type": "classic", "scopes": ["tts:write", "models:read"]})
     want = (q.get("title") or q.get("search") or q.get("q") or [""])[0].lower()
     tag = (q.get("tag") or [""])[0]
     hits = [(i, n) for i, n in zip(ids, NAMES) if want in n.lower() and (not tag or tag in TAGS[n]) and (q.get("page_number") or ["1"])[0] == "1"]

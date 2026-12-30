@@ -38,11 +38,12 @@ const DRAWS = {
     return `<div class="where"><span>Group ${r.at + 1} of ${r.stops.length}</span><span>${r.mode === 'paused' ? 'Paused' : LABELS[s.labels]}</span></div>
       <h1>${s.boxes.length === 1 ? `Order ${esc(s.boxes[0].no)}` : `${s.boxes.length} boxes, all the same`}</h1>
       <ul class="big${s.things.length > 2 ? ' many' : s.things.length < 2 ? ' one' : ''}">${s.things.slice(0, 6).map((t, k) => `<li><b class="n">${t.count}</b>${pic(s, k)}<div><span>${esc(t.name)}</span>${numberOf(s, k) ? `<strong>${esc(numberOf(s, k))}</strong>` : ''}${t.options ? `<span class="dim">${esc(t.options)}</span>` : ''}${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</div></li>`).join('')}${s.things.length > 6 ? `<li><b class="n"></b><div><strong>and ${s.things.length - 6} more on the PC</strong></div></li>` : ''}</ul>
+      ${hasBox(s.carton) ? `<p class="tbox">${boxArt(s.carton)}<span><b>${boxSides(s.carton)}</b> ${esc(boxName_(s.carton))}</span></p>` : ''}
       ${r.quote ? `<p class="warn">${r.quote.rates.length} ${r.quote.rates.length === 1 ? 'label' : 'labels'} for $${(r.quote.total / 100).toFixed(2)}. Say “pay for the labels” or “cancel”.</p>` : r.mode === 'paused' ? '<p class="warn">Say “keep going” when you’re back.</p>' : `<p class="spoken">${esc(p.saying)}</p>`}${news(p)}`;
   },
   next(p) {
     const r = p.run, at = r.mode === 'finished' ? -1 : r.at, order = r.stops.map((s, i) => [s, i]), l = order.slice(at + 1).concat(order.slice(0, Math.max(at, 0))).filter(([s, i]) => !s.done && i !== at);
-    return `<header><h3>Up next</h3><b>${l.length} ${l.length === 1 ? 'group' : 'groups'}</b></header>${l.length ? `<ol class="nexts">${l.map(([s]) => `<li><b class="n">${s.boxes.length}</b>${pic(s, 0)}<div><span>${names(s)}</span><small>${[s.things.map(t => t.place).filter(Boolean)[0], s.boxes.length === 1 ? s.boxes[0].name : '', s.skipped ? 'left for later' : ''].filter(Boolean).map(esc).join(', ')}</small></div></li>`).join('')}</ol>` : '<p class="dim none">This is the last one.</p>'}`;
+    return `<header><h3>Up next</h3><b>${l.length} ${l.length === 1 ? 'group' : 'groups'}</b></header>${l.length ? `<ol class="nexts">${l.map(([s]) => `<li><b class="n">${s.boxes.length}</b>${pic(s, 0)}<div><span>${names(s)}</span><small>${[s.things.map(t => t.place).filter(Boolean)[0], s.boxes.length === 1 ? s.boxes[0].name : '', hasBox(s.carton) ? `${s.carton.name || 'box'} ${boxSides(s.carton)}` : '', s.skipped ? 'left for later' : ''].filter(Boolean).map(esc).join(', ')}</small></div></li>`).join('')}</ol>` : '<p class="dim none">This is the last one.</p>'}`;
   },
   ready: p => boardParts(p, { pic }).cols[0], label: p => boardParts(p, { pic }).cols[1], packed: p => boardParts(p, { pic }).cols[2],
   far(p) {

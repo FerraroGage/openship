@@ -7,6 +7,7 @@ pub mod alone;
 #[cfg_attr(feature = "alone", path = "alone/afar.rs")]
 mod afar;
 mod carriers;
+mod cartons;
 mod crew;
 mod customs;
 mod aloud;
@@ -203,7 +204,12 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
         "photos" => s.photos.nudge(),
         // The last voice on this computer steps in when an online one can't speak.
         "voice" if voices::local(&value) => say(s.with(|d| d.set("voiceSpare", &voices::known(&value))))?,
-        "words" => station::tune(&s),
+        "words" | "sizeUnit" => station::tune(&s),
+        "boxes" | "boxLong" | "boxWide" | "boxHigh" => {
+            station::arrived(&app);
+            station::show(&app);
+            _ = app.emit("orders", ());
+        }
         "wordsOff" => station::learn(&s),
         "from" | "froms" | "email" => origins::forget_prices(&app, &s, None),
         "screens" => screens::changed(&app),
@@ -486,6 +492,17 @@ fn parcel(app: AppHandle, s: St, key: String, parcel: Parcel) -> Out<()> {
     }
     station::show(&app);
     Ok(())
+}
+
+/// Which box these things go in, also before anybody knows what they weigh.
+#[tauri::command(async)]
+fn carton(app: AppHandle, s: St, key: String, long: f64, wide: f64, high: f64) -> Out<cartons::Carton> {
+    let c = say(s.with(|d| d.carton(&key, long, wide, high)))?;
+    if let Some(r) = &mut *s.station.run.lock().unwrap() {
+        r.boxed(&key, &c);
+    }
+    station::show(&app);
+    Ok(c)
 }
 
 /// Sent some other way, so there is no label to buy and no tracking number to pass on.
@@ -1013,7 +1030,7 @@ macro_rules! handler {
     () => {
         tauri::generate_handler![
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
-            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel,
+            printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, hold, order_note, order_why, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
             voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, screens::screens_now, pick_print, origins::order_from, serials::serial_set, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,

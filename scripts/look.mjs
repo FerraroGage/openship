@@ -69,12 +69,14 @@ export async function tour(p, out, tag, touch, far) {
   await view('stores'); await pic('stores');
   await view('set'); await pic('settings'); if (small) await pic('settings', true);
   // Each page of it.
-  for (const n of await p.evaluate(() => GROUPS.map((g, n) => hasPart(g) ? n : -1).filter(n => n >= 0))) { if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${n}"]`); await pic(`settings-${n}`, true); }
+  for (const n of await p.evaluate(() => GROUPS.map((g, n) => hasPart(g) ? n : -1).filter(n => n >= 0))) { if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${n}"]`); if (await p.locator('.fold:not(.open)').count()) { await pic(`settings-${n}-shut`); await p.evaluate(() => document.querySelectorAll('.fold:not(.open)>.foldh').forEach(b => b.click())); await nap(300); } await pic(`settings-${n}`, true); }
   if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${await p.evaluate(() => GROUPS.indexOf('Look'))}"]`);
   await click('[data-scheme="light own"]'); await click('[data-scheme="dark own"]'); await p.locator('#hue-dark').scrollIntoViewIfNeeded(); await pic('scheme'); await click('[data-scheme="light paper"]'); await click('[data-scheme="dark night"]');
   await view('pack'); await pic('ready');
   if (!await p.locator('[data-packthese]').count()) return bad;
   await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);
+  for (const k of await p.evaluate(() => LOOKS_.map(l => l[0]).filter(Boolean))) { await p.evaluate(k => A.packlook(k), k); await nap(80); await pic(`pack-${k}`, small); }
+  await p.evaluate(() => A.packlook('')); await p.evaluate(() => A.packlooks()); await pic('packlook'); await click('#dlg [data-shut]'); await click('[data-boxfor]'); await pic('box'); await click('#dlg [data-shut]');
   await click('[data-do=print]'); await nap(2200); await pic('printed'); if (await p.locator('#paper').count()) await click('#paper');
   await click('[data-do=next]'); await nap(300); if (await p.evaluate(() => S.pack.run.at === 0)) await click('[data-do=next]'); await nap(300); await pic('next');
   if (await p.evaluate(() => S.pack.run.at !== 1)) bad.push(`${tag}: Next didn't lead to the next group`);

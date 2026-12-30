@@ -40,6 +40,12 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `src-tauri/src/customs.rs`, `ui/customs.js` | The customs form for boxes that go abroad. `needs` says which ones, `goods` remembers each part, and `form_of` gives a form only when a person has signed it for the order as it is now. Labels for abroad are bought as PDF_4x6, because PNG would lose pages, and `hand_over` saves and opens them |
 | `src-tauri/src/shelf.rs`, `ui/shelf.js` | Deliveries, counting, orders at suppliers, and kits. A kit's count is worked out in `fill_kits` each time and is never its own. `shelve` takes a line's parts off the shelf or puts them back |
 | `ui/eye.js`, `eye.css` | The scanner that fills a phone's screen, with its four modes. The picture comes from the Android app (`Eye.java`, behind a see-through page), from the browser's camera on encrypted pages, or from photos |
+| `src-tauri/src/cartons.rs`, `ui/cartons.js` | Which box a group goes in before anything is weighed: `why` is kept, fits, big or usual. A picked one waits in the table `cartons` until there is a weight, and then it is part of the parcel. `preview/backend.js` has a copy of the sum |
+| `ui/looks.js`, `looks.css` | How the group on the table looks. Each look in `SEE` has to have the box, `#w` and the serial numbers |
+| `ui/sizes.js`, `sizes.css` | Gaps that can be dragged. The widths are `--nav`, `--side`, `--tree` and `--split`, shared by every page, so a new page with panels uses `.two` or `.two.tree2` and gets them by itself |
+| `ui/motion.js` | How things come and go, and the drop-downs (`fold`). The page is drawn again all the time, so what moves goes through `soft`, which carries on after that |
+| `src-tauri/src/alone.rs`, `android/core`, `ui/alone.js` | The shop on an Android phone without a PC: the same Rust code as a library behind 127.0.0.1, with stand-ins for Tauri in `android/core`. `ALONE` is true in the page |
+| `src-tauri/src/moving.rs`, `ui/moving.js` | Moves a shop from the phone to a PC, locked with the secret after `#m=` in the PC's code |
 | `src-tauri/src/serials.rs`, `ui/serials.js` | Serial numbers: which parts need one, asking for them while packing, finding an order by one |
 | `ui/bars.js` | Reads bar codes from a photo, for phones on the web app. On Android `Eye.java` does it live. `scripts/bars.py` makes test photos and `scripts/bars.mjs` checks them |
 | `src-tauri/src/rules.rs`, `ui/rules.js` | Rules on new orders. `take_orders` runs them once for what came in. They have no way to buy, ship or cancel |
@@ -129,7 +135,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
-**Serial numbers:** `python3 scripts/serials.py /tmp/out`.
+**Serial numbers:** `python3 scripts/serials.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/places.py /tmp/out` ships from two addresses, and `python3 scripts/words.py /tmp/out` turns some off. `unpauses` and `hears_the_guide` in voice.rs say them with a voice. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 

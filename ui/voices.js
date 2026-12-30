@@ -56,7 +56,7 @@ const fishTab = () => {
     <input id="fishq" type="search" placeholder="Search, or paste a voice’s link" aria-label="Search, or paste a voice’s link" value="${esc(f.q)}" autocomplete="off" spellcheck="false">
     <div class="vpick"><span class="dim sm">Who</span><div class="chips" role="group" aria-label="Women or men">${[['', 'All'], ...WHOS].map(([k, n]) => `<button data-fishwho="${k}" aria-pressed="${!f.q && f.who === k}">${n}</button>`).join('')}</div><span class="dim sm">Style</span><div class="chips" role="group" aria-label="Style">${TAGS.map(([k, n]) => `<button data-fishtag="${k}" aria-pressed="${!f.q && f.tag === k}">${n}</button>`).join('')}</div></div><div id="fishlist">${fishList()}</div></div>
     <div class="vcost">${FISHES.map(([k, t, w]) => `<div class="ck"><input type="radio" name="fishmodel" id="fm-${k}" value="${k}"${now === k ? ' checked' : ''}><label for="fm-${k}"><b>${t}</b> <span class="dim sm">${w}</span></label></div>`).join('')}</div>
-    <p class="dim sm" style="margin-top:10px">${SENT} Voices there are made by its users, so pick one whose owner agreed to it. <button class="link" data-unfish>Remove the key</button></p>`;
+    ${S.told && !S.told.ok && /key/.test(S.told.text) ? '<div class="acts"><button class="btn go" data-unfish>Put in another key</button></div>' : ''}<p class="dim sm" style="margin-top:10px">${SENT} Voices there are made by its users, so pick one whose owner agreed to it. <button class="link" data-unfish>Remove the key</button></p>`;
 };
 const SENT = 'What to pack is sent there to be read out. Sentences with a buyer’s name, address or order number never are: a voice on this computer says those, and steps in when the internet is slow.';
 const moreVoices = () => OTHERS.map(k => { const g = groupOf(k); return `<div class="vfrom"><div class="split"><p><b>${FROM[k][0]}</b> <span class="dim sm">${FROM[k][1]}</span></p><button class="btn" data-service="${k}">${g.linked ? 'Add or change' : 'Connect'}</button></div>${g.voices.length ? byWho(g.voices) : ''}</div>`; }).join('');
@@ -169,7 +169,7 @@ Object.assign(A, {
   fishwho(k) { S.fish.who = k; S.fish.q = ''; draw(); return lookFish(); },
   fishmore: () => lookFish(true),
   fishpick: id => { const v = S.fish.found.find(v => v.id === id); return keepFish(id, v.name, v.who); },
-  async unfish() { await invoke('voice_unlink', { service: 'fish' }); S.settings = (await invoke('start')).settings; S.fish = { ...S.fish, found: null, bad: '', q: '' }; S.vtab = 'fish'; await seeVoices(); draw(); },
+  async unfish() { S.told = null; await invoke('voice_unlink', { service: 'fish' }); S.settings = (await invoke('start')).settings; S.fish = { ...S.fish, found: null, bad: '', q: '' }; S.vtab = 'fish'; await seeVoices(); draw(); },
   service(which) { S.dialog = { kind: 'service', which, typed: {}, bad: '' }; draw(); },
   linkservice: () => inDialog(async d => { await invoke('voice_link', { service: d.which, key: d.typed.key || '' }); d.typed = {}; await seeVoices(); d.found = await invoke('voice_search', { service: d.which, name: '', tag: '', page: 1 }); }),
   findvoice: () => inDialog(async d => { d.found = await invoke('voice_search', { service: d.which, name: d.typed.find || '', tag: '', page: 1 }); }),

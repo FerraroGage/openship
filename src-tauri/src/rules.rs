@@ -192,29 +192,17 @@ impl Db {
             "box" => {
                 // A box is remembered for everything with the same things in it, so one that was typed in stays.
                 let Some(b) = self.boxes_saved().into_iter().find(|b| b.name == v) else { return Ok(()) };
-                if let (None, Some(oz)) = (&o.parcel, parts.ounces(o)) {
-                    self.parcel(&o.key, &Parcel { ounces: oz + b.weight.max(0.0), long: b.long, wide: b.wide, high: b.high })?;
+                match (&o.parcel, parts.ounces(o)) {
+                    (None, Some(oz)) => self.parcel(&o.key, &Parcel { ounces: oz + b.weight.max(0.0), long: b.long, wide: b.wide, high: b.high })?,
+                    // Without a weight, at least the box is known.
+                    (None, None) if o.carton.why != "kept" => _ = self.carton(&o.key, b.long, b.wide, b.high)?,
+                    _ => {}
                 }
             }
             _ => {}
         }
         Ok(())
     }
-
-    fn boxes_saved(&self) -> Vec<Saved> {
-        self.settings().ok().and_then(|s| serde_json::from_str(s.get("boxes")?).ok()).unwrap_or_default()
-    }
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Saved {
-    name: String,
-    long: f64,
-    wide: f64,
-    high: f64,
-    /// What the empty box weighs, in ounces.
-    weight: f64,
 }
 
 fn waiting(d: &Db) -> Result<Vec<Order>> {

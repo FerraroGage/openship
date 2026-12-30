@@ -128,6 +128,8 @@ pub struct Order {
     /// Orders with the same key hold exactly the same things.
     pub key: String,
     pub parcel: Option<Parcel>,
+    /// The box that it goes in, as far as anybody can tell.
+    pub carton: crate::cartons::Carton,
     /// The store that a sample order pretends to come from. Its `store` is still "sample", and that is what counts.
     pub via: String,
     /// Where the parcel is, once somebody has said so.
@@ -255,6 +257,7 @@ impl Db {
             o.key = key(&o.lines);
             o.parcel = parcels.get(&o.key).cloned();
         }
+        self.with_cartons(&mut all)?;
         self.with_customs(&mut all)?;
         Ok(all)
     }

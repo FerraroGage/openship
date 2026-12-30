@@ -28,6 +28,8 @@ pub enum Ask {
     HowMany,
     Where,
     WhatsIn,
+    /// Which box it goes in.
+    Box,
     Who,
     Price,
     /// An order, by the end of its number.
@@ -294,6 +296,9 @@ fn ask(s: &str) -> Option<Ask> {
     }
     if has(&["where is it", "where are they", "wheres it", "where is that", "where are those", "where do i find", "wheres that", "what shelf", "which shelf"]) {
         return Some(Ask::Where);
+    }
+    if has(&["what box", "which box", "what size box", "which size box", "what size is the box", "what size of box", "how big is the box", "how big a box", "what is the box size", "whats the box size", "box size", "what kind of box", "what does it go in", "what do i put it in"]) {
+        return Some(Ask::Box);
     }
     if has(&["whats in it", "what is in it", "whats in this", "what goes in", "whats in the box", "what do i pack", "what am i packing", "read me the whole order", "read the order"]) {
         return Some(Ask::WhatsIn);

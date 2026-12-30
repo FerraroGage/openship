@@ -78,7 +78,7 @@ tap 'Run my shop on this phone'; sees 'Welcome to OpenShip'; sleep 3; shot 6-alo
 tap 'Skip setup'; sees 'Connect a store'; shot 6-alone-home
 tap Products; tap 'Add item'; sees 'Part number'; shot 6-alone-add
 tap Name; adb shell input text Dryer%sbelt; adb shell input keyevent BACK; sleep 1; tap 'Add item'; sees 'Dryer belt'; shot 6-alone-item
-tap More; tap Settings; tap 'Updates and data'; tap 'Export products'; sees 'Saved in Downloads'; shot 6-alone-saved
+tap More; tap Settings; tap 'Updates and data Version, backups and exports';  tap 'Export products'; sees 'Saved in Downloads'; shot 6-alone-saved
 adb shell ls /sdcard/Download
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Connect a store'
 tap Products; sees 'Dryer belt'; echo 'ok   the shop on the phone is kept'

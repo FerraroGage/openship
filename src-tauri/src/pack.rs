@@ -59,6 +59,8 @@ pub struct Stop {
     pub boxes: Vec<Box_>,
     pub things: Vec<Thing>,
     pub parcel: Option<Parcel>,
+    /// The box that each of them goes in.
+    pub carton: crate::cartons::Carton,
     pub labels: Labels,
     pub done: bool,
     pub skipped: bool,
@@ -140,6 +142,9 @@ pub struct Run {
     /// How much is read out: 1 is only what has to be known to pack, 5 is everything there is. 0 counts as 3.
     #[serde(skip)]
     pub words: u8,
+    /// Whether sizes are read out in centimeters.
+    #[serde(skip)]
+    pub cm: bool,
     /// The company that was asked for by name, for this group and no other.
     #[serde(skip)]
     only: Option<Carrier>,
@@ -358,7 +363,7 @@ impl Stop {
         }
     }
     /// Read out when the group comes up. `words` says how much of it, and `left` is how many orders are still to pack.
-    fn script(&self, all: usize, at: usize, words: u8, left: usize) -> String {
+    fn script(&self, all: usize, at: usize, words: u8, left: usize, cm: bool) -> String {
         let n = self.boxes.len();
         if words <= 2 {
             let what = if n == 1 { upper(&self.contents()) } else { format!("{}, each with {}", upper(&many(n, "box")), self.contents()) };
@@ -366,12 +371,12 @@ impl Stop {
                 (1, _) => String::new(),
                 (_, p) => p.strip_prefix("It's all in ").map_or(p.clone(), upper),
             };
-            return format!("{what}. {place}").trim().to_string();
+            return format!("{what}. {place} {}", self.carton.read(words, cm)).trim().to_string();
         }
         let who = if n == 1 { format!("Order {}.", read_no(&self.boxes[0].no)) } else { format!("{} orders, all the same.", upper(&count(n as i64))) };
         let what = if n == 1 { upper(&self.contents()) } else { format!("In each box, {}", self.contents()) };
         let first = if all > 1 { format!("Group {} of {}. ", at + 1, all) } else { String::new() };
-        let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places()];
+        let mut more = vec![if words >= 4 { self.numbers() } else { String::new() }, self.places(), self.carton.read(words, cm)];
         if words >= 4 {
             more.push(match &self.parcel {
                 Some(p) if n == 1 => format!("It weighs {}.", weight(p.ounces)),
@@ -405,7 +410,7 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
                 None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone() }),
             }
         }
-        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), labels, done: false, skipped: false });
+        out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), carton: o.carton.clone(), labels, done: false, skipped: false });
     }
     let place = |s: &Stop| s.things.iter().flat_map(Thing::spots).map(|t| t.1.to_lowercase()).filter(|p| !p.is_empty()).min();
     out.sort_by_key(|s| {
@@ -463,7 +468,7 @@ impl Run {
 
     fn script(&self, n: usize) -> String {
         let left = self.stops.iter().filter(|s| !s.done).map(|s| s.boxes.len()).sum();
-        self.stops[n].script(self.stops.len(), n, self.much(), left)
+        self.stops[n].script(self.stops.len(), n, self.much(), left, self.cm)
     }
 
     fn much(&self) -> u8 {
@@ -605,6 +610,10 @@ impl Run {
                 }
                 stays
             });
+            // The box for them may be another one by now.
+            if let Some(o) = s.boxes.iter().find_map(|b| is.get(&b.id)).filter(|o| o.key == s.key && o.carton.long > 0.0) {
+                s.carton = o.carton.clone();
+            }
         }
         match &cancelled[..] {
             [] => {}
@@ -936,6 +945,23 @@ impl Run {
     pub fn weighed(&mut self, key: &str, p: &Parcel) {
         for s in self.stops.iter_mut().filter(|s| s.key == key) {
             s.parcel = Some(p.clone());
+            if p.long > 0.0 && p.wide > 0.0 && p.high > 0.0 && (s.carton.long, s.carton.wide, s.carton.high) != (p.long, p.wide, p.high) {
+                s.carton = crate::cartons::Carton { long: p.long, wide: p.wide, high: p.high, name: String::new(), why: String::new() };
+            }
+            s.carton.why = "kept".into();
+        }
+        if self.now().is_some_and(|s| s.key == key) {
+            self.drop_quote();
+        }
+    }
+
+    /// Another box for this group.
+    pub fn boxed(&mut self, key: &str, c: &crate::cartons::Carton) {
+        for s in self.stops.iter_mut().filter(|s| s.key == key) {
+            s.carton = c.clone();
+            if let Some(p) = &mut s.parcel {
+                (p.long, p.wide, p.high) = (c.long, c.wide, c.high);
+            }
         }
         if self.now().is_some_and(|s| s.key == key) {
             self.drop_quote();
@@ -986,6 +1012,7 @@ impl Run {
         match a {
             Ask::Where => vec![Do::Say(match s.places() { p if p.is_empty() => "I don't have a place for that. You can add one under Products.".into(), p => p })],
             Ask::WhatsIn => self.read(),
+            Ask::Box => vec![Do::Say(match s.carton.answer(self.cm) { a if a.is_empty() => "I don't know which box it needs.".into(), a => a })],
             Ask::Who => {
                 let all: Vec<String> = s.boxes.iter().take(4).map(|b| format!("{} in {}", b.name, b.town)).collect();
                 let more = s.boxes.len().saturating_sub(4);
@@ -1067,7 +1094,7 @@ mod tests {
     fn matching_orders_come_together() {
         let r = run();
         assert_eq!(r.stops.iter().map(|s| s.boxes.len()).collect::<Vec<_>>(), [4, 2, 2, 1]);
-        assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1 of 4. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue.");
+        assert_eq!(r.last, "You have nine orders to pack, in four groups. Group 1 of 4. Four orders, all the same. In each box, one Enamel Mug, 12 ounce, Blue. Use the 6 by 6 by 5 box.");
     }
 
     #[test]
@@ -1286,6 +1313,16 @@ mod tests {
         assert_eq!(says[2], "You have three orders to pack, in two groups. Group 1 of 2. Two orders, all the same. In each box, one Dryer Drum Belt. It's all in Aisle 3.");
         assert_eq!(says[3], format!("{} Each box weighs 1 pound and 2 ounces.", says[2].replace(" It's all", " The part number is three four one two, four one. It's all")));
         assert_eq!(says[4], format!("{} Three orders left, counting this one.", says[3]));
+        // The box, once more is known than the usual one.
+        let small = crate::cartons::Carton { long: 9.0, wide: 6.0, high: 4.0, name: "Small".into(), why: "fits".into() };
+        r.boxed(&r.stops[0].key.clone(), &small);
+        (r.words, r.at) = (2, 0);
+        r.start();
+        assert!(r.last.ends_with("Aisle 3. Small box."), "{}", r.last);
+        (r.words, r.at) = (3, 0);
+        r.start();
+        assert!(r.last.ends_with("It's all in Aisle 3. Use the small box."), "{}", r.last);
+        assert_eq!(said(&r.ask(&Ask::Box)), "Use the small box, 9 by 6 by 4 inches.");
         // The price is always said, and so are the words that buy.
         r.words = 1;
         let q = Quote { total: 1080, service: "USPS Ground Advantage".into(), rates: vec![(1, "".into(), 540), (2, "".into(), 540)], ..Default::default() };

@@ -5,7 +5,7 @@
   const real = what => { throw `The real app ${what} here.`; };
   let items, history, next, before;
   const keyOf = lines => lines.map(l => `${l.item}x${l.count}`).sort().join(' ');
-  const settings = { auto: '0', mockup: '1', autoVoice: window.Phone?.ownSay ? '1' : '0' };
+  const settings = { auto: '0', mockup: '1', boxes: JSON.stringify([{ name: 'Small box', long: 9, wide: 6, high: 4, weight: 4 }, { name: 'Medium box', long: 14, wide: 10, high: 6, weight: 8 }, { name: 'Long box', long: 26, wide: 13, high: 7, weight: 14 }, { name: 'Flat box', long: 22, wide: 18, high: 4, weight: 12 }, { name: 'Bubble mailer', long: 9, wide: 6, high: 1, weight: 1 }]), autoVoice: window.Phone?.ownSay ? '1' : '0' };
   let orders = [], run = null, saying = '', heard = [], sure = '';
   const empty = { name: '', brand: '', kind: '', partNo: '', count: 1, place: '', notes: '', condition: '3000', price: '', cost: '', supplier: '', weight: '', category: '', upc: '', asin: '', sku: '', alt: '', replaces: '', fits: '', serials: '', photo: '', sample: false, onEbay: false };
   const add = (i, what) => {
@@ -58,6 +58,18 @@
   const fill = () => { [items, history, next, before, orders, run] = [[], {}, 1, null, [], null]; samples(); };
   fill();
   const get = id => items.find(i => i.id === id);
+  // The box, the way cartons.rs picks it.
+  const boxesFor = new Map(), usualBox = () => ({ long: +(settings.boxLong || 9), wide: +(settings.boxWide || 6), high: +(settings.boxHigh || 4) }), sidesOf = b => [+b.long, +b.wide, +b.high].sort((a, b) => b - a), myBoxes = () => { try { return JSON.parse(settings.boxes || '[]'); } catch { return []; } };
+  const namedBox = (b, why) => ({ long: +b.long, wide: +b.wide, high: +b.high, name: myBoxes().find(m => sidesOf(m).join() === sidesOf(b).join())?.name || '', why });
+  const cartonOf = o => {
+    if (boxesFor.has(o.key)) return namedBox(boxesFor.get(o.key), 'kept');
+    const all = o.lines.flatMap(l => { const n = (String(get(l.item)?.size || '').match(/[\d.]+/g) || []).map(Number); return Array(l.count).fill(n.length === 3 ? n.sort((a, b) => b - a) : null); });
+    if (!all.length || all.includes(null)) return namedBox(usualBox(), 'usual');
+    const pile = [Math.max(...all.map(s => s[0])), Math.max(...all.map(s => s[1])), all.reduce((a, s) => a + s[2], 0)].sort((a, b) => b - a), vol = s => s[0] * s[1] * s[2], into = (s, r) => s.every((n, i) => n <= r[i] + .01);
+    const fit = [...myBoxes(), usualBox()].filter(b => { const r = sidesOf(b); return all.every(s => into(s, r)) && (into(pile, r) || all.reduce((a, s) => a + vol(s), 0) <= vol(r) * .6); }).sort((a, b) => vol(sidesOf(a)) - vol(sidesOf(b)))[0];
+    return fit ? namedBox(fit, 'fits') : { long: Math.ceil(pile[0]), wide: Math.ceil(pile[1]), high: Math.ceil(pile[2]), name: '', why: 'big' };
+  };
+  const withBox = o => { o.carton = cartonOf(o); if (o.parcel && o.status !== 'shipped') Object.assign(o.parcel, { long: o.carton.long, wide: o.carton.wide, high: o.carton.high }); return o; };
   const log = (id, what) => history[id].unshift({ at: now(), what });
   // A kit has as many as its parts allow, and its parts stand on the orders.
   let buys = [];
@@ -163,7 +175,7 @@
     const over = run.mode === 'finished', was = run.stops.length; let here = 0;
     for (const o of waiting.map(order)) {
       const to = fits(o.id) ? run.stops[run.at] : run.stops.find(s => open(s) && s.key === o.key);
-      if (to) { to.boxes.push(boxOf(o)); if (to === run.stops[run.at]) here++; } else run.stops.push({ key: o.key, boxes: [boxOf(o)], things: o.lines, parcel: o.parcel, labels: 'no', done: false, skipped: false });
+      if (to) { to.boxes.push(boxOf(o)); if (to === run.stops[run.at]) here++; } else run.stops.push({ key: o.key, boxes: [boxOf(o)], things: o.lines, parcel: o.parcel, carton: withBox(o).carton, labels: 'no', done: false, skipped: false });
     }
     const all = waiting.length; waiting = [];
     if (over) return go(Math.min(was, run.stops.length - 1));
@@ -189,6 +201,7 @@
     if (to && !m) { if (spot < 0) return ''; go(spot); return saying; }
     if (!s) return '';
     if (m === 'Where') return s.things.map(i => i.place ? `${i.name}: ${i.place}.` : `I don’t know where the ${i.name} is.`).join(' ');
+    if (m === 'Box') return `Use ${s.carton.name ? `the ${s.carton.name.toLowerCase()}, ` : s.carton.why === 'usual' ? 'your usual box, ' : 'the box that is '}${s.carton.long} by ${s.carton.wide} by ${s.carton.high} inches.`;
     if (m === 'WhatsIn') return `${s.things.map(i => `${i.count} ${i.count > 1 ? plural(i.name) : i.name}`).join(', and ')}.`;
     if (m === 'Who') return s.boxes.length === 1 ? `${s.boxes[0].name}, in ${s.boxes[0].town}.` : `${s.boxes.length} people. The first is ${s.boxes[0].name}, in ${s.boxes[0].town}.`;
     if (m === 'Hold') { for (const b of [...s.boxes]) { order(b.id).status = 'hold'; leave(order(b.id), 'It’s on hold.'); } news('orders'); return saying; }
@@ -219,6 +232,7 @@
   };
   const view = () => ({ run, fresh: run && { same: waiting.filter(fits).length, others: waiting.filter(i => !fits(i)).length }, saying, heard: heard.slice(0, 5), speaking: voice.talking, listening: voice.on && voice.ears, voice: voice.on, starting: false, thinking: false, trouble: voice.woe, phone: null });
   const send = () => { if (voice.on && run && saying !== voice.told) speak(); tell({ payload: structuredClone(view()) }); };
+  const boxed = key => { orders.filter(o => o.key === key).forEach(withBox); const c = orders.find(o => o.key === key)?.carton; run?.stops.filter(s => s.key === key).forEach(s => { s.carton = c; if (s.parcel) Object.assign(s.parcel, { long: c.long, wide: c.wide, high: c.high }); }); };
   const weigh = (key, p) => { orders.filter(o => o.key === key).forEach(o => { o.parcel = p; }); run?.stops.filter(s => s.key === key).forEach(s => { s.parcel = p; }); };
   const read = () => { const s = run.stops[run.at], n = s.boxes.length, much = +(settings.words || 3), what = s.things.map(t => `${t.count} ${t.count > 1 ? plural(t.name) : t.name}`).join(', and '), place = [...new Set(s.things.map(t => t.place).filter(Boolean))].join(' and ');
     if (much < 3) { saying = `${n > 1 ? `${n} boxes, each with ` : ''}${what}.${much > 1 && place ? ` ${place}.` : ''}`; return; }
@@ -231,7 +245,7 @@
     waiting = [];
     const g = new Map();
     for (const o of orders.filter(o => o.status === 'ready' && !o.packed && (!ids || ids.includes(o.id))).reverse()) g.set(o.key, [...(g.get(o.key) || []), o]);
-    run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
+    run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, carton: withBox(l[0]).carton, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
     { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')) }[settings.packOrder]; if (how) run.stops.sort(how); }
     run.stops.length ? read() : (run.mode = 'finished'); send();
   };
@@ -258,7 +272,7 @@
   const HERE = [{ id: 'here', name: window.Phone?.ownSay ? 'This phone' : 'The one your browser uses', usual: true, own: false, call: false }], mics = () => demo ? MICS : HERE, outs = () => demo ? OUTS : HERE;
 
   const calls = {
-    start: () => ({ items, orders, settings, version: window.PREVIEW_VERSION, update: null }),
+    start: () => ({ items, orders: orders.map(withBox), settings, version: window.PREVIEW_VERSION, update: null }),
     items: () => { kits(); return items; },
     add: ({ item }) => { keep(); return add({ ...item, place: tidy(item.place), photo: '', sample: false }, 'Added'); },
     save: ({ item }) => {
@@ -296,7 +310,7 @@
     pick_sheet: () => real('opens your spreadsheet'),
     export: () => real('saves a spreadsheet'),
     ebay: () => real('saves the file for eBay'),
-    orders_now: () => orders,
+    orders_now: () => orders.map(withBox),
     practice: ({ n }) => practice(n),
     practice_now: () => flow,
     practice_flow: ({ pace }) => {
@@ -344,7 +358,8 @@
     pick_print: ({ ids }) => news('pretend-print', ids),
     serial_set: ({ id, item, nos }) => { const o = order(id), l = nos.map(n => n.trim().toUpperCase()).filter(Boolean); if (new Set(l).size < l.length) throw `${l.at(-1)} is there already.`; const x = orders.find(x => x !== o && x.status !== 'cancelled' && !x.refunded && !x.why && x.serials?.some(s => s.item === item && l.includes(s.no))); if (x) throw `That number is already on order ${x.no}.`; o.serials = [...(o.serials || []).filter(s => s.item !== item), ...l.map(no => ({ item, no }))]; },
     order_note: ({ id, note }) => { order(id).note = note; },
-    parcel: ({ key, parcel }) => { weigh(key, parcel); send(); },
+    parcel: ({ key, parcel }) => { boxesFor.set(key, parcel); weigh(key, parcel); boxed(key); send(); },
+    carton: ({ key, ...b }) => { boxesFor.set(key, b); boxed(key); send(); return namedBox(b, 'kept'); },
     mark_shipped: ({ ids }) => { for (const i of ids) Object.assign(order(i), { status: 'shipped', shippedAt: second() }); },
     price: ({ ids, fast }) => { quoted = ids; const v = priced(ids); return quoteOf(ids, v, best(v, fast)); },
     pick_rate: ({ quote, key }) => { if (quote !== shown?.id) throw 'That price is too old. Ask for it again.'; return quoteOf(quoted, shown.choices, key); },
