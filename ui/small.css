@@ -2,11 +2,11 @@
    app and the preview. Up to 900 px there is a bar at the bottom and one thing on the screen at a time, and up to
    600 px rows of a table become cards. */
 nav>[data-view=more],.backbar,.goback{display:none}
-#mock,#moved{background:var(--mark);color:var(--onmark);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;display:flex;gap:16px;justify-content:center;align-items:center}#mock b,#moved b{font-weight:700}#mock button,#moved button{text-decoration:underline;font-weight:600;flex:none;min-height:30px;color:inherit}
+#mock,#moved{background:var(--two3);color:var(--ink);padding:calc(7px + env(safe-area-inset-top)) 16px 7px;display:flex;gap:16px;justify-content:center;align-items:center}#mock b,#moved b{font-weight:700}#mock button,#moved button{text-decoration:underline;font-weight:600;flex:none;min-height:30px;color:inherit}
 body:has(#mock,#moved){display:flex;flex-direction:column}body:has(#mock,#moved) #app{flex:1;height:auto;min-height:0}
 #getapp{background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 8px 6px 16px;display:flex;gap:4px 16px;align-items:center;font-size:15px}#getapp span{flex:1}#getapp a,#getapp button{min-height:44px;min-width:32px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:inherit}
 .talkbar{display:flex;align-items:center;gap:12px;margin-bottom:10px}.talkbar:empty{display:none}.talkbar .btn{flex:none}.talkbar .btn:only-child{flex:1;justify-content:center}.keep .talkbar{margin:12px 0 0}
-#link{background:var(--mark);color:var(--onmark);padding:calc(9px + env(safe-area-inset-top)) 16px 9px;font-weight:500;display:flex;gap:16px;justify-content:space-between;align-items:center}#link button{text-decoration:underline;font-weight:600;flex:none;min-height:30px}
+#link{background:var(--two3);color:var(--ink);padding:calc(9px + env(safe-area-inset-top)) 16px 9px;font-weight:500;display:flex;gap:16px;justify-content:space-between;align-items:center}#link button{text-decoration:underline;font-weight:600;flex:none;min-height:30px}
 .far body,body.far{display:flex;flex-direction:column}.far #app{flex:1;height:auto;min-height:0}
 /* From afar the voice belongs to the PC, so only the box to type in is left. */
 .far .voicebar>:not(form){display:none}.far .cmds .buy{grid-column:span 2;align-self:center;font-weight:600;padding:0 4px}
@@ -137,3 +137,7 @@ main{padding-inline:20px}.tabs,.otools{margin-inline:-20px;padding-inline:20px}
 [data-view=ebay] td:nth-child(2)::before{content:"Count"}[data-view=ebay] td:nth-child(3)::before{content:"Condition"}[data-view=ebay] td:nth-child(4)::before{content:"Category no."}[data-view=ebay] td:nth-child(5)::before{content:"Price, $"}[data-view=ebay] td::before{color:var(--dim);font-size:14.5px}
 }
 @media(max-width:900px) and (max-height:500px){nav>button,nav>[data-view=more]{min-height:44px;flex-direction:row;gap:6px}nav i{position:static}.now h2.x{font-size:24px}}
+
+@media(max-width:900px){.handy select,.placef select{min-height:44px}}
+/* On a phone the title has room for one or two buttons beside it. The rest is behind the three dots. */
+@media(max-width:600px){.ohold .head .views,.filebtn span{display:none}.head:has(#iq) h1{flex:1 1 auto}.head:has(#iq) #iq{order:2;flex:1 1 100%;width:100%}.head:has(#iq) .tabs{order:3}.head:has(.filebtn){flex-wrap:nowrap}.head:has(.filebtn) .btn{padding:0 12px;flex:none}.ohold .head:first-child h1{flex:1 1 auto}.dlg>.views{margin-top:12px}.dlg>.views button{flex:1;justify-content:center}}

@@ -23,7 +23,12 @@ const scan = async code => {
     now.stop = r.stops.findIndex((x, n) => n !== r.at && !x.done && theirs_(x));
     const it = now.stop >= 0 && theirs_(r.stops[now.stop]);
     if (i || it) { what = 'wrong'; item = i?.id || 0; now.bad = `That’s another part: ${i ? i.name : (it.t || it.p).name}. It doesn’t go in this box.`; }
-    else now.bad = `No part here has the code ${code}.`;
+    else {
+      // A packing slip or a label takes them to the group that its order is in.
+      const o = orderOf(code), at = o ? r.stops.findIndex(x => x.boxes.some(b => b.id === o.id)) : -1;
+      if (at >= 0) { say(at === r.at ? `Order ${o.no} is in this group.` : `Order ${o.no}.`); if (at !== r.at) await A.stop(at); return; }
+      now.bad = o ? `Order ${o.no} isn’t part of what you’re packing.` : `No part here has the code ${code}.`;
+    }
   }
   draw();
   await invoke('pack_scan', { what, item });
@@ -93,12 +98,14 @@ V.pack = () => {
   const now = r.mode === 'finished' || !s ? `<section class="now"><div class="see"><h2 class="x">${left ? 'End of the list' : 'All packed'}</h2><p>${left ? `${many(r.stops.filter(x => !x.done).length, 'group')} left for later.` : 'Everything on this list is done.'}</p>${offer(p)}<div class="acts">${left ? '<button class="btn go" data-do="back">Go back to them</button>' : ''}<button class="btn${left ? '' : ' go'}" data-endpack>Finish</button></div></div></section>`
     : packNow(p);
   const onBoard = pref('packShows') === 'board';
-  return `<div class="col"><div class="head"><h1>Pack</h1><div class="views wide" role="group" aria-label="What to show">${[['', 'Now'], ['board', 'Board']].map(([k, t]) => `<button data-packshows="${k}" aria-pressed="${onBoard === !!k}">${t}</button>`).join('')}</div><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${micChip(p)}${practiceBtn()}<button class="btn" data-packlooks aria-label="Change how it looks">${icon('looks')}<span>Look</span></button><button class="btn" data-packset aria-label="Set up this page">${icon('gear')}<span>Set up</span></button>${ALONE ? '' : `<button class="btn" data-monitors>${icon('screen')}Monitors</button><button class="btn" data-phone>${icon('phone')}Phone</button>`}<button class="btn" data-endpack>Stop packing</button>${onPage('packFar') ? farBar(r) : ''}</div>
+  return `<div class="col"><div class="head"><h1>Pack</h1><div class="views wide" role="group" aria-label="What to show">${[['', 'Now'], ['board', 'Board']].map(([k, t]) => `<button data-packshows="${k}" aria-pressed="${onBoard === !!k}">${t}</button>`).join('')}</div><span class="dim">${left ? `${many(left, 'order')} left` : ''}</span><span class="grow"></span>${micChip(p)}${practiceBtn()}<button class="btn" data-packmenu>${icon('gear')}Set up</button><button class="btn" data-endpack>Stop packing</button>${onPage('packFar') ? farBar(r) : ''}</div>
     <div class="packbox${innerHeight / (+pref('packSize') || 1) < 820 ? ' tight' : ''}" style="zoom:${+pref('packSize') || 1}"><div class="pack${onBoard || pref('packList') === 'none' ? ' boarded' : pref('packList') === 'left' ? ' left' : ''}"><div class="col" style="grid-template-rows:minmax(0,1fr) auto">${onBoard ? packBoard(p) : now}${onPage('packVoice') ? `<section class="panel">${talkBar()}<div class="voicebar"><span class="mic${p.listening ? ' on' : ''}" title="${esc(p.mic?.name || '')}">${icon('mic')}</span>${p.voice ? (p.listening ? '<div class="lvl" role="presentation"><i id="lvl"></i></div>' : '<span class="grow dim nw">Reading out loud, not listening</span>') : `<span class="grow dim nw">${p.starting ? 'Starting the voice…' : 'The voice is off'}</span>`}
       ${S.voices && !S.voices.ready ? (S.got ? '<button class="btn" data-stopget>Stop the download</button>' : `<button class="btn go" data-getvoice>Get the voice, ${S.voices.megabytes} MB</button>`) : p.starting ? '' : p.listening ? '<button class="btn" data-quiet>Turn off</button>' : '<button class="btn" data-listen="1">Turn on voice</button>'}<button class="btn" data-guide>What to say</button><form id="type" style="flex:1 1 170px"><input id="typed" placeholder="Or type it" aria-label="Type a command or a question" autocomplete="off"></form></div>
       ${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn" style="margin-top:10px">${esc(p.trouble)}</p>` : ''}<p style="margin-top:8px;min-height:22px">${esc(p.saying)}</p>${heard(p)}</section>` : p.trouble || p.mic?.woe || p.speakers?.woe ? `<section class="panel">${woeLine(p.mic)}${woeLine(p.speakers)}${p.trouble ? `<p class="warn">${esc(p.trouble)}</p>` : ''}</section>` : ''}</div>
     ${onBoard || pref('packList') === 'none' ? '' : `<aside class="pane stops">${r.stops.map((x, i) => `<button data-stop="${i}"${i === r.at && r.mode !== 'finished' ? ' aria-current="true"' : ''}><span class="n">${x.done ? `<span class="dn">${icon('check')}</span>` : x.boxes.length}</span><span>${x.things.map(t => `${t.count > 1 ? `${t.count} × ` : ''}${esc(t.name)}`).join(', ')}<small>${x.done ? 'Packed' : x.skipped ? 'Left for later' : x.boxes.length === 1 ? esc(x.boxes[0].name) : `${x.boxes.length} boxes`}</small></span></button>`).join('')}</aside>`}</div></div></div>`;
 };
+// Everything that changes how packing looks and where, behind one button.
+D.packmenu = () => `<h2>Set up packing</h2><div class="picklist">${[['packlooks', 'looks', 'Layout', `Now ${layoutOf(colors())}. Nine to pick from`], ['packset', 'gear', 'What’s on the page', 'Sizes, order, buttons and more'], ...(ALONE ? [] : [['monitors', 'screen', 'Monitors', 'The board or the big list on another one'], ['phone', 'phone', 'Phone', 'Carry the list with you']])].map(([k, i, t, w]) => `<button data-${k}>${icon(i)}<span><b>${t}</b><small>${w}</small></span>${icon('right')}</button>`).join('')}</div><div class="acts"><button class="btn" data-shut>Close</button></div>`;
 // Setting the page up, with the page behind it changing along.
 D.packset = () => {
   const row = k => settingRow(setBy.get(k)), on = myCmds().map(c => c[0]);
@@ -129,6 +136,7 @@ Object.assign(A, {
   async listen(on) { try { await invoke('voice_on', { listen: !!on }); } finally { S.pack = await invoke('pack_view'); draw(); } if (S.pack.run) await invoke('pack_do', { what: 'repeat' }); },
   async quiet() { await invoke('voice_off'); },
   async packshows(v) { const done = setting('packShows', v); draw(); await done; },
+  packmenu() { S.dialog = { kind: 'packmenu' }; draw(); },
   packset() { S.dialog = { kind: 'packset' }; draw(); },
   async packtoggle(k) { const done = setting(k, onPage(k) ? '0' : '1'); draw(); await done; },
   async packbutton(k) { const l = myCmds().map(c => c[0]), done = setting('packButtons', CMDS.map(c => c[0]).filter(c => c === k ? !l.includes(k) : l.includes(c)).join()); draw(); await done; },
@@ -141,7 +149,7 @@ document.addEventListener('submit', guard(async e => {
   const text = $('#typed').value; $('#typed').value = '';
   if (!text.trim()) return;
   // One word with a digit in it may be a code from a scanner.
-  if (/^\S*\d\S*$/.test(text.trim()) && S.pack?.run?.mode !== 'finished' && (exactly(text) || S.pack.run.stops.some(s => toScan(s).some(t => isIt(s, t, text))))) await scan(text.trim());
+  if (/^\S*\d\S*$/.test(text.trim()) && S.pack?.run?.mode !== 'finished' && (exactly(text) || orderOf(text) || S.pack.run.stops.some(s => toScan(s).some(t => isIt(s, t, text))))) await scan(text.trim());
   else await invoke('pack_type', { text });
 }));
 {

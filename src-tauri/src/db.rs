@@ -159,7 +159,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 20;
+pub const SCHEMA: i64 = 21;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -190,7 +190,7 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::orders::TABLES,
             crate::books::TABLES,
             crate::parcels::TABLES,
@@ -205,6 +205,7 @@ impl Db {
             crate::news::TABLES,
             crate::serials::TABLES,
             crate::resends::TABLES,
+            crate::returns::TABLES,
             crate::cartons::TABLES
         ))?;
         let newer = || -> Result<()> {

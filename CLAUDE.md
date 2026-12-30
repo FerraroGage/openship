@@ -84,7 +84,13 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/voices.js` | The list of voices in Settings and the ways to add one |
 | `ui/sound.js` | Microphones, speakers and “Try it out”, in Settings and in the setup |
 | `ui/setup.js`, `setup.css` | The first setup. One entry in `STEPS` for each step. The setting `setup` keeps how far someone came. The preview shows it with `#setup` at the end of the address |
-| `ui/colors.js` | Color schemes, seven for light and seven for dark, and one of somebody's own for each. The backgrounds are always gray. `--ch`, `--ch2` and `--cb` are for charts, and stores have fixed colors (`shopColor` in home.js) |
+| `ui/colors.js` | The two colors that the whole app has (`PAIRS`), one pair for each layout of the Pack page, and `shades()`, which works everything else out from them. `--one` is for buttons, where you are and what's done, `--two` for what waits. Red only for what went wrong. The backgrounds are always gray |
+| `src-tauri/src/hand.rs`, `ui/hand.js` | Orders that are typed in (store "hand", never told to anybody), the address book (setting `book`), and another address for one order. That one is kept in `checks` as "taken", so the store's own doesn't undo it |
+| `src-tauri/src/blocked.rs`, `ui/blocked.js` | Buyers whose new orders go on hold (setting `blocked`) |
+| `src-tauri/src/slips.rs`, `ui/slips.js` | The packing slip, its settings and its picture. `preview/slip.js` draws the same for the preview. Scanning a code on the Orders page is in slips.js too |
+| `src-tauri/src/returns.rs`, `ui/returns.js` | What came back, and how much of it is on the shelf again |
+| `src-tauri/src/carts.rs` | BigCommerce and Magento. sites.rs calls it |
+| `ui/presets.js`, `ui/buyers.js`, `ui/keys.js` | One-tap choices (setting `presets`), who bought what, and the keyboard |
 | `ui/parts-art.js` | Drawings for parts without a photo |
 | `ui/remote.js` | Stands in for Tauri in a browser over the link, and takes away what only the PC does |
 | `ui/small.css`, `small.js` | Phones and small tablets, up to 900 px: bar at the bottom, cards, Back. For the web app, the Android app and the preview |
@@ -106,7 +112,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 20: `resends` (resends.rs), `cartons` and the column `size` on items (cartons.rs), `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 21: `returned` (returns.rs), `resends` (resends.rs), `cartons` and the column `size` on items (cartons.rs), `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -138,7 +144,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
-**Serial numbers:** `python3 scripts/serials.py /tmp/out`. **Replacements:** `python3 scripts/resends.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
+**Typed orders, addresses, slips, one-tap choices, buyers and keys:** `python3 scripts/hand.py /tmp/out`. **Serial numbers:** `python3 scripts/serials.py /tmp/out`. **Replacements:** `python3 scripts/resends.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/places.py /tmp/out` ships from two addresses, and `python3 scripts/words.py /tmp/out` turns some off. `unpauses` and `hears_the_guide` in voice.rs say them with a voice. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 

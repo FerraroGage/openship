@@ -589,17 +589,25 @@ pub fn reprint(app: &AppHandle, ids: &[i64], first: bool) -> Result<()> {
         return Ok(());
     }
     let mut p = pages(&s, ids)?;
+    let mut later = vec![];
     if first {
-        let slips = if on(&s, "slipToo", false) { ids.iter().map(|id| Ok(labels::slip(&s.with(|d| d.order(*id))?))).collect::<Result<Vec<_>>>()? } else { vec![] };
+        let look = s.with(|d| crate::slips::looks(d))?;
+        let mut slips = vec![];
+        if on(&s, "slipToo", false) {
+            let all = ids.iter().map(|id| s.with(|d| d.order(*id))).collect::<Result<Vec<_>>>()?;
+            // On the label's paper each one comes right behind its label. Full sheets are for the other printer.
+            if look.sheet { later = all } else { slips = all.iter().map(|o| crate::slips::slip(o, &look)).collect() }
+        }
         p = stack(p, slips, setting(&s, "copies").parse().unwrap_or(1));
     }
-    crate::print_ship(app, &p, "Labels")
+    crate::print_ship(app, &p, "Labels")?;
+    if later.is_empty() { Ok(()) } else { crate::slips::print(app, &later) }
 }
 
-/// Each label as many times as wanted, and then its slip.
-fn stack<T: Clone>(labels: Vec<T>, slips: Vec<T>, copies: usize) -> Vec<T> {
+/// Each label as many times as wanted, and then its slip, which can have several pages.
+fn stack<T: Clone>(labels: Vec<T>, slips: Vec<Vec<T>>, copies: usize) -> Vec<T> {
     let mut slips = slips.into_iter();
-    labels.into_iter().flat_map(|l| std::iter::repeat_n(l, copies.clamp(1, 5)).chain(slips.next()).collect::<Vec<_>>()).collect()
+    labels.into_iter().flat_map(|l| std::iter::repeat_n(l, copies.clamp(1, 5)).chain(slips.next().unwrap_or_default()).collect::<Vec<_>>()).collect()
 }
 
 /// Takes in again which words were switched off.
@@ -1027,7 +1035,7 @@ mod tests {
     fn labels_come_with_copies_and_slips() {
         use super::stack;
         assert_eq!(stack(vec!["a", "b"], vec![], 1), ["a", "b"]);
-        assert_eq!(stack(vec!["a", "b"], vec!["sa", "sb"], 2), ["a", "a", "sa", "b", "b", "sb"]);
+        assert_eq!(stack(vec!["a", "b"], vec![vec!["sa", "sc"], vec!["sb"]], 2), ["a", "a", "sa", "sc", "b", "b", "sb"]);
         assert_eq!(stack(vec!["a"], vec![], 0), ["a"]);
         assert_eq!(stack(vec!["a"], vec![], 99).len(), 5);
     }

@@ -1,7 +1,7 @@
 /* Gaps that can be dragged, drop-downs, and how things move. sizes.js and motion.js do the work. */
 .grip{position:absolute;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:3;outline:0}
 .grip::after{content:"";position:absolute;left:5px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:3px;background:var(--ctl);opacity:0;transition:opacity .16s ease-in-out,height .16s ease-in-out,margin .16s ease-in-out,background-color .16s ease-in-out}
-.grip:hover::after{opacity:.75}.grip:is(.on,:focus-visible)::after{opacity:1;height:88px;margin-top:-44px;background:var(--ink)}
+.grip:hover::after{opacity:.75}.grip:is(.on,:focus-visible)::after{opacity:1;height:88px;margin-top:-44px;background:var(--one)}
 #app>.grip{left:calc(var(--navw) - 5px);z-index:4}
 :is(.two,.pack,.mgrid)>.grip[data-grip=side]{right:var(--sidew)}:is(.two,.pack,.setp)>.grip[data-grip=tree]{left:var(--treew)}.setp>.grip{bottom:auto;height:calc(100vh - 100px)}
 .mgrid>.grip[data-grip=tree]{left:min(var(--tree,300px),40vw)}.mgrid>.grip[data-grip=side]{right:min(var(--side,270px),40vw)}

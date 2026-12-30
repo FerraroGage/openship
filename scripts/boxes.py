@@ -52,9 +52,8 @@ try:
     wait("everything again", lambda: a.js("return document.querySelectorAll('tr[data-o]').length") == 2)
 
     # The list of parts to fetch
-    a.click(".otools [data-picks]" if a.js("return !!document.querySelector('.otools')") else "[data-sift]")
-    if not a.text("#dlg .picks"):
-        a.click(".otools [data-picks]")
+    a.click('[data-ordermenu=""]')
+    a.click("[data-ordermenu=picks]")
     eq("what to fetch", wait("the list", lambda: a.text("#dlg")), lambda t: "4 parts for 2 orders" in t)
     a.click(".picks [data-fetched]")
     a.shot("box-picks")
@@ -101,7 +100,8 @@ try:
 
     # The USPS form, a return label, and a label that is cancelled
     a.js("S.tab='shipped';S.sifting=true;S.picked.clear();S.order=S.orders.find(o=>o.no==='#1003').id;fresh();draw()")
-    a.click("[data-dayform]")
+    a.click('[data-ordermenu=""]')
+    a.click("[data-ordermenu=dayform]")
     a.toast("3 boxes on one page")
     eq("it is in Downloads", len(list((out / "home/Downloads").glob("USPS form*.pdf"))), 1)
     wait("the button", lambda: a.js("return !!document.querySelector('[data-sendback]')"))
@@ -127,7 +127,8 @@ try:
     eq("one refund", len([x for x in said() if x[1].startswith("/shippo/refunds")]), 1)
 
     # What a box would cost
-    a.click("[data-guess]")
+    a.click('[data-ordermenu=""]')
+    a.click("[data-ordermenu=guess]")
     a.fill("#k-zip", "10001")
     a.fill("#k-w", "20")
     a.click("[data-doguess]")

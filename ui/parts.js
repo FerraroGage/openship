@@ -17,6 +17,8 @@ const DRAW = {
   user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 19.6c.9-3.4 3.8-5.2 7.2-5.2s6.3 1.8 7.2 5.2"/>',
   back: '<path d="M9 5L4 10l5 5"/><path d="M4 10h10a5 5 0 010 10h-3"/>',
   hold: '<path d="M9 6v12M15 6v12"/>',
+  dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v2.5"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
@@ -29,7 +31,7 @@ const DRAW = {
   label: '<path d="M6 4h12v16H6zM9 8h6M9 11h6M9 15v2M11 15v2M13 15v2M15 15v2"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DRAW[n]}</svg>`;
-const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', wix: 'Wix', godaddy: 'GoDaddy', woo: 'WooCommerce', squarespace: 'Squarespace', site: 'Your website', sample: 'Sample', file: 'From a file' };
+const STORE = { shopify: 'Shopify', ebay: 'eBay', walmart: 'Walmart', amazon: 'Amazon', etsy: 'Etsy', wix: 'Wix', godaddy: 'GoDaddy', woo: 'WooCommerce', squarespace: 'Squarespace', bigcommerce: 'BigCommerce', magento: 'Magento', site: 'Your website', sample: 'Sample', file: 'From a file', hand: 'Made here' };
 // Where an order really came from. Sample orders pretend to be from one of the stores.
 const shopOf = o => o.via || o.store;
 
@@ -52,7 +54,7 @@ new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if 
 
 // The company's own icon. Until it is here, or when there is none, two letters in the company's color. Shippo
 // and Shopify start the same, so Shippo gets a label.
-const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] || STORE[id] || id, own = !['sample', 'file', 'site'].includes(id); return `<span class="logo${big ? ' l' : ''}" style="--c:var(--${id}t,var(--dim))" role="img" aria-label="${esc(name)}" title="${esc(name)}"${own ? ` data-pic="icon:${esc(id)}"` : ''}>${own ? (id === 'shippo' ? icon('label') : esc(name.slice(0, 2))) : icon(id === 'file' ? 'file' : id === 'site' ? 'link' : 'box')}</span>`; };
+const logo = (id, big) => { const name = { shippo: 'Shippo', usps: 'USPS' }[id] || STORE[id] || id, own = !['sample', 'file', 'site', 'hand'].includes(id); return `<span class="logo${big ? ' l' : ''}" style="--c:var(--${id}t,var(--dim))" role="img" aria-label="${esc(name)}" title="${esc(name)}"${own ? ` data-pic="icon:${esc(id)}"` : ''}>${own ? (id === 'shippo' ? icon('label') : esc(name.slice(0, 2))) : icon({ file: 'file', site: 'link', hand: 'user' }[id] || 'box')}</span>`; };
 // The photo of a part, or a plain drawing of that kind of part. `size` is '', 'm' or 'l'. In lists use listPhoto, which
 // is empty when pictures in lists are switched off.
 const photoOf = (i, size = '') => `<span class="pic ${size}"${i?.id ? ` data-item="${i.id}"` : ''}${i?.photo && i.photo !== 'none' ? ` data-pic="photo:${i.id}:${esc(i.photo)}"` : ''} aria-hidden="true">${partArt(i)}</span>`;

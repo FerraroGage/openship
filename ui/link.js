@@ -10,6 +10,8 @@ const ACCOUNTS = {
   godaddy: { name: 'GoDaddy', needs: { key: 'access token', site: 'store ID' } },
   woo: { name: 'WordPress', needs: { url: 'website address', id: 'Consumer key', secret: 'Consumer secret' } },
   squarespace: { name: 'Squarespace', needs: { key: 'API key' } },
+  bigcommerce: { name: 'BigCommerce', needs: { key: 'access token', site: 'API path' } },
+  magento: { name: 'Magento', needs: { url: 'website address', key: 'access token' } },
   shippo: { name: 'Shippo', needs: { key: 'key' } },
   usps: { name: 'USPS', needs: { id: 'Consumer key', secret: 'Consumer secret' } },
   fish: { name: 'Fish Audio', needs: { key: 'key' } }, eleven: { name: 'ElevenLabs', needs: { key: 'key' } }, cartesia: { name: 'Cartesia', needs: { key: 'key' } },

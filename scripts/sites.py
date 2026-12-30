@@ -14,6 +14,8 @@ KEYS = {
     "godaddy": {"key": "good", "site": "store-1"},
     "woo": {"url": "myshop.com/wp-admin/", "id": "ck_good", "secret": "cs_good"},
     "squarespace": {"key": "sq-good"},
+    "bigcommerce": {"key": "bc-good", "site": "https://api.bigcommerce.com/stores/ab12cd/v3/"},
+    "magento": {"url": "myshop.com/admin/", "key": "mg-good"},
     "site": {"url": "myshop.com/ship.php", "id": "ship", "secret": "pass"},
 }
 WANT = {
@@ -21,6 +23,8 @@ WANT = {
     "godaddy": ("#501", 1, "Large", "Gail Dad", "20 Daddy St", "ID", 1400, "gail@example.com"),
     "woo": ("#301", 2, "White", "Woody Press", "30 Press St", "ID", 4200, "woody@example.com"),
     "squarespace": ("#601", 1, "Left", "Sue Square", "40 Space St", "NV", 1400, "sue@example.com"),
+    "bigcommerce": ("#701", 2, "Right", "Bea Commerce", "60 Cart Way", "ID", 2800, "bea@example.com"),
+    "magento": ("#000000801", 2, "Blue", "Mag Ento", "70 Store St", "NV", 2800, "mag@example.com"),
     "site": ("C-77", 1, "Deep", "Cara & Co", "50 Cart St", "ID", 1400, "cara@example.com"),
 }
 try:
@@ -61,12 +65,12 @@ try:
     a.shot("site-orders")
     # Counts, for those that let an app see them
     a.click("nav [data-view=stores]")
-    eq("only those that let an app see them show counts", a.js("return [...document.querySelectorAll('[data-stock]')].map(b=>b.dataset.stock).join()"), "ebay,wix,woo,squarespace")
-    for id in ["wix", "woo", "squarespace"]:
+    eq("only those that let an app see them show counts", a.js("return [...document.querySelectorAll('[data-stock]')].map(b=>b.dataset.stock).join()"), "ebay,wix,woo,squarespace,bigcommerce,magento")
+    for id in ["wix", "woo", "squarespace", "bigcommerce", "magento"]:
         a.js("return invoke('stock_look',{store:arguments[0]}).then(()=>invoke('stock_send',{store:arguments[0],always:true})).then(()=>1)", id)
     now = sites()
     left = 40 - a.js("return promisedOf(S.items[0].id)")
-    eq("the counts are the same everywhere", [now["wix"]["quantity"], now["woo"]["11"], now["squarespace"]["sv1"]], [left] * 3)
+    eq("the counts are the same everywhere", [now["wix"]["quantity"], now["woo"]["11"], now["squarespace"]["sv1"], now["bigcommerce"]["41"], *now["magento"].values()], [left] * 5)
     eq("a part that isn't here is left alone", now["woo"]["12/21"], 4)
     # Parts go up on the sites, and change there
     a.js("return invoke('add',{item:{...blank(),name:'Pump filter',partNo:'WPW10730972',brand:'Whirlpool',count:12,condition:'1000'}}).then(reload).then(()=>1)")
@@ -174,12 +178,14 @@ try:
     a.click("[data-link]")
     a.toast("Postage is ready")
     eq("labels are bought", a.js("return (async()=>{const l=S.orders.filter(o=>o.status==='ready'), ids=l.map(o=>o.id); for(const key of new Set(l.map(o=>o.key))) await invoke('parcel',{key,parcel:{ounces:12,long:10,wide:8,high:4}}); const q=await invoke('price',{ids,fast:false}); await invoke('buy',{quote:q.id}); await getOrders()})().then(()=>1).catch(e=>String(e))"), 1)
-    wait("everyone has the number", lambda: sum(len(v) for v in sites()["told"].values()) >= 6, 30)
+    wait("everyone has the number", lambda: sum(len(v) for v in sites()["told"].values()) >= 8, 30)
     t = sites()["told"]
     eq("Wix", t["wix"], lambda t: len(t) == 1 and t[0][0] == "wix-10001" and t[0][2] == "usps" and t[0][3][0]["id"] == "line-10001")
     eq("GoDaddy keeps its own notes", t["godaddy"], lambda t: len(t) == 1 and t[0][1][0] == "Leave at the door" and "Tracking number" in t[0][1][1] and t[0][2] == {"fulfillmentStatus": "FULFILLED"} and t[0][3] == {"channelId": "ch-1", "storeId": "store-1"})
     eq("WordPress", t["woo"], lambda t: len(t) == 2 and t[0][2] is True and "usps.com" in t[0][1] and t[1] == ["301", "completed"])
     eq("Squarespace", t["squarespace"], lambda t: len(t) == 1 and t[0][2] is True)
+    eq("BigCommerce", t["bigcommerce"], lambda t: len(t) == 1 and t[0][0] == "701" and t[0][2:] == ["usps", 91, [{"order_product_id": 81, "quantity": 2}]])
+    eq("Magento", t["magento"], lambda t: len(t) == 1 and t[0][0] == "801" and t[0][2:] == ["usps", True, None])
     eq("the other cart", t["site"], lambda t: len(t) == 1 and t[0][0] == "C-77" and t[0][2] == "usps" and "<TrackingNumber>9400" in t[0][3])
     # Shopify, whose photos go another way
     a.js("return invoke('store_link',{store:'shopify',typed:{shop:'my-shop',id:'i',secret:'s'}}).then(relink).then(()=>1)")

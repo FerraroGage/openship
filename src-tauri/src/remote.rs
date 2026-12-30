@@ -26,7 +26,7 @@ pub const OPEN: &[&str] = &[
     // Products
     "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
     // Orders
-    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "parcel", "carton", "reprint", "serial_set",
+    "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "resend", "resend_drop", "came_back", "parcel", "carton", "reprint", "serial_set",
     // Packing. None of these buys: `station::far` sees to that.
     "pack_start", "pack_end", "pack_do", "pack_jump", "pack_type", "pack_scan",
     // Its microphone and speaker instead of the ones here
@@ -47,7 +47,7 @@ pub const LEFT: &[&str] = &[
     // Files and pictures from this computer
     "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
     // Tags are made and given up on the PC, and so are rules
-    "tag_gone", "rule_try", "rules_run",
+    "tag_gone", "rule_try", "rules_run", "block", "unblock", "hand_make", "hand_drop", "order_to", "known_drop", "slip_look", "slip_logo", "slip_logo_there",
     // What was ordered, and what kits are made of
     "buy_add", "buy_end", "kit_set",
     // Emails to buyers
@@ -65,7 +65,7 @@ pub const LEFT: &[&str] = &[
 const LOOKS: &[&str] = &[
     "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
     // For the reports
-    "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_site",
+    "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_bigcommerce", "fee_magento", "fee_site",
 ];
 
 fn looks(all: HashMap<String, String>) -> HashMap<String, String> {
@@ -188,6 +188,7 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         "box_part" => crate::boxes::box_part(app.clone(), s, want(a, "id")?).and(done),
         "box_split" => crate::boxes::box_split(app.clone(), s, want(a, "id")?, want(a, "take")?).map(|v| json!(v)),
         "resend" => crate::resends::resend(app.clone(), s, want(a, "id")?, want(a, "take")?, want(a, "why")?, want(a, "to")?).map(|v| json!(v)),
+        "came_back" => crate::returns::came_back(app.clone(), s, want(a, "id")?, want(a, "shelf")?, want(a, "broken")?, want(a, "why")?).map(|v| json!(v)),
         "resend_drop" => crate::resends::resend_drop(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
         "box_unsplit" => crate::boxes::box_unsplit(app.clone(), s, want(a, "id")?).map(|v| json!(v)),
         "serial_set" => crate::say(crate::serials::keep(app, &s, want(a, "id")?, want(a, "item")?, &want::<Vec<String>>(a, "nos")?)).and(done),

@@ -4,6 +4,7 @@
 //! Each kind of site is a store like the others: orders come in, tracking numbers go back, and where the site lets an app
 //! do it, the counts are kept the same.
 
+use crate::carts;
 use crate::orders::{Address, FromStore, Is, Line, Order};
 use crate::stock::Listing;
 use crate::stores::{list, now_utc, once, page, s, MANY};
@@ -12,7 +13,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-pub const ALL: [(&str, &str); 5] = [("wix", "Wix"), ("godaddy", "GoDaddy"), ("woo", "WooCommerce"), ("squarespace", "Squarespace"), ("site", "Your website")];
+pub const ALL: [(&str, &str); 7] = [("wix", "Wix"), ("godaddy", "GoDaddy"), ("woo", "WooCommerce"), ("squarespace", "Squarespace"), ("bigcommerce", "BigCommerce"), ("magento", "Magento"), ("site", "Your website")];
 
 pub fn is(store: &str) -> bool {
     ALL.iter().any(|x| x.0 == store)
@@ -39,6 +40,8 @@ pub fn link(store: &str, typed: &HashMap<String, String>) -> Result<Value> {
         "godaddy" => full(json!({ "key": get("key"), "site": get("site") }))?,
         "squarespace" => full(json!({ "key": get("key") }))?,
         "woo" => return woo_link(full(json!({ "url": get("url"), "id": get("id"), "secret": get("secret") }))?),
+        "bigcommerce" => full(json!({ "key": get("key"), "site": carts::big_code(&get("site")) }))?,
+        "magento" => return carts::mage_link(full(json!({ "url": get("url"), "key": get("key") }))?),
         "site" => {
             let mut k = full(json!({ "url": get("url"), "id": get("id"), "secret": get("secret") }))?;
             k["url"] = address(&s(&k["url"]))?.into();
@@ -56,6 +59,8 @@ pub fn orders(store: &str, k: &Value, since: &str, one: bool) -> Result<Vec<From
         "godaddy" => godaddy_orders(k, since, one),
         "woo" => woo_orders(k, since, one),
         "squarespace" => squarespace_orders(k, since, one),
+        "bigcommerce" => carts::big_orders(k, since, one),
+        "magento" => carts::mage_orders(k, since),
         _ => site_orders(k, since, one),
     }
 }
@@ -65,6 +70,8 @@ pub fn listings(store: &str, k: &Value) -> Result<Vec<Listing>> {
         "wix" => wix_listings(k),
         "woo" => woo_listings(k),
         "squarespace" => squarespace_listings(k),
+        "bigcommerce" => carts::big_listings(k),
+        "magento" => carts::mage_listings(k),
         _ => bail!("{} doesn't let an app see the counts.", name(store)),
     }
 }
@@ -74,6 +81,8 @@ pub fn put(store: &str, k: &Value, l: &Listing) -> Result<()> {
         "wix" => wix_put(k, l),
         "woo" => woo_put(k, l),
         "squarespace" => squarespace_put(k, l),
+        "bigcommerce" => carts::big_put(k, l),
+        "magento" => carts::mage_put(k, l),
         _ => bail!("{} doesn't let an app change the counts.", name(store)),
     }
 }
@@ -84,17 +93,19 @@ pub fn tell(store: &str, k: &Value, o: &Order, quiet: bool) -> Result<()> {
         "godaddy" => godaddy_tell(k, o, quiet),
         "woo" => woo_tell(k, o, quiet),
         "squarespace" => squarespace_tell(k, o, quiet),
+        "bigcommerce" => carts::big_tell(k, o),
+        "magento" => carts::mage_tell(k, o, quiet),
         _ => site_tell(k, o, quiet),
     }
 }
 
 /// Whether this is only one of several boxes of an order.
-fn part(o: &Order) -> bool {
+pub fn part(o: &Order) -> bool {
     o.piece_of != 0 || o.pieces
 }
 
 /// The web address of a site, however it was typed. Keys only ever go over https.
-fn address(typed: &str) -> Result<String> {
+pub fn address(typed: &str) -> Result<String> {
     let t = typed.trim();
     let t = t.strip_prefix("http://").or_else(|| t.strip_prefix("https://")).unwrap_or(t);
     let url = format!("https://{}", t.trim_end_matches('/'));
@@ -120,6 +131,8 @@ fn made_with(page: &str) -> &'static str {
         _ if has(&["cdn.shopify.com", "Shopify.theme"]) => "shopify",
         _ if has(&["static1.squarespace.com", "assets.squarespace.com", "Static.SQUARESPACE_CONTEXT"]) => "squarespace",
         _ if has(&["img1.wsimg.com/blobby", "img1.wsimg.com/isteam", "Go Daddy Website Builder"]) => "godaddy",
+        _ if has(&["cdn11.bigcommerce.com", "cdn.bcapp.dev", "/stencil/"]) => "bigcommerce",
+        _ if has(&["Magento_", "/static/version", "mage/cookies"]) => "magento",
         _ if has(&["/wp-content/", "/wp-includes/", "/wp-json"]) => "woo",
         _ => "site",
     }
@@ -279,7 +292,7 @@ fn wix_listings(k: &Value) -> Result<Vec<Listing>> {
     Ok(out)
 }
 
-fn titled(name: &str, kind: &str) -> String {
+pub fn titled(name: &str, kind: &str) -> String {
     if kind.is_empty() || kind == name { name.into() } else { format!("{name}, {kind}") }
 }
 
@@ -881,12 +894,12 @@ fn code(carrier: &str) -> String {
 }
 
 /// The first of these that is a time, in UTC and to the second.
-fn time(all: &[&Value]) -> String {
+pub fn time(all: &[&Value]) -> String {
     all.iter()
         .map(|v| s(v))
         .find_map(|t| {
             let t = if t.ends_with('Z') || t.len() > 19 { t } else { format!("{t}Z") };
-            chrono::DateTime::parse_from_rfc3339(&t).ok()
+            chrono::DateTime::parse_from_rfc3339(&t).or_else(|_| chrono::DateTime::parse_from_rfc2822(&t)).ok()
         })
         .map_or_else(now_utc, |t| t.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }

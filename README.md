@@ -6,7 +6,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 
 ## What it does
 
-- Brings in orders from Shopify, eBay, Walmart, Amazon and your own website (Wix, GoDaddy, WordPress, Squarespace and others), or from an order file.
+- Brings in orders from Shopify, eBay, Walmart, Amazon and your own website (Wix, GoDaddy, WordPress, Squarespace, BigCommerce, Magento and others), from an order file, or typed in by you.
 - Emails your buyers when an order ships and when it arrives, from your own address, with a tracking page and a way to ask for a return.
 - Shows your shop's inbox with each buyer's order beside their email, and answers from there.
 - Sends your own emails for holidays, sales, new parts and reminders to people who signed up, and takes off whoever wants no more.
@@ -15,10 +15,14 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Puts several orders for one buyer in one box, or one order in several boxes, and tells every store. Tags, saved filters and a pick list, shelf by shelf, keep a long list short.
 - Scans deliveries in and counts shelves, with a scanner or the phone’s camera, and lists what to order from each supplier.
 - Sells kits that are made of several parts, and takes those parts off the shelf.
+- Prints packing slips your way: your logo, a message, prices or not, on label paper or a full sheet, with a code that brings the order up again.
+- Knows your buyers: what they ordered before, an address book, and a list of the ones you don't want to ship to.
+- Sets the box, the service and a signature in one press, for one order or for many.
 - Follows your own rules on every new order: tag it, hold it, cover it, ask for a signature or pick its box.
 - Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
 - Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels. Return labels, cover for loss and damage, signatures, and the USPS end-of-day form too.
+- Takes returns back: the good parts are counted on the shelf again, and Reports shows why things come back.
 - Sends a replacement when a part was lost, broken, wrong or missing: pick what goes out again, and it is packed and shipped like any other order.
 - Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too.
 - Shows which box each group goes in, and has nine looks for the packing page.

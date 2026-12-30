@@ -104,10 +104,13 @@ fn shop_name(id: &str) -> &str {
         "wix" => "Wix",
         "godaddy" => "GoDaddy",
         "woo" => "WooCommerce",
+        "bigcommerce" => "BigCommerce",
+        "magento" => "Magento",
         "squarespace" => "Squarespace",
         "site" => "Website",
         "tiktok" => "TikTok Shop",
         "file" | "" => "Order file",
+        "hand" => "By phone or in person",
         other => other,
     }
 }

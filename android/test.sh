@@ -74,6 +74,13 @@ echo 'ok   updates by itself'
 sleep 8
 adb shell pm revoke $app android.permission.RECORD_AUDIO; adb shell pm clear-permission-flags $app android.permission.RECORD_AUDIO user-set user-fixed
 
+# What it takes while nobody touches it: memory, and how much of one processor in 20 seconds.
+takes() {
+  spent() { adb shell "for p in \$(pidof $app); do cat /proc/\$p/stat; done" | awk '{ n += $14 + $15 } END { print n + 0 }'; }
+  sleep 8; was=$(spent); sleep 20; now=$(spent)
+  echo "     $1: $(adb shell dumpsys meminfo $app | awk '/TOTAL PSS|TOTAL:/ { print int(($3 ~ /^[0-9]+$/ ? $3 : $2) / 1024); exit }') MB, $(( (now - was) * 100 / 2000 ))% of one processor"
+}
+
 # The shop on the phone itself: it opens, is set up, keeps a part, and is still there after the app was closed
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main
 tap 'Run my shop on this phone'; sees 'Welcome to OpenShip'; sleep 3; shot 6-alone
@@ -86,6 +93,7 @@ adb shell ls /sdcard/Download | grep -q Inventory || { echo 'The list is not in 
 echo 'ok   the list is in Downloads'
 adb shell am force-stop $app; adb shell am start -W -n $app/.Main; sees 'Connect a store'
 tap Products; sees 'Dryer belt'; echo 'ok   the shop on the phone is kept'
+takes 'the shop on the phone, resting'
 adb shell run-as $app true 2>/dev/null || true
 tap More; tap 'Start page'; sees 'Open it'; shot 6-alone-start
 

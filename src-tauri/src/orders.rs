@@ -161,6 +161,8 @@ pub struct Order {
     pub serials: Vec<crate::serials::Serial>,
     /// For a replacement, the order that it makes good.
     pub resend: Option<crate::resends::Resend>,
+    /// What of it came back.
+    pub returned: Option<crate::returns::Returned>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -284,6 +286,7 @@ impl Db {
         let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let (mut tracks, mut doubts, mut backs, mut mails, mut serials) = (self.tracks()?, self.doubts()?, self.backs()?, self.mails()?, self.serials()?);
         let resends = self.resends()?;
+        let mut returned = self.returned()?;
         for o in &mut all {
             (o.track, o.check, o.back) = (tracks.remove(&o.id), doubts.remove(&o.id), backs.remove(&o.id));
             o.mails = mails.remove(&o.id).unwrap_or_default();
@@ -291,6 +294,7 @@ impl Db {
             o.pieces = split.contains(&o.id);
             o.serials = serials.remove(&o.id).unwrap_or_default();
             // A second box of a replacement is one too.
+            o.returned = returned.remove(&o.id);
             o.resend = resends.get(&o.id).or_else(|| resends.get(&o.piece_of)).cloned();
         }
         self.open_kits(&mut all)?;
@@ -403,6 +407,7 @@ impl Db {
             // What a rule trips over never keeps an order from coming in.
             let rules = self.rules();
             let _ = self.apply(&rules, &came);
+            let _ = self.stop_blocked(&came);
         }
         done
     }
@@ -508,7 +513,7 @@ impl Db {
     /// went in a box with others, with the number that its store knows.
     pub fn untold(&self) -> Result<Vec<Order>> {
         let mut all = self.rows(None)?;
-        all.retain(|o| o.label.state == "bought" && !o.label.told && !o.again && !crate::resends::is(&o.ext) && !matches!(o.store.as_str(), "sample" | "file"));
+        all.retain(|o| o.label.state == "bought" && !o.label.told && !o.again && !crate::resends::is(&o.ext) && !matches!(o.store.as_str(), "sample" | "file" | "hand"));
         for o in &mut all {
             o.ext = crate::boxes::real(&o.ext).to_string();
         }

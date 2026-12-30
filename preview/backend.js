@@ -322,7 +322,7 @@
     mockup: ({ on }) => { settings.mockup = on ? '1' : '0'; clearInterval(timer); flow.pace = ''; news('practice'); waiting = []; if (run && !on) run = null; items = items.filter(i => !i.sample); orders = orders.filter(o => o.store !== 'sample'); if (on) samples(); },
     // No photos in the preview, so drawings of the parts stand in for them. The companies' icons come from their own sites,
     // as in the real app. Where they can't be reached, letters stay. The Android app lets exactly these through (Main.java).
-    photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico' })[store] || null,
+    photo: () => null, icon: ({ store }) => ({ shopify: 'https://www.shopify.com/apple-touch-icon.png', ebay: 'https://www.ebay.com/apple-touch-icon.png', walmart: 'https://www.walmart.com/apple-touch-icon.png', amazon: 'https://www.amazon.com/favicon.ico', wix: 'https://www.wix.com/favicon.ico', godaddy: 'https://www.godaddy.com/favicon.ico', woo: 'https://woocommerce.com/favicon.ico', squarespace: 'https://www.squarespace.com/favicon.ico', bigcommerce: 'https://www.bigcommerce.com/favicon.ico' })[store] || null,
     photo_find: () => real('looks for a photo on the web'), photo_pick: () => real('opens a picture of yours'), photo_drop: () => {},
     import_orders: () => real('opens a file of orders'),
     hold: ({ ids, hold }) => { for (const i of ids) order(i).status = hold ? 'hold' : 'ready'; if (hold) ids.map(order).forEach(o => { waiting = waiting.filter(i => i !== o.id); }); },
@@ -355,10 +355,26 @@
       const x = { ...structuredClone(o), id: Math.max(...orders.map(y => y.id)) + 1, no: `${first.no}-R${n}`, lines: o.lines.map((l, i) => ({ ...l, count: take[i], price: 0 })).filter(l => l.count), total: 0, status: 'ready', packed: false, packedAt: '', shippedAt: '', placed: new Date().toISOString(), due: new Date(Date.now() + 864e5).toISOString(), label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, to: to ? { ...o.to, ...to } : o.to, resend: { of: first.id, no: first.no, why }, track: null, back: null, serials: [], mails: [], note: '', why: '', refunded: false, with: [], pieces: false, pieceOf: 0 };
       x.key = keyOf(x.lines); orders.unshift(x); send(); return x.id;
     },
+    came_back: ({ id, shelf, broken, why }) => {
+      const o = order(id), was = o.returned || { shelf: [] };
+      o.lines.forEach((l, i) => { const n = shelf[i] - (was.shelf[i] || 0), p = n && items.find(x => x.id === l.item); if (p) p.count += n; });
+      o.returned = [...shelf, ...broken].some(Boolean) ? { at: o.returned?.at || new Date().toISOString(), shelf, broken } : null; o.why = why; send();
+    },
     resend_drop: ({ id }) => { const o = order(id); orders.splice(orders.indexOf(o), 1); send(); return o.resend.of; },
     order_from: ({ ids, place }) => { for (const i of ids) order(i).from = place; }, order_extra: ({ ids, extra }) => { for (const i of ids) order(i).extra = extra; }, label_cancel: () => real('cancels a label'), crew_now: () => ({ all: [], who: 0 }), crew_keep: () => real('keeps a list of your people'), customs_start: () => real('fills in a customs form'), customs_keep: () => {},
     back_price: () => [{ id: 'practice', carrier: 'USPS', service: 'Practice', cents: 0, days: 3 }], back_buy: ({ id }) => { order(id).back = { state: 'practice', carrier: 'USPS', service: 'Practice', tracking: '', cost: 0, at: '' }; }, back_out: ({ id }) => news('pretend-print', [id]),
     price_guess: ({ zip, parcel }) => { if (!/^\d{5}/.test(zip)) throw 'Type the ZIP code it goes to.'; if (!(parcel.ounces > 0)) throw 'Type what it weighs and how big the box is.'; return PRICES.map(([carrier, service, base, oz, days]) => ({ id: service, carrier, service, cents: base + Math.round(oz * parcel.ounces), days })).sort((a, b) => a.cents - b.cents); },
+    hand_make: ({ order: h }) => {
+      const x = h.id ? order(h.id) : { ...structuredClone(orders[0]), id: Math.max(...orders.map(o => o.id)) + 1, store: 'hand', via: '', ext: '', status: 'ready', label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, tags: [], with: [], serials: [], mails: [], packed: false, due: '', shippedAt: '', packedAt: '', placed: new Date().toISOString(), refunded: false, why: '', track: null, check: null, extra: null, back: null, resend: null, pieceOf: 0, joined: 0, pieces: false, parcel: null };
+      Object.assign(x, { no: h.no || (h.id ? x.no : `H${1001 + orders.filter(o => o.store === 'hand').length}`), to: h.to, mail: h.mail, note: h.note, service: '', lines: h.lines.map((l, k) => { const i = items.find(i => i.id === l.item); return { ext: String(k), options: '', image: false, kind: i?.kind || '', partNo: i?.partNo || '', place: i?.place || '', ...l }; }), total: h.lines.reduce((n, l) => n + l.count * l.price, 0) + h.shipping });
+      x.key = keyOf(x.lines); if (!h.id) orders.unshift(x);
+      if (h.keep) settings.book = JSON.stringify([{ to: h.to, mail: h.mail }, ...JSON.parse(settings.book || '[]')]);
+      send(); return x.id;
+    },
+    hand_drop: ({ id }) => { orders = orders.filter(o => o.id !== id); send(); }, order_to: ({ id, to }) => { order(id).to = to; send(); },
+    known_drop: ({ name, zip }) => { settings.book = JSON.stringify(JSON.parse(settings.book || '[]').filter(k => k.to.name !== name || k.to.zip !== zip)); },
+    slip_logo: () => real('takes your logo'), slip_logo_there: () => false, slip_look: () => slipPicture(settings),
+    block: ({ who }) => { const all = JSON.parse(settings.blocked || '[]'); settings.blocked = JSON.stringify([...all, { ...who, id: all.length + 1 }]); return 0; }, unblock: ({ id }) => { settings.blocked = JSON.stringify(JSON.parse(settings.blocked || '[]').filter(b => b.id !== id)); },
     rule_try: () => [], rules_run: () => real('runs your rules'),
     books_now: () => ({ want: { from: new Date().toISOString().slice(0, 8) + '01', monthly: false, money: 'Undeposited Funds', sales: 'Sales of Product Income', post: false, post_to: 'Shipping', post_from: '', cost: false, cost_to: 'Cost of Goods Sold', cost_from: 'Inventory Asset' }, plan: { entries: 0, orders: 0, sales: 0, fixes: 0, first: '', last: '', no_cost: 0, more: 0, file_at: '', file_orders: 0 } }), books_file: () => real('makes the file for QuickBooks'), books_undo: () => {}, scale_now: () => null, pickup_now: () => ({ good: 0, all: 0, coming: [] }), pickup_ask: () => real('asks USPS to come'), form_waits: () => 0, day_form: () => real('makes the USPS form'),
     pick_print: ({ ids }) => news('pretend-print', ids),
@@ -373,7 +389,7 @@
     track_now: ({ id }) => { order(id).track.looked = utc(0); }, track_page: () => real('opens the carrier’s own page'), track_number: () => {},
     buy: () => { for (const i of quoted) order(i).label.state = 'practice'; news('pretend-print', quoted); return { bought: quoted.length, why: '' }; },
     reprint: ({ ids }) => news('pretend-print', ids), slips: ({ ids }) => news('pretend-print', ids),
-    stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon'], ['etsy', 'Etsy'], ['wix', 'Wix'], ['godaddy', 'GoDaddy'], ['woo', 'WooCommerce'], ['squarespace', 'Squarespace'], ['site', 'Your website']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
+    stores_now: () => [['shopify', 'Shopify'], ['ebay', 'eBay'], ['walmart', 'Walmart'], ['amazon', 'Amazon'], ['etsy', 'Etsy'], ['wix', 'Wix'], ['godaddy', 'GoDaddy'], ['woo', 'WooCommerce'], ['squarespace', 'Squarespace'], ['bigcommerce', 'BigCommerce'], ['magento', 'Magento'], ['site', 'Your website']].map(([id, name]) => ({ id, name, linked: false, woe: '' })),
     stock_now: () => [], stock_look: () => real('asks your store'), stock_send: () => real('changes the counts'), stock_off: () => {}, stock_parts: () => 0,
     store_link: () => real('connects your store'), ebay_begin: () => real('connects your store'), etsy_begin: () => real('connects your store'), postage_link: () => real('connects your postage'), helper_link: () => real('connects a helper'),
     postage: () => ({ kind: 'test' }), postage_unlink: () => real('disconnects your postage'),

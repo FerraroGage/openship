@@ -464,6 +464,7 @@ try:
     eq("it isn't told who", [w for w in ["Shopper", "Example St", "03-10001", "112-0000001"] if w in told], [])
 
     # The phone
+    if a.js("return !!document.querySelector('[data-packmenu]')"): a.click("[data-packmenu]")
     a.click("[data-phone]")
     url = wait("the code", lambda: a.js("return S.dialog?.url"))
     a.shot("phone-link")
@@ -485,6 +486,7 @@ try:
     a.click("[data-shut]")
 
     # The other monitors
+    if a.js("return !!document.querySelector('[data-packmenu]')"): a.click("[data-packmenu]")
     a.click("[data-monitors]")
     wait("the map", lambda: a.js("return document.querySelector('.mmap [data-monitor]') && 1"))
     a.shot("monitors")

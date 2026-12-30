@@ -48,7 +48,10 @@ export async function tour(p, out, tag, touch, far) {
   const click = async q => { await p.locator(q).first().click({ timeout: 5000 }); await nap(120); };
   const small = await p.evaluate(() => SMALL.matches), view = async v => { if (small && ['reports', 'stores', 'set'].includes(v)) await click('nav [data-view=more]'); await click(small && ['reports', 'stores', 'set'].includes(v) ? `#main [data-view=${v}]` : `nav [data-view=${v}]`); };
   await view('home'); await pic('home'); if (small) await pic('home', true);
-  await view('orders'); await pic('orders'); await click('[data-orderview=full]'); await pic('orders-medium'); await click('[data-orderview=most]'); await pic('orders-most'); await click('[data-orderview=""]'); await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
+  await view('orders'); await pic('orders'); const shape = async k => { if (small) { await click('[data-ordermenu=""]'); await nap(120); } await click(`${small ? '#dlg' : '.head'} [data-orderview="${k}"]`); };
+  await shape('full'); await pic('orders-medium'); await shape('most'); await pic('orders-most'); await shape(''); await click('[data-ordermenu=""]'); await pic('orders-menu');
+  await click('#dlg [data-ordermenu=buyers]'); await pic('buyers'); await click('#buyerrows [data-buyer]'); await pic('buyer'); await click('#dlg [data-shut]');
+  if (await p.locator('[data-handnew]').count()) { await click('[data-handnew]'); await pic('hand'); await p.fill('#handq', 'belt'); await click('#handrows button'); await pic('hand-part'); await click('#dlg .acts [data-shut]'); } await click('[data-sift]'); await pic('orders-filter'); await click('[data-sift]');
   await p.evaluate(() => { document.querySelector('#main').scrollTop = 600; });
   await click('tr[data-o] td.wh'); await pic('order'); if (small) await pic('order', true);
   if (small) { await p.goBack(); await nap(200); if (await p.evaluate(() => S.order || S.view !== 'orders')) bad.push(`${tag}: Back from an order didn't lead to the list`); } else await click('.side [data-none]');
@@ -79,7 +82,7 @@ export async function tour(p, out, tag, touch, far) {
   // Each page of it.
   for (const n of await p.evaluate(() => GROUPS.map((g, n) => hasPart(g) ? n : -1).filter(n => n >= 0))) { if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${n}"]`); if (await p.locator('.fold:not(.open)').count()) { await pic(`settings-${n}-shut`); await p.evaluate(() => document.querySelectorAll('.fold:not(.open)>.foldh').forEach(b => b.click())); await nap(300); } await pic(`settings-${n}`, true); }
   if (small && await p.locator('#sq').count() === 0) await click('[data-goback]'); await click(`[data-part="${await p.evaluate(() => GROUPS.indexOf('Look'))}"]`);
-  await click('[data-scheme="light own"]'); await click('[data-scheme="dark own"]'); await p.locator('#hue-dark').scrollIntoViewIfNeeded(); await pic('scheme'); await click('[data-scheme="light paper"]'); await click('[data-scheme="dark night"]');
+  await click('[data-scheme="own"]'); await p.locator('#hue-dark1').scrollIntoViewIfNeeded(); await pic('scheme'); await click('[data-scheme=""]');
   await view('pack'); await pic('ready');
   if (!await p.locator('[data-packthese]').count()) return bad;
   await click('[data-packthese]'); await p.waitForSelector('.now'); await pic('pack'); if (small) await pic('pack', true);

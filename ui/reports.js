@@ -1,7 +1,7 @@
 'use strict';
 // Reports. Every number here is worked out from the orders and products on this computer, by plain rules. Where there
 // isn't enough to go on, it says so and shows no number.
-Object.assign(S, { spanFrom: '', spanTo: '', partBy: 'gain', allReorder: false, supplier: '' });
+Object.assign(S, { spanFrom: '', spanTo: '', partBy: 'gain', shipBy: 'carrier', allReorder: false, supplier: '' });
 const WINDOW = 90, LITTLE = 14;
 
 // Orders that count.
@@ -110,13 +110,13 @@ const packing = p => {
   return { n, timed, each: timed ? ms / timed : 0 };
 };
 const shipping = p => {
-  const m = new Map(), all = { n: 0, paid: 0, post: 0, days: [], bad: 0 };
+  const m = new Map(), all = { n: 0, paid: 0, post: 0, days: [], bad: 0 }, by = S.shipBy === 'service' ? o => o.label.service || '' : o => CARRIERS[carrierOf(o.label.carrier)] || o.label.carrier;
   let late = 0, sent = 0;
   for (const f of FACTS().all) {
     const { o } = f; if (o.status !== 'shipped') continue;
     const at = localTime(o.shippedAt) || localTime(o.label.at); if (!(at >= p.from && at <= p.to)) continue;
     if (o.due) { sent++; if (at > Date.parse(o.due)) late++; }
-    const k = CARRIERS[carrierOf(o.label.carrier)] || o.label.carrier; if (!k) continue;
+    const k = by(o); if (!k) continue;
     const c = m.get(k) || { k, n: 0, paid: 0, post: 0, days: [], bad: 0 }, t = o.track, there = t?.state === 'delivered' && localTime(t.at), due = t?.due && new Date(`${t.due}T23:59`);
     for (const x of [c, all]) { x.n++; if (f.post) { x.paid++; x.post += f.post; } if (there > at) x.days.push((there - at) / 864e5); if (t?.state === 'problem' || due && (there || (t.state !== 'delivered' && Date.now())) > due) x.bad++; }
     m.set(k, c);
@@ -221,7 +221,7 @@ V.reports = () => {
   const pk = packing(p), speed = pk.timed >= 5 ? `<div class="tiles two3"><div><strong>${Math.round(36e5 / pk.each)}</strong><span>orders an hour</span></div><div><strong>${pk.each < 6e4 ? `${Math.max(1, Math.round(pk.each / 1000))} sec` : `${Math.floor(pk.each / 6e4)}:${String(Math.round(pk.each / 1000) % 60).padStart(2, '0')}`}</strong><span>${pk.each < 6e4 ? 'for each order' : 'minutes for each order'}</span></div></div><p class="dim sm" style="margin-top:12px">From ${many(pk.timed, 'order')} packed ${p.name}. Breaks of more than 20 minutes don’t count.</p>` : none(`${pk.n ? `${many(pk.n, 'order')} packed here ${p.name}, and that is too few to time.` : `No orders were packed here ${p.name}.`} Pack with Start packing and press Next after each group, and your speed shows up here.`);
 
   const sh = shipping(p), avg = v => v.length ? round(sum(v) / v.length) : null, dayText = v => avg(v) == null ? '<span class="dim">Not known</span>' : many(avg(v), 'day');
-  const ship = sh.rows.length ? `<p class="dim sm most">${[sh.all.paid && `${money(sh.all.post / sh.all.paid)} for a label on average.`, sh.all.days.length && `Parcels take ${many(avg(sh.all.days), 'day')} to arrive.`, sh.sent && (sh.late ? `${sh.late} of ${many(sh.sent, 'order')} went out after the ship-by date.` : 'Every order went out in time.')].filter(Boolean).join(' ')}</p>${grid(['Carrier', 'Parcels', 'Average label', 'To arrive', 'Problems'], sh.rows.map(c => [`carrier|${c.k}`, `<button class="nmb" data-behind="carrier|${esc(c.k)}">${esc(c.k)}</button>`, c.n.toLocaleString(), c.paid ? money(c.post / c.paid) : '<span class="dim">Not known</span>', dayText(c.days), c.bad || 'None']), 'four')}` : none('Nothing was shipped with a label in these days.');
+  const ship = sh.rows.length ? `<p class="dim sm most">${[sh.all.paid && `${money(sh.all.post / sh.all.paid)} for a label on average.`, sh.all.days.length && `Parcels take ${many(avg(sh.all.days), 'day')} to arrive.`, sh.sent && (sh.late ? `${sh.late} of ${many(sh.sent, 'order')} went out after the ship-by date.` : 'Every order went out in time.')].filter(Boolean).join(' ')}</p>${grid([S.shipBy === 'service' ? 'Service' : 'Carrier', 'Parcels', 'Average label', 'To arrive', 'Problems'], sh.rows.map(c => [`carrier|${c.k}`, `<button class="nmb" data-behind="carrier|${esc(c.k)}">${esc(c.k)}</button>`, c.n.toLocaleString(), c.paid ? money(c.post / c.paid) : '<span class="dim">Not known</span>', dayText(c.days), c.bad || 'None']), 'four')}` : none('Nothing was shipped with a label in these days.');
   const bk = backs(list), returns = bk.length ? grid(['Part', 'Cancelled', 'Refunded', 'Of orders'], bk.slice(0, 6).map(x => [`back|${x.k}`, partBtn({ ...x, short: true }).replace('part|', 'back|'), x.gone || '0', x.back || '0', `${Math.round((x.gone + x.back) / x.orders * 100)}%`]), 'three') + (bk.length > 6 ? `<p class="dim sm" style="margin-top:10px">And ${many(bk.length - 6, 'other part')}.</p>` : '') : none('No order was cancelled or refunded in these days.');
 
   // Why they came back: what was filled in on the orders themselves.
@@ -244,14 +244,14 @@ V.reports = () => {
     ${box('Stores', stores, 'span12')}
     ${box('When orders come in', heat(list), 'span7')}
     ${box('Packing speed', speed + (packedBy(p).length ? `<h3 style="margin-top:16px">Who packed</h3><ul class="links">${packedBy(p).map(([who, n]) => `<li><span>${esc(who)}</span><span class="num">${many(n, 'order')}</span></li>`).join('')}</ul>` : ''), 'span5')}
-    ${box('Shipping', ship, 'span6')}
+    ${box('Shipping', ship, 'span6', sh.rows.length ? tabs('shipby', [['carrier', 'Carrier'], ['service', 'Service']], S.shipBy) : '')}
     ${box('Cancelled and refunded', returns + whys + sentAgain, 'span6')}</div></div>`;
 };
 
 // The orders behind a number.
 D.behind = d => {
   const { what, k } = d, p = period(), i = what === 'part' || what === 'back' ? find(+k) : null, inIt = f => ({ part: () => f.sold && f.lines.some(x => x.k === k), back: () => !f.sold && f.lines.some(x => x.k === k), brand: () => f.sold && f.lines.some(x => x.i?.brand === k), kind: () => f.sold && f.lines.some(x => x.i?.kind === k), store: () => f.shop === k })[what]?.();
-  const all = what === 'carrier' ? FACTS().all.filter(f => { const at = localTime(f.o.shippedAt) || localTime(f.o.label.at); return f.o.status === 'shipped' && at >= p.from && at <= p.to && (CARRIERS[carrierOf(f.o.label.carrier)] || f.o.label.carrier) === k; }) : within(p.from, p.to).filter(inIt);
+  const all = what === 'carrier' ? FACTS().all.filter(f => { const at = localTime(f.o.shippedAt) || localTime(f.o.label.at); return f.o.status === 'shipped' && at >= p.from && at <= p.to && (CARRIERS[carrierOf(f.o.label.carrier)] || f.o.label.carrier) === k || f.o.label.service === k && S.shipBy === 'service'; }) : within(p.from, p.to).filter(inIt);
   const line = f => what === 'store' || what === 'carrier' ? { n: sum(f.lines.map(x => x.n)), t: f.o.total } : f.lines.filter(x => what === 'brand' ? x.i?.brand === k : what === 'kind' ? x.i?.kind === k : x.k === k).reduce((a, x) => ({ n: a.n + x.n, t: a.t + x.t }), { n: 0, t: 0 });
   const name = i?.name || all[0]?.lines.find(x => x.k === k)?.l.name || (what === 'store' ? STORE[k] : '') || k, t = all.map(line), shown = [...all].sort((a, b) => b.t - a.t).slice(0, 60);
   return `<h2>${esc(name)}</h2><p class="dim" style="margin-top:4px">${i?.partNo ? `${esc(i.partNo)}. ` : ''}${all.length ? `${many(all.length, 'order')} ${what === 'back' ? 'cancelled or refunded ' : ''}${esc(p.name)}, with ${many(sum(t.map(x => x.n)), 'part')} for ${money(sum(t.map(x => x.t)))}.` : `No orders ${esc(p.name)}.`}</p>
@@ -262,6 +262,7 @@ const cutKey = v => { const n = v.indexOf('|'); return [v.slice(0, n), v.slice(n
 Object.assign(A, {
   span(n) { S.span = +n || n; if (n === 'own' && !S.spanFrom) { S.spanFrom = day(addDays(new Date(), -29)); S.spanTo = day(new Date()); } draw(); },
   partby(k) { S.partBy = k; draw(); },
+  shipby(k) { S.shipBy = k; draw(); },
   allreorder() { S.allReorder = !S.allReorder; draw(); },
   behind(v) { const [what, k] = cutKey(v); S.dialog = { kind: 'behind', what, k }; draw(); },
   async openpart(id) { S.dialog = null; await A.big(+id); },

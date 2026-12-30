@@ -68,6 +68,8 @@ Under **Stores**, press **Connect** next to **Your own website** and type its ad
 - **GoDaddy**: an access key and the ID of the store, from GoDaddy's developer page. It works with stores that take payments through GoDaddy Payments. GoDaddy has no place for a tracking number, so it goes into the notes of the order. Counts stay as they are.
 - **WordPress**: a WooCommerce key with **Read/Write**. Counts can be kept the same.
 - **Squarespace**: an API key, which Squarespace gives with its Commerce Advanced plan. Counts can be kept the same.
+- **BigCommerce**: a store-level API account with its token and API path. Counts can be kept the same.
+- **Magento** (Adobe Commerce): the access token of an integration. Counts can be kept the same.
 - **Shopify**: the same as above.
 - **Something else**: any site that can work with ShipStation as a custom store, or a page that your web person makes. [This page](website.md) has everything they need.
 
@@ -122,6 +124,32 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 - **Saved filters.** Set the filters, or search for something, and press **Save these filters**. They stand above the list with their count.
 - **Pick list.** Everything to fetch for the orders in the list, shelf by shelf. Tick it off on the PC or on a phone, or print it.
 - **Weights.** Pick orders of different kinds and press **Fill them in** to weigh them all in one go.
+
+## Orders you type in
+
+**New order** on the Orders page is for a call, a visit, or anything else that has to go out. Paste a whole address into the name box, and it sorts itself into the right fields. Add your parts by name or number, or type something that isn't on your list. The order is packed, shipped and counted like any other, and no store hears about it. **Change it** and **Delete it** work until it has a label.
+
+Tick **Keep this address for next time**, and the buyer stands in the address book. The next time they come up as soon as you start typing. The list is under **Settings, Orders and packing**.
+
+**Change the address**, beside an order from a store, sends that one order somewhere else. The store isn't told. If the buyer changes the address there later, theirs counts again.
+
+## One-tap choices
+
+A box, a service, a signature and cover under one name, like "Small, ground". Set them up with the link above the label's price. After that one press sets them all, for one order or for all that you picked.
+
+## Buyers
+
+Beside an order it says when that buyer ordered before. Press it to see all their orders, what they paid and what they usually buy. The three dots on the Orders page have **Buyers**, with everybody in one list, and **Save as a spreadsheet** for the orders that the list shows.
+
+**Block this buyer** puts their new orders on hold as they come in, with the reason beside them. It goes by the email, the street, or the name with the ZIP code. Nothing is cancelled, and the buyer isn't told.
+
+## The packing slip
+
+Under **Settings, Shipping, Packing slip**, with a picture of it that changes along. Add your logo and a message, show or hide prices, part numbers and shelf places, and pick label paper or a full sheet. Full sheets can go to another printer. The code on it brings the order up again when you scan it on the Orders page. The barcode with the tracking number on a label does too.
+
+## The keyboard
+
+Press **F1** for the list. All of them need Ctrl or an arrow key, so a scanner never sets one off.
 
 ## Rules
 
@@ -211,6 +239,10 @@ Fill in where you ship from under **Settings** first.
 - **A USB scale.** Plug it in and switch it on. Put a box on it, and the weight fills in by itself on the Pack page and beside an order. What you typed or saved before stays until you press **Use it**. When the same box is still on it at the next order, take it off first. The usual USB shipping scales work without a driver. One that only connects by Bluetooth doesn't.
 - **USPS pickup.** On the **Shipped** tab, under **Filter**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
 - **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
+
+## When something comes back
+
+Open the order under **Shipped** and press **It came back**. Say how many are still good and how many are no good, and why. The good ones are counted on the shelf again right away. **Change it** puts a mistake right, and the count follows. The money goes back to the buyer in the store itself.
 
 ## Sending a replacement
 
@@ -382,7 +414,9 @@ Drag the gap beside the side bar, or the one between two panels, to make them wi
 
 ## Colors
 
-Under **Settings, Look** you pick one color for light mode and one for dark mode. **Your own** has a slider, and a field for a code like #1b7044. The backgrounds stay gray. In the charts, every store keeps its own color.
+The app has two colors, and the backgrounds stay gray. The first is for buttons, where you are and what is done. The second is for what waits for you. The charts are made of the same two. Red only stands for something that went wrong.
+
+Each layout of the Pack page has a pair of its own, and picking a layout changes the whole app with it. To keep one pair whatever the layout, pick it under **Settings, Look**. **Your own** has two sliders for light mode and two for dark mode, and fields for codes like #1b7044.
 
 ## On a small computer
 
@@ -390,7 +424,7 @@ OpenShip is made to run on a computer with 2 slow processor cores and half a GB 
 
 ## Monitors and phone
 
-**Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
+**Scan a part** with a bar code scanner while you pack, and the app checks that it goes in this box. Scan a packing slip or a label, and the page goes to the group with that order. A part number, a UPC or your own SKU all work. When it is another part, the app says which one. You can also type the number.
 
 **Monitors** on the Pack page shows how your monitors stand. Press one and pick what goes on it: the board, the group on the table, what comes next, what is ready, printed or packed, how far you are, or what to say. Up to four things fit on one, side by side or stacked. An upright monitor stacks them by itself. **Size of words** and **Colors** are for that monitor alone. **Show the numbers** puts a big number on each one, so you know which is which. **Add a window** gives you one that you can drag anywhere. Move the mouse on such a screen to change it right there, F11 fills the monitor, and Esc goes back to a window.
 

@@ -25,7 +25,14 @@ const SETTINGS = [
   { key: 'coverOver', group: 'Shipping', sub: 'Labels', label: 'Cover orders from', help: 'Loss and damage, for what the buyer paid. 0 leaves it off. You can still pick it for one order.', type: 'number', min: 0, max: 10000, unit: 'dollars', start: '0', words: 'insurance insure' },
   { key: 'signOver', group: 'Shipping', sub: 'Labels', label: 'Ask for a signature from', help: '0 leaves it off.', type: 'number', min: 0, max: 10000, unit: 'dollars', start: '0' },
   { key: 'copies', group: 'Shipping', sub: 'Labels', label: 'Copies of each shipping label', type: 'number', min: 1, max: 5, start: '1' },
-  { key: 'slipToo', group: 'Shipping', sub: 'Labels', label: 'Print a packing slip with each label', type: 'switch', start: '0' },
+  // These stand together under "Packing slip", with a picture of it. slips.js has that.
+  { key: 'slipToo', group: 'Shipping', block: true, label: 'Print one with each label', type: 'switch', start: '0' },
+  { key: 'slipPaper', group: 'Shipping', block: true, label: 'Paper', type: 'choice', start: '', options: () => [['', 'Label paper, 4 × 6 in'], ['letter', 'Full sheet, 8½ × 11 in']], after: () => { draw(); return seeSlip(); } },
+  { key: 'slipPrinter', group: 'Shipping', block: true, label: 'Printer for full sheets', type: 'choice', start: '', options: () => [['', S.printers?.length ? 'The usual printer' : 'No printer found'], ...(S.printers || []).map(p => [p, p]), ['pdf', 'Save as PDF in Downloads']] },
+  { key: 'slipShop', group: 'Shipping', block: true, label: 'Name at the top', help: 'Empty means the name that your emails or labels have.', type: 'text', start: '', after: () => seeSlip() },
+  { key: 'slipPrices', group: 'Shipping', block: true, label: 'Prices', type: 'switch', start: '0' }, { key: 'slipNumbers', group: 'Shipping', block: true, label: 'Part numbers', type: 'switch', start: '1' },
+  { key: 'slipPlaces', group: 'Shipping', block: true, label: 'Shelf places', type: 'switch', start: '0' }, { key: 'slipCode', group: 'Shipping', block: true, label: 'Code to scan', type: 'switch', start: '1' },
+  { key: 'slipNote', group: 'Shipping', block: true, label: 'Message on the packing slip', type: 'text', start: '' },
   { key: 'fast', group: 'Shipping', sub: 'Postage', label: 'Postage to look for', type: 'choice', start: '0', words: 'speed', options: [['0', 'Cheapest'], ['1', 'Fastest']] },
   { key: 'prefer', group: 'Shipping', sub: 'Postage', label: 'Carrier to prefer', help: 'Picked first, as long as it doesn’t cost much more than the others.', type: 'choice', start: 'usps', words: 'carrier company usps ups fedex dhl postage', options: [['', 'Any carrier'], ...Object.entries(CARRIERS)], after: () => draw() },
   { key: 'preferUpTo', group: 'Shipping', sub: 'Postage', label: 'It may cost more than others by up to', help: 'For one label. When another carrier is cheaper by more than this, that one is picked.', type: 'money', none: 'Nothing', start: '50', when: () => pref('prefer') !== '', words: 'carrier prefer price' },
@@ -75,8 +82,8 @@ const SETTINGS = [
   { key: 'syncMinutes', group: 'Advanced', sub: 'Stores', label: 'Look for new orders every', unit: 'minutes', type: 'number', min: 2, max: 1440, start: '10', words: 'sync' },
   { key: 'stockKeep', group: 'Stores', label: 'Keep back from the stores', help: 'So the last ones of a part are never sold twice.', type: 'number', min: 0, max: 999, unit: 'of each part', start: '0', words: 'stock counts quantity buffer oversell' },
   { key: 'tell', group: 'Stores', label: 'Give stores the tracking number', help: 'As soon as a label is bought.', type: 'switch', start: '1' },
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
-  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'bigcommerce', 'magento', 'site', 'etsy', 'file'].map((k, n) => ({ key: `fee_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fees on orders from a file' : `Fees at ${STORE[k]}`, help: n ? '' : 'The part of each sale that the store and card company keep, as you know it from your statements. Only Reports use it.', type: 'percent', start: '', when: () => sells(k), words: 'percent fee charge commission reports' })),
+  ...['ebay', 'amazon', 'walmart', 'shopify', 'wix', 'godaddy', 'woo', 'squarespace', 'bigcommerce', 'magento', 'site', 'etsy', 'file'].map((k, n) => ({ key: `each_${k}`, group: 'Stores', block: 'Fees', label: k === 'file' ? 'Fixed fee on orders from a file' : `Fixed fee at ${STORE[k]}`, help: n ? '' : 'An amount for each order, on top of the part above. For example 0.30.', type: 'money', start: '', when: () => sells(k), words: 'fee charge fixed order reports cents' })),
   { key: 'keepDays', group: 'Advanced', sub: 'Stores', label: 'Remove buyers’ addresses after', help: 'Counted from the day an order ships.', unit: 'days', type: 'number', min: 1, max: 3650, start: '30', words: 'privacy delete' },
 
   { key: 'devicesTab', group: 'Devices', block: 'The side bar', label: 'Show Devices in the side bar', help: 'A page of its own for your phone, printers, scale and monitors.', type: 'switch', start: '0', words: 'tab page menu', after: () => draw() },
@@ -206,30 +213,35 @@ Object.assign(A, {
 
 // Colors
 
-// A small picture of the app in a scheme: words, a button and a chart.
-const small = s => `<span class="look" style="${inline(s)}"><span class="pl"><span class="wd"><u></u><u></u><b></b></span><span class="ct"><i></i><i></i><i></i><i></i></span></span></span>`;
-const lookTile = (c, s) => `<button class="scheme" data-scheme="${s.mode} ${s.id}" aria-pressed="${c[s.mode] === s.id}">${small(s)}<span class="cap">${esc(s.name)}</span></button>`;
+// A small picture of the app in two colors: words, a button and a chart.
+const small = (two, mode) => `<span class="look" style="${inline(two, mode)}"><span class="pl"><span class="wd"><u></u><u></u><b></b></span><span class="ct"><i></i><i></i><i></i><i></i></span></span></span>`;
+const lookTile = (c, id, name, sub = '') => `<button class="scheme" data-scheme="${id}" aria-pressed="${c.pair === id}">${small(pairOf(c, modeNow(c), id), modeNow(c))}<span class="cap">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+const layoutOf = c => c.layout === 'board' ? 'Board' : (LOOKS_.find(l => l[0] === c.layout) || LOOKS_[0])[1];
+const pairTiles = (c, own) => `<div class="schemes">${lookTile(c, '', 'Goes with the layout', `Now ${layoutOf(c)}`)}${PAIRS.map(p => lookTile(c, p.id, p.name)).join('')}${own ? lookTile(c, 'own', 'Your own') : ''}</div>`;
+const modeTabs = c => `<div class="tabs">${[['', `Match the ${HERE}`], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div>`;
 const HUES = 24;
-const ownRow = (c, mode) => c[mode] !== 'own' ? '' : `<div class="ownc"><label for="hue-${mode}">Color</label><input type="range" class="hue" id="hue-${mode}" data-hue="${mode}" min="0" max="359" value="${hueOf(c.mine[mode])}" style="--hues:${Array.from({ length: HUES }, (_, i) => { const x = ofHue(i * 360 / HUES, mode); return `${x} ${i * 100 / HUES}% ${(i + 1) * 100 / HUES}%`; }).join(',')};--now:${c.mine[mode]}"><input data-hexof="${mode}" aria-label="The color as a code" value="${c.mine[mode]}" maxlength="7" spellcheck="false" autocomplete="off"></div>`;
-const colorPanel = () => { const c = colors(); return `<div class="split wrap"><h3>Colors</h3><div class="tabs">${[['', `Match the ${HERE}`], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button data-look="${k}" aria-pressed="${c.look === k}">${t}</button>`).join('')}</div></div>
-  ${[['light', 'Light mode'], ['dark', 'Dark mode']].map(([m, t]) => `<h4 class="mode">${t}</h4><div class="schemes">${schemesOf(c, m).map(s => lookTile(c, s)).join('')}</div><div id="own-${m}">${ownRow(c, m)}</div>`).join('')}`; };
+const hueBar = mode => Array.from({ length: HUES }, (_, i) => { const x = ofHue(i * 360 / HUES, mode); return `${x} ${i * 100 / HUES}% ${(i + 1) * 100 / HUES}%`; }).join(',');
+const ownRow = (c, mode, n) => { const k = `${mode} ${n}`, v = c.mine[mode][n]; return `<div class="ownc"><label for="hue-${mode}${n}">${n ? 'Second' : 'First'}</label><input type="range" class="hue" id="hue-${mode}${n}" data-hue="${k}" min="0" max="359" value="${hueOf(v)}" style="--hues:${hueBar(mode)};--now:${v}"><input data-hexof="${k}" aria-label="The color as a code" value="${v}" maxlength="7" spellcheck="false" autocomplete="off"></div>`; };
+const colorPanel = () => { const c = colors(); return `<div class="split wrap"><h3>Colors</h3>${modeTabs(c)}</div>
+  <p class="dim sm" style="margin-top:4px">The first color is for buttons and what’s done. The second is for what waits for you.</p>${pairTiles(c, true)}
+  ${c.pair === 'own' ? `<div class="owns">${[['light', 'Light mode'], ['dark', 'Dark mode']].map(([m, t]) => `<div><h4 class="mode">${t}</h4>${ownRow(c, m, 0)}${ownRow(c, m, 1)}</div>`).join('')}</div>` : ''}`; };
 // Kept with the other settings, so that backups hold it, and close at hand for the big screen and for the next start.
 async function keepColors(c) { localStorage.colors = JSON.stringify(c); paint(); await setting('colors', localStorage.colors); }
 // One's own color shows while it is being moved, and is kept a moment after that.
 let keepSoon = 0;
-const myColor = (mode, v) => {
-  const c = colors(); c.mine[mode] = v; c[mode] = 'own';
+const myColor = (k, v) => {
+  const [mode, n] = k.split(' '), c = colors(); c.mine[mode][n] = v; c.pair = 'own';
   localStorage.colors = JSON.stringify(c); paint();
-  const t = document.querySelector(`[data-scheme="${mode} own"] .look`), code = document.querySelector(`[data-hexof="${mode}"]`), hue = $(`#hue-${mode}`);
-  if (t) t.outerHTML = small(schemeOf(c, mode));
+  const t = document.querySelector('[data-scheme="own"] .look'), code = document.querySelector(`[data-hexof="${k}"]`), hue = $(`#hue-${mode}${n}`);
+  if (t) t.outerHTML = small(pairOf(c, modeNow(c)), modeNow(c));
   if (code !== document.activeElement) code.value = v;
   if (hue !== document.activeElement) hue.value = hueOf(v);
   hue.style.setProperty('--now', v);
   clearTimeout(keepSoon); keepSoon = setTimeout(() => keepColors(c), 400);
 };
-document.addEventListener('change', e => { const m = e.target.dataset.hexof; if (m) e.target.value = colors().mine[m]; });
+document.addEventListener('change', e => { const [m, n] = (e.target.dataset.hexof || '').split(' '); if (m) e.target.value = colors().mine[m][n]; });
 Object.assign(A, {
   async look(k) { await keepColors({ ...colors(), look: k }); draw(); },
-  async scheme(v) { const [mode, id] = v.split(' '); await keepColors({ ...colors(), [mode]: id }); draw(); },
+  async scheme(id) { await keepColors({ ...colors(), pair: id }); draw(); },
 });
 

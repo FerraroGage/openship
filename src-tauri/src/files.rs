@@ -228,7 +228,7 @@ const STATES: [(&str, &str); 52] = [
     ("south carolina", "SC"), ("south dakota", "SD"), ("tennessee", "TN"), ("texas", "TX"), ("utah", "UT"), ("vermont", "VT"), ("virginia", "VA"), ("washington", "WA"),
     ("west virginia", "WV"), ("wisconsin", "WI"), ("wyoming", "WY"), ("puerto rico", "PR"),
 ];
-fn state(s: String) -> String {
+pub fn state(s: String) -> String {
     STATES.iter().find(|x| x.0 == s.to_lowercase()).map_or(s, |x| x.1.into())
 }
 

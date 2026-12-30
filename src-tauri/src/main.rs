@@ -6,8 +6,10 @@
 pub mod alone;
 #[cfg_attr(feature = "alone", path = "alone/afar.rs")]
 mod afar;
+mod blocked;
 mod carriers;
 mod cartons;
+mod carts;
 mod crew;
 mod customs;
 mod aloud;
@@ -34,6 +36,7 @@ mod origins;
 mod pack;
 mod parcels;
 mod doors;
+mod hand;
 mod phone;
 mod photos;
 mod pickup;
@@ -42,10 +45,12 @@ mod practice;
 mod printer;
 mod remote;
 mod resends;
+mod returns;
 mod rules;
 mod shelf;
 mod since;
 mod sites;
+mod slips;
 #[cfg(not(feature = "alone"))]
 mod slim;
 #[cfg_attr(feature = "alone", path = "alone/scale.rs")]
@@ -572,13 +577,18 @@ fn buy(app: AppHandle, s: St, quote: u64) -> Out<Bill> {
 
 /// Prints 4 x 6 in pages. Without a printer they are kept as a PDF, so that nothing that was paid for gets lost.
 pub fn print_ship(app: &AppHandle, pages: &[Vec<Op>], what: &str) -> Result<()> {
+    print_on(app, pages, labels::SHIP, "shipPrinter", what)
+}
+
+/// Prints pages of one size on the printer that a setting names. Without one, on the usual printer.
+pub fn print_on(app: &AppHandle, pages: &[Vec<Op>], paper: (f64, f64), which: &str, what: &str) -> Result<()> {
     let s = app.state::<App>();
     let all = printer::list();
-    let want = s.with(|d| d.settings())?.remove("shipPrinter").unwrap_or_default();
+    let want = s.with(|d| d.settings())?.remove(which).unwrap_or_default();
     if want == "pdf" || all.is_empty() {
         let dir = app.path().download_dir().unwrap_or_else(|_| s.dir.clone());
         let file = dir.join(format!("{what} {}.pdf", Local::now().format("%Y-%m-%d %H%M%S")));
-        std::fs::write(&file, labels::pdf_of(labels::SHIP, pages)?)?;
+        std::fs::write(&file, labels::pdf_of(paper, pages)?)?;
         let _ = app.emit("saved", file.to_string_lossy());
         return Ok(());
     }
@@ -587,12 +597,12 @@ pub fn print_ship(app: &AppHandle, pages: &[Vec<Op>], what: &str) -> Result<()> 
         bail!("The printer {printer} isn't there any more. Pick one under Settings.");
     }
     #[cfg(windows)]
-    return printer::print(pages, labels::SHIP, &printer);
+    return printer::print(pages, paper, &printer);
     #[cfg(not(windows))]
     {
         let file = s.dir.join("print.pdf");
-        std::fs::write(&file, labels::pdf_of(labels::SHIP, pages)?)?;
-        printer::print(&file, labels::SHIP, &printer)
+        std::fs::write(&file, labels::pdf_of(paper, pages)?)?;
+        printer::print(&file, paper, &printer)
     }
 }
 
@@ -608,7 +618,7 @@ fn slips(app: AppHandle, s: St, ids: Vec<i64>) -> Out<()> {
         let _ = app.emit("pretend-print", ids);
         return Ok(());
     }
-    say(print_ship(&app, &all.iter().map(labels::slip).collect::<Vec<_>>(), "Packing slips"))
+    say(slips::print(&app, &all))
 }
 
 /// The parts to fetch for these orders, on paper of the label's size.
@@ -1052,7 +1062,7 @@ macro_rules! handler {
             start, items, add, save, raise, trash, rename_place, undo, history, set, pick_sheet, import, export, ebay, ebay_begin, ebay_finish, etsy_begin, etsy_finish, ebay_send, preview, save_labels,
             printers, print, moving::move_take, moving::move_out, moving::move_back, backups, restore, open_page, check_update, install_update, stores_now, store_link, store_unlink, sync, orders_now, since::orders_since, hold, order_note, order_why, parcel, carton,
             mark_shipped, mockup, phone_voice, phone_allow, import_orders, price, buy, reprint, slips, postage, postage_link, postage_unlink, pack_view, pack_start, pack_end, pack_do, pack_jump, pack_type, pack_scan, voices,
-            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, pick_print, origins::order_from, serials::serial_set, resends::resend, resends::resend_drop, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
+            voice_fetch, voice_stop, voice_on, voice_off, voice_try, helper_now, helper_link, helper_pick, helper_unlink, phone_on, phone_off, phone_now, phone_let, screens::screens_now, pick_print, origins::order_from, serials::serial_set, blocked::block, blocked::unblock, hand::hand_make, hand::hand_drop, hand::order_to, hand::known_drop, slips::slip_look, slips::slip_logo, slips::slip_logo_there, resends::resend, resends::resend_drop, returns::came_back, books::books_now, books::books_file, books::books_undo, pickup::pickup_now, pickup::pickup_ask, scale::scale_now, rules::rule_try, rules::rules_run, shelf::stock_in, shelf::stock_counted, shelf::buys_now, shelf::buy_add, shelf::buy_end, shelf::kit_set, sites::site_kind, mail::mail_now, mail::mail_link, mail::mail_unlink, mail::mail_auto, mail::mail_page, mail::mail_words, mail::mail_send, mail::mail_try, front::fronts, front::front_put, front::front_forget, front::front_open, front::front_ask, front::front_auto, front::front_ready, inbox::inbox_now, inbox::inbox_on, inbox::inbox_off, inbox::inbox_look, inbox::letters_read, inbox::letters_seen, inbox::letters_away, inbox::letter_send, inbox::letter_pictures, inbox::letter_file, news::news_now, news::news_save, news::news_live, news::news_drop, news::news_try, news::people_now, news::people_add, news::people_from, news::people_off, crew::crew_now, crew::crew_in, crew::crew_out, crew::crew_keep, crew::crew_drop, customs::customs_start, customs::customs_keep, extras::order_extra, extras::label_cancel, extras::back_price, extras::back_buy, extras::back_out, extras::price_guess, extras::form_waits, extras::day_form, boxes::box_join, boxes::box_part, boxes::box_split, boxes::box_unsplit, boxes::order_tag, boxes::tag_gone, stock::stock_now, stock::stock_look, stock::stock_send, stock::stock_off, stock::stock_parts, screens::screen_open, screens::screens_point,
             photo, line_photo, photo_find, photo_pick, photo_drop, icon,
             parcels::track_now, parcels::track_page, parcels::track_number, parcels::address_decide, parcels::usps_prices, parcels::pick_rate, parcels::carriers_now, parcels::carrier_link, parcels::carrier_unlink,
             voice_more, voice_file, voice_drop, voice_link, voice_unlink, voice_search, voice_keep,

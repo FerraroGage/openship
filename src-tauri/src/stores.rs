@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const ALL: [(&str, &str); 10] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), ("etsy", "Etsy"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4]];
+pub const ALL: [(&str, &str); 12] = [("shopify", "Shopify"), ("ebay", "eBay"), ("walmart", "Walmart"), ("amazon", "Amazon"), ("etsy", "Etsy"), sites::ALL[0], sites::ALL[1], sites::ALL[2], sites::ALL[3], sites::ALL[4], sites::ALL[5], sites::ALL[6]];
 
 pub fn name(store: &str) -> &str {
     ALL.iter().find(|s| s.0 == store).map_or(if store == "sample" { "Sample" } else { "File" }, |s| s.1)

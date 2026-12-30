@@ -2,7 +2,7 @@
 //! and by printer.rs straight onto the paper on Windows.
 
 use crate::db::Item;
-use crate::orders::{number_of, Line, Order};
+use crate::orders::{Line, Order};
 use anyhow::{bail, Context, Result};
 use qrcode::{EcLevel, QrCode};
 use serde::Deserialize;
@@ -53,7 +53,7 @@ const W: [u16; 95] = [
     280, 389, 584,
 ];
 
-fn width(s: &str, size: f64, f: Font) -> f64 {
+pub fn width(s: &str, size: f64, f: Font) -> f64 {
     s.chars()
         .map(|c| match (f, c) {
             (Font::Mono, _) => 600.0,
@@ -66,7 +66,7 @@ fn width(s: &str, size: f64, f: Font) -> f64 {
 }
 
 /// Cuts text to at most `lines` lines, with three dots where something is left out.
-fn wrap(s: &str, room: f64, size: f64, f: Font, lines: usize) -> Vec<String> {
+pub fn wrap(s: &str, room: f64, size: f64, f: Font, lines: usize) -> Vec<String> {
     let mut out: Vec<String> = vec![String::new()];
     let mut words: Vec<&str> = s.split_whitespace().rev().collect();
     while let Some(w) = words.pop() {
@@ -165,7 +165,7 @@ fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-fn draw_svg(out: &mut String, ops: &[Op]) {
+pub fn draw_svg(out: &mut String, ops: &[Op]) {
     let mut d = String::new();
     for o in ops {
         match o {
@@ -290,8 +290,8 @@ pub fn pdf_of((w, h): (f64, f64), pages: &[Vec<Op>]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// What a carrier sent, turned upright and kept inside the paper.
-pub fn picture(png: &[u8]) -> Result<Picture> {
+/// A picture as shades of grey.
+pub fn grey(png: &[u8]) -> Result<Picture> {
     let mut d = png::Decoder::new(std::io::Cursor::new(png));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = d.read_info().context("The label isn't a picture that can be printed.")?;
@@ -311,6 +311,12 @@ pub fn picture(png: &[u8]) -> Result<Picture> {
             ((g * a + 255 * (255 - a)) / 255) as u8
         })
         .collect();
+    Ok(Picture { wide: w, high: h, grey })
+}
+
+/// What a carrier sent, turned upright and kept inside the paper.
+pub fn picture(png: &[u8]) -> Result<Picture> {
+    let Picture { wide: w, high: h, grey } = grey(png)?;
     if w <= h {
         return Ok(Picture { wide: w, high: h, grey });
     }
@@ -356,44 +362,6 @@ pub fn practice(o: &Order) -> Vec<Op> {
         y += 17.0;
     }
     text(&mut ops, h - 20.0, 9.0, Font::Plain, "Printed by OpenShip to try out your printer.");
-    ops
-}
-
-/// What goes in the box, for the buyer.
-pub fn slip(o: &Order) -> Vec<Op> {
-    let (w, h) = SHIP;
-    let mut ops = vec![];
-    let mut y = 36.0;
-    for l in wrap(&format!("Order {}", o.no), w - 36.0, 18.0, Font::Bold, 1) {
-        ops.push(Op::Text(18.0, y, 18.0, Font::Bold, l));
-    }
-    y += 20.0;
-    ops.push(Op::Text(18.0, y, 11.0, Font::Plain, wrap(&format!("For {}", o.to.name), w - 36.0, 11.0, Font::Plain, 1).remove(0)));
-    y += 14.0;
-    ops.push(Op::Dot(18.0, y, w - 36.0, 1.0));
-    for (n, l) in o.lines.iter().enumerate() {
-        if y > h - 60.0 {
-            ops.push(Op::Text(18.0, y + 18.0, 10.0, Font::Plain, format!("And {} more.", o.lines.len() - n)));
-            break;
-        }
-        y += 18.0;
-        ops.push(Op::Text(18.0, y, 12.0, Font::Bold, l.count.to_string()));
-        for (k, t) in wrap(&l.name, w - 76.0, 12.0, Font::Bold, 2).into_iter().enumerate() {
-            y += if k > 0 { 14.0 } else { 0.0 };
-            ops.push(Op::Text(50.0, y, 12.0, Font::Bold, t));
-        }
-        for t in wrap(&[l.options.as_str(), &number_of(l)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "), w - 76.0, 9.5, Font::Plain, 1).into_iter().filter(|t| !t.is_empty()) {
-            y += 13.0;
-            ops.push(Op::Text(50.0, y, 9.5, Font::Plain, t));
-        }
-        // Once for each part, also when two lines hold the same one.
-        let mine = |item: i64| item != 0 && (l.item == item || l.inside.iter().any(|p| p.item == item)) && !o.lines[..n].iter().any(|b| b.item == item || b.inside.iter().any(|p| p.item == item));
-        let nos: Vec<&str> = o.serials.iter().filter(|s| mine(s.item)).map(|s| s.no.as_str()).collect();
-        for t in wrap(&format!("Serial no. {}", nos.join(", ")), w - 76.0, 9.5, Font::Plain, 3).into_iter().filter(|_| !nos.is_empty()) {
-            y += 13.0;
-            ops.push(Op::Text(50.0, y, 9.5, Font::Plain, t));
-        }
-    }
     ops
 }
 
@@ -548,7 +516,7 @@ mod tests {
     }
 
     #[test]
-    fn slips_and_practice_labels_stay_on_the_paper() {
+    fn lists_and_practice_labels_stay_on_the_paper() {
         let mut o = Order { no: "112-3456789-1234567".into(), ..Default::default() };
         o.to = crate::orders::Address { name: "W".repeat(60), street1: "M".repeat(80), city: "x".repeat(50), ..Default::default() };
         o.lines = (0..40).map(|_| crate::orders::Line { name: "Extraordinarily long name of a thing, and more ".repeat(3), count: 100, options: "Blue".into(), ..Default::default() }).collect();
@@ -561,7 +529,7 @@ mod tests {
         let long = picks(&[every]);
         assert!(long.len() > 3);
         assert!(long[0].iter().any(|op| matches!(op, Op::Text(.., t) if t.starts_with("Aisle 1,"))) && !long[0].iter().any(|op| matches!(op, Op::Text(.., t) if t.starts_with("Aisle 10,"))));
-        for ops in [practice(&o), slip(&o)].into_iter().chain(many).chain(long) {
+        for ops in [practice(&o)].into_iter().chain(many).chain(long) {
             for op in ops {
                 if let Op::Text(x, y, s, f, t) = op {
                     assert!(x + width(&t, s, f) <= SHIP.0 - 10.0 && y > s && y < SHIP.1 - 8.0, "{t} at {x} {y}");

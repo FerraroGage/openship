@@ -27,7 +27,7 @@ main{height:100vh;display:grid;gap:10px;padding:10px;grid-template-columns:minma
 .words{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;min-height:0}.words li{font-size:calc(27px*var(--u));line-height:1.25}.words b{font-weight:650}.words span{font-size:calc(20px*var(--u));margin-left:calc(10px*var(--u))}.tall .words span{display:block;margin:0}
 /* The bar for setting it up */
 #bar{position:fixed;inset:0 0 auto;display:flex;flex-direction:row;align-items:center;overflow:visible;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;padding:10px 12px;background:var(--bg);box-shadow:0 2px 14px rgb(0 0 0/.18);transform:translateY(-105%);transition:transform .18s ease-in-out;z-index:5}.near #bar,#bar:focus-within{transform:none}
-#bar:empty{display:none}#bar div{display:flex;flex-wrap:wrap;gap:5px}#bar button{width:auto;min-height:36px;padding:0 12px;border-radius:9px;font-size:14.5px;font-weight:500;border:1px solid var(--line)}#bar [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#bar:empty{display:none}#bar div{display:flex;flex-wrap:wrap;gap:5px}#bar button{width:auto;min-height:36px;padding:0 12px;border-radius:9px;font-size:14.5px;font-weight:500;border:1px solid var(--line)}#bar [aria-pressed=true]{background:var(--one);border-color:var(--one);color:var(--onbtn)}
 body:not(.near){cursor:none}
 .point{font-size:70vh;line-height:100vh;text-align:center;font-weight:700;letter-spacing:-.05em;margin:0}main:has(.point){padding:0;background:var(--mark);color:var(--onmark)}
 /* The board on an upright screen: the columns go above each other */

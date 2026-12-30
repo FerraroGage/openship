@@ -1,9 +1,9 @@
-"""Pretends to be the websites that OpenShip links to: Wix, GoDaddy, WooCommerce, Squarespace, and a cart that speaks
+"""Pretends to be the websites that OpenShip links to: Wix, GoDaddy, WooCommerce, Squarespace, BigCommerce, Magento, and a cart that speaks
 ShipStation's list of orders. Each has an order to ship, one that isn't paid, and answers the way its guide says."""
 import base64, html, re
 
 NEW = "00000000-0000-0000-0000-000000000000"
-kept = {"wix": {"id": "wi1", "revision": "3", "quantity": 9}, "woo": {"11": 9, "12/21": 4}, "squarespace": {"sv1": 9}, "told": {}, "up": {}, "photos": [], "bay": {}}
+kept = {"wix": {"id": "wi1", "revision": "3", "quantity": 9}, "woo": {"11": 9, "12/21": 4}, "squarespace": {"sv1": 9}, "bigcommerce": {"41": 9, "42/7": 4}, "magento": {}, "told": {}, "up": {}, "photos": [], "bay": {}}
 
 
 def shop(web, path, b, here):
@@ -216,6 +216,63 @@ def answer(who, web, how, path, q, b, part, at, here):
             kept["woo"][f"{m[1]}/{m[2]}" if m[2] else m[1]] = b["stock_quantity"]
             return give({"id": 1})
         return give({"message": "No route"}, 404)
+    if who == "bigcommerce":
+        if head.get("X-Auth-Token", head.get("X-Auth-token")) != "bc-good":
+            return give([{"status": 401, "message": "The required permissions are missing."}], 401)
+        if not path.startswith("/stores/ab12cd/"):
+            return give(b"", 404)
+        path = path.removeprefix("/stores/ab12cd/")
+        if path == "v2/orders":
+            who_ = {"first_name": "Bea", "last_name": "Commerce", "company": "", "email": "bea@example.com", "phone": "5550107"}
+            one = lambda n, st: {"id": n, "status_id": 2 if any(x[0] == str(n) for x in told) else st, "date_created": "Wed, 30 Dec 2026 01:00:00 +0000", "total_inc_tax": f"{price * 2:.4f}", "refunded_amount": "0.0000", "billing_address": who_}
+            return give([one(700, 0), one(701, 11), one(702, 7)]) if q.get("page", ["1"]) == ["1"] else give(b"", 204)
+        if m := re.fullmatch(r"v2/orders/(\d+)/products", path):
+            return give([{"id": 81, "order_address_id": 91, "product_id": 41, "sku": sku, "name": name, "type": "physical", "quantity": 2, "quantity_shipped": 0, "quantity_refunded": 0, "price_inc_tax": str(price), "product_options": [{"display_name": "Side", "display_value": "Right"}]}, {"id": 82, "order_address_id": 91, "name": "Manual", "type": "digital", "quantity": 1}])
+        if m := re.fullmatch(r"v2/orders/(\d+)/shipping_addresses", path):
+            return give([{"id": 91, "first_name": "Bea", "last_name": "Commerce", "company": "", "street_1": "60 Cart Way", "street_2": "", "city": "Boise", "state": "Idaho", "zip": "83702", "country_iso2": "US", "phone": "", "shipping_method": "Flat Rate"}])
+        if m := re.fullmatch(r"v2/orders/(\d+)/shipments", path):
+            if how == "GET":
+                return give([{"tracking_number": x[1]} for x in told if x[0] == m[1]]) if any(x[0] == m[1] for x in told) else give(b"", 204)
+            told.append((m[1], b["tracking_number"], b["shipping_provider"], b["order_address_id"], b["items"]))
+            return give({"id": 1}, 201)
+        if path == "v3/inventory/locations":
+            return give({"data": [{"id": 1, "enabled": True}]})
+        have = kept["bigcommerce"]
+        if path == "v3/catalog/products":
+            return give({"data": [{"id": 41, "name": name, "sku": sku, "inventory_tracking": "product", "inventory_level": have["41"], "variants": [{"id": 1, "sku": sku, "option_values": []}]}, {"id": 42, "name": "Hose", "sku": "", "inventory_tracking": "variant", "inventory_level": 4, "variants": [{"id": 7, "sku": "279838", "inventory_level": have["42/7"], "option_values": [{"label": "4 ft"}]}]}], "meta": {"pagination": {"total_pages": 1}}})
+        if m := re.fullmatch(r"v3/catalog/products/(\d+)(?:/variants/(\d+))?", path):
+            have[f"{m[1]}/{m[2]}" if m[2] else m[1]] = b["inventory_level"]
+            return give({"data": {}})
+        return give({"status": 404, "title": "Not found"}, 404)
+    if who == "magento":
+        if auth != "Bearer mg-good":
+            return give({"message": "The consumer isn't authorized to access %resources.", "parameters": {"resources": "Magento_Sales::sales"}}, 401)
+        path = path.removeprefix("/rest/V1/")
+        find = {k: v[0] for k, v in q.items()}
+        have = kept["magento"]
+        if path == "orders":
+            assert find.get("searchCriteria[filter_groups][0][filters][0][field]", "updated_at") == "updated_at", find
+            to = {"firstname": "Mag", "lastname": "Ento", "company": None, "street": ["70 Store St", "Apt 3"], "city": "Reno", "region": "Nevada", "region_code": "NV", "postcode": "89501", "country_id": "US", "telephone": "5550108"}
+            one = lambda n, st: {"entity_id": n, "increment_id": f"{n:09}", "state": "complete" if any(x[0] == str(n) for x in told) else st, "created_at": "2026-12-30 01:00:00", "grand_total": price * 2, "customer_email": "mag@example.com", "shipping_description": "Flat Rate - Fixed", "billing_address": to,
+                "items": [{"item_id": n * 10, "sku": sku, "name": name, "product_type": "configurable", "qty_ordered": 2, "price": price, "product_option": {"extension_attributes": {"custom_options": [{"option_id": "1", "option_value": "Blue"}]}}}, {"item_id": n * 10 + 1, "parent_item_id": n * 10, "sku": sku, "name": name, "qty_ordered": 2, "price": 0}],
+                "extension_attributes": {"shipping_assignments": [{"shipping": {"address": to, "method": "flatrate_flatrate"}}]}}
+            # Past the last page it sends the last one again.
+            return give({"items": [one(801, "processing"), one(802, "new")], "total_count": 2})
+        if path == "shipments":
+            return give({"items": [{"tracks": [{"track_number": x[1]}]} for x in told if x[0] == find["searchCriteria[filter_groups][0][filters][0][value]"]], "total_count": 0})
+        if m := re.fullmatch(r"order/(\d+)/ship", path):
+            told.append((m[1], b["tracks"][0]["track_number"], b["tracks"][0]["carrier_code"], b["notify"], b.get("items")))
+            return give(b'"5"')
+        if path == "products":
+            return give({"items": [{"sku": sku, "name": name}, {"sku": "279838", "name": "Hose"}], "total_count": 2})
+        if path == "inventory/source-items":
+            if how == "POST":
+                for i in b["sourceItems"]:
+                    assert i["source_code"] == "default" and i["status"] == (1 if i["quantity"] else 0), i
+                    have[i["sku"]] = i["quantity"]
+                return give([])
+            return give({"items": [{"sku": sku, "source_code": "default", "quantity": have.get(sku, 9)}, {"sku": "279838", "source_code": "default", "quantity": 4}, {"sku": "279838", "source_code": "east", "quantity": 1}], "total_count": 3})
+        return give({"message": "Request does not match any route."}, 404)
     if who == "squarespace":
         if auth != "Bearer sq-good" or not head.get("User-Agent"):
             return give({"message": "You are not authorized."}, 401)

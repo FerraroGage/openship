@@ -306,6 +306,8 @@ class Web(BaseHTTPRequestHandler):
     def godaddy(self, *a): standins_sites.answer("godaddy", self, *a, BIN, at, HERE)
     def woo(self, *a): standins_sites.answer("woo", self, *a, BIN, at, HERE)
     def squarespace(self, *a): standins_sites.answer("squarespace", self, *a, BIN, at, HERE)
+    def bigcommerce(self, *a): standins_sites.answer("bigcommerce", self, *a, BIN, at, HERE)
+    def magento(self, *a): standins_sites.answer("magento", self, *a, BIN, at, HERE)
     def site(self, *a): standins_sites.answer("site", self, *a, BIN, at, HERE)
     def page(self, *a): standins_sites.answer("page", self, *a, BIN, at, HERE)
     # Voices, in a file of their own.

@@ -16,12 +16,36 @@ const goOn = () => { const now = performance.now(); going_ = going_.filter(u => 
 const placeKey = () => [S.view, S.view === 'set' ? S.sq ? 'q' : S.part : '', S.view === 'part' ? S.item : ''].join('|');
 let wasPlace = '', wasDialog = '', wasGroup = '', wasPanel = '', wasNav = null;
 const farNow = () => new Map([...document.querySelectorAll('.farbar i,#gotbar')].map((e, n) => [e.id || `far${n}`, e.style.width]));
+// Rows of a list keep their place in the eye. When one comes, goes or moves up, the others slide to where they now stand,
+// and a new one fades in. Another list altogether comes in as a whole. Only rows in sight are looked at.
+const ROWS_ = 'tr[data-o],tr[data-i]', rowId = e => e.dataset.o ? `o${e.dataset.o}` : `i${e.dataset.i}`;
+const rowsNow = () => { const m = new Map(); for (const e of document.querySelectorAll(ROWS_)) { const t = e.getBoundingClientRect().top; if (t > innerHeight) break; if (t > -80) m.set(rowId(e), t); } return m; };
+const listNow = () => S.view === 'orders' ? `${nowList()}|${pref('orderSort')}|${pref('orderView')}|${pref('groupOrders')}` : `${S.view}|${S.q}|${Object.values(S.by || {})}|${S.sort || ''}`;
+let wasList = '';
+const slideRows = had => {
+  const list = listNow(), same = list === wasList; wasList = list;
+  if (!had?.size) return;
+  const now = [...document.querySelectorAll(ROWS_)].slice(0, 120);
+  if (!same) { if (!document.activeElement?.matches('input[type=search]')) glide(now[0]?.parentElement, { opacity: .25 }, { opacity: 1 }, 180); return; }
+  const first = now.slice(0, had.size).map(rowId).join(), before = [...had.keys()].join();
+  if (first === before) return;
+  for (const e of now) {
+    const at = e.getBoundingClientRect().top; if (at > innerHeight) break;
+    const from = had.get(rowId(e));
+    if (from == null) { if (at > -80) glide(e, { opacity: 0 }, { opacity: 1 }, 260); } else if (Math.abs(from - at) > 1) glide(e, { transform: `translateY(${from - at}px)` }, { transform: 'none' }, 240);
+  }
+};
 draw = (plain => () => {
   document.body.classList.toggle('still', still());
   const old = $('#dlg').firstElementChild, had = farNow(), nowDialog = S.dialog?.kind || '';
   // The window that closes stays for a moment to fade, as a picture of itself that can't be pressed.
+  const hadRows = !still() && ['orders', 'items'].includes(S.view) && placeKey() === wasPlace ? rowsNow() : null, tall = nowDialog && nowDialog === wasDialog && !still() ? old?.querySelector('.dlg')?.offsetHeight : 0, bars = !!$('.otools');
   const ghost = old && !nowDialog && !still() ? old.cloneNode(true) : null;
   plain();
+  slideRows(hadRows);
+  // A window that gets more in it grows, and the row of filters opens.
+  if (tall) { const d = $('#dlg .dlg'), now = d?.offsetHeight; if (now && Math.abs(now - tall) > 6) { const a = glide(d, { height: `${tall}px`, overflow: 'hidden' }, { height: `${now}px`, overflow: 'hidden' }, 200); if (a) d.style.boxSizing = 'border-box'; } }
+  if (!bars && placeKey() === wasPlace) glide($('.otools'), { opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }, 200);
   if (!document.body.classList.contains('sizing')) applySizes();
   gripsIn();
   goOn();

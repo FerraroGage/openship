@@ -56,7 +56,7 @@ const inBoxes = s => s.boxes.length > 1 ? `<p class="each">In each of ${s.boxes.
 const placeTag = p => p ? `<span class="p">${esc(p)}</span>` : '';
 const SEE = {
   '': (r, s) => `<div class="titled"><h2 class="x">${title(s)}</h2>${boxTag(s)}</div>${scanLine(s)}${things(s)}${serialPack(s)}${weighRow(s)}${whoRow(s)}`,
-  big: (r, s) => `${scanLine(s)}${inBoxes(s)}<ul class="hugely${s.things.length > 2 ? ' many' : ''}">${theseThings(s).map(t => `<li><b class="n${scanOf(s).right.has(t.id) ? ' ok' : ''}">${t.count}</b><div><strong class="text">${esc(t.no || t.name)}</strong>${t.no ? `<span>${esc(t.name)}</span>` : ''}${t.options ? `<span>${esc(t.options)}</span>` : ''}</div>${placeTag(t.place)}</li>`).join('')}</ul>${boxTag(s, 'wide')}${serialPack(s)}${weighRow(s)}`,
+  big: (r, s) => `${scanLine(s)}${inBoxes(s)}<ul class="hugely${s.things.length > 2 ? ' many' : ''}">${theseThings(s).map(t => `<li><b class="n${scanOf(s).right.has(t.id) ? ' ok' : ''}">${t.count}</b><div><strong class="text" style="--n:${Math.max(8, (t.no || t.name).length)}">${esc(t.no || t.name)}</strong>${t.no ? `<span>${esc(t.name)}</span>` : ''}${t.options ? `<span>${esc(t.options)}</span>` : ''}</div>${placeTag(t.place)}</li>`).join('')}</ul>${boxTag(s, 'wide')}${serialPack(s)}${weighRow(s)}`,
   photo: (r, s) => { const one = s.things.length === 1, cap = (t, k) => { const no = t.partNo || itemOf(s, t)?.partNo || t.sku; return `<figcaption><b class="n${isRight(s, k) ? ' ok' : ''}">${t.count}</b><div>${no ? `<strong class="text">${esc(no)}</strong>` : ''}<span>${esc(t.name)}</span>${t.options ? `<span>${esc(t.options)}</span>` : ''}${t.inside?.length ? `<span class="dim">${t.inside.map(p => `${p.count * t.count} × ${esc(p.partNo || p.name)}`).join(', ')}</span>` : ''}${placeTag(t.place)}</div></figcaption>`; };
     return one ? `${scanLine(s)}<div class="shot1">${thingPic(s, 0, 'xl')}<div>${inBoxes(s)}${cap(s.things[0], 0)}${boxTag(s)}${weighRow(s)}</div></div>${serialPack(s)}` : `${scanLine(s)}${inBoxes(s)}<div class="shots">${s.things.map((t, k) => `<figure>${thingPic(s, k, 'xl')}${cap(t, k)}</figure>`).join('')}</div><div class="boxrow">${boxTag(s)}<div>${weighRow(s)}</div></div>${serialPack(s)}`; },
   steps: (r, s) => { const got = toScan(s).every(x => scanOf(s).right.has(x.id)), out = ['printed', 'practice'].includes(s.labels), step = (n, t, done, html) => `<li${done ? ' class="done"' : ''}><header><i>${done ? icon('check') : n}</i><h3>${t}</h3></header>${html}</li>`;
@@ -78,6 +78,7 @@ Object.assign(A, {
   async packlook(k) {
     const all = [setting('packShows', k === 'board' ? 'board' : '')];
     if (k !== 'board') all.push(setting('packLook', k));
+    all.push(keepColors({ ...colors(), layout: k }));
     draw(); await Promise.all(all);
   },
   boxfor(key) { S.dialog = { kind: 'carton', key, typed: {}, bad: '' }; draw(); },

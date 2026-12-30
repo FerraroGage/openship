@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SITES: [(&str, &str); 11] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com"), ("wix", "www.wix.com"), ("godaddy", "www.godaddy.com"), ("woo", "woocommerce.com"), ("squarespace", "www.squarespace.com")];
+const SITES: [(&str, &str); 13] = [("usps", "www.usps.com"), ("shopify", "www.shopify.com"), ("ebay", "www.ebay.com"), ("walmart", "www.walmart.com"), ("amazon", "www.amazon.com"), ("etsy", "www.etsy.com"), ("shippo", "goshippo.com"), ("wix", "www.wix.com"), ("godaddy", "www.godaddy.com"), ("woo", "woocommerce.com"), ("squarespace", "www.squarespace.com"), ("bigcommerce", "www.bigcommerce.com"), ("magento", "business.adobe.com")];
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
 /// One look at a time for each of them.
