@@ -39,7 +39,7 @@ try:
     a.js("return invoke('store_link',{store:'shopify',typed:{shop:'my-shop',id:'i',secret:'s'}}).then(relink).then(()=>invoke('sync')).then(getOrders).then(()=>{A.view('orders')})")
     got = lambda no: a.js("const o=S.orders.find(o=>o.no===arguments[0]);return o&&[o.status,o.note,o.tags,o.extra]", no)
     wait("the kit", lambda: got("#1003"))
-    eq("the kit waits, tagged and covered", got("#1003"), ["hold", "Ask Bob", ["Kit"], {"cover": 1900, "sign": ""}])
+    eq("the kit waits, tagged and covered", got("#1003"), ["hold", "Ask Bob", ["Kit"], {"cover": 1900, "sign": "", "by": ""}])
     eq("the others are as they were", got("#1001"), ["ready", "", [], None])
     # A person decides otherwise, and that stands until the rules are run again
     a.js("return invoke('hold',{ids:[S.orders.find(o=>o.no==='#1003').id],hold:false}).then(()=>invoke('sync')).then(getOrders)")

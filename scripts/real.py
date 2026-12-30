@@ -405,7 +405,7 @@ try:
         # Pasting the right one connects by itself.
         a.js("const e=document.querySelector('#fishkey');e.focus();e.value='standin-key-long-enough';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))")
         found = lambda: a.js("return [...document.querySelectorAll('[data-fishpick] b')].map(b=>b.innerText)")
-        eq("the first voices come by themselves", wait("the first voices", found), ["Calm reader", "Slow reader", "Bad reader", "Warm storyteller"])
+        eq("the first voices come by themselves", wait("the first voices", found), ["Bad reader", "Warm storyteller", "Calm reader", "Slow reader"])
         a.click("[data-fishwho=woman]")
         wait("the women", lambda: found() == ["Bad reader", "Warm storyteller"])
         a.js("const e=document.querySelector('#fishq');e.value='calm';e.dispatchEvent(new Event('input',{bubbles:true}))")
@@ -421,7 +421,7 @@ try:
         eq("both are kept", a.js("return S.voices.groups.find(g=>g.id==='fish').voices.map(v=>v.name)"), ["Calm reader", "Warm storyteller"])
         # One that is slow to begin is waited for, and one that doesn't work says why.
         a.click("[data-fishwho='']")
-        wait("all of them", lambda: a.js("return [...document.querySelectorAll('[data-playvoice] ~ [data-fishpick] b')].map(b=>b.innerText).join()") == "Slow reader,Bad reader")
+        wait("all of them", lambda: a.js("return [...document.querySelectorAll('[data-playvoice] ~ [data-fishpick] b')].map(b=>b.innerText).join()") == "Bad reader,Slow reader")
         a.js("A.playvoice(arguments[0])", "fish:" + "%032x" % 2)
         eq("the slow one is waited for", wait("it", lambda: a.js("return S.told?.text")), lambda t: "It works" in t and "2" in t)
         a.js("A.playvoice(arguments[0])", "fish:" + "%032x" % 3)
