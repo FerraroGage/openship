@@ -33,7 +33,7 @@ const bars = no => { let x = 0, d = ''; for (const c of String(no).padEnd(14, '7
 const pretendPrint = ids => {
   const all = ids.map(id => S.orders.find(o => o.id === id)).filter(Boolean), o = all[0]; if (!o) return;
   $('#paper')?.remove(); clearTimeout(slot);
-  document.body.insertAdjacentHTML('beforeend', `<div id="paper" role="status"><p>${all.length === 1 ? '1 pretend label' : `${all.length} pretend labels`}</p><div class="slot"></div><div class="out"><div class="lab${all.length > 1 ? ' more' : ''}"><header><b>P</b><span>Practice label<small>${esc(o.no)}</small></span></header><div class="to"><small>Ship to</small><strong>${esc(o.to.name)}</strong><span>${esc(o.to.street1)}</span><span>${esc([o.to.city, o.to.state].filter(Boolean).join(', '))} ${esc(o.to.zip)}</span></div>${bars(o.no)}<footer>${esc(o.lines.map(l => `${l.count} × ${partOf(l) || l.name}`).join(', '))}</footer></div></div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div id="paper" role="status"><p>${all.length === 1 ? '1 pretend label' : `${all.length} pretend labels`}</p><div class="slot"></div><div class="out"><div class="feed${all.length > 1 ? ' more' : ''}"><header><b>P</b><span>Practice label<small>${esc(o.no)}</small></span></header><div class="to"><small>Ship to</small><strong>${esc(o.to.name)}</strong><span>${esc(o.to.street1)}</span><span>${esc([o.to.city, o.to.state].filter(Boolean).join(', '))} ${esc(o.to.zip)}</span></div>${bars(o.no)}<footer>${esc(o.lines.map(l => `${l.count} × ${partOf(l) || l.name}`).join(', '))}</footer></div></div></div>`);
   slot = setTimeout(() => $('#paper')?.remove(), 5500);
 };
 document.addEventListener('click', e => { if (e.target.closest('#paper')) $('#paper').remove(); });

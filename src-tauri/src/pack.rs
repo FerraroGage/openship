@@ -4,6 +4,7 @@
 use crate::carriers::{Carrier, Choice};
 use crate::db::squash;
 use crate::orders::{Order, Parcel};
+use crate::shelf::Inside;
 use crate::words::{plain, Ask, Cmd};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -21,6 +22,8 @@ pub struct Thing {
     pub kind: String,
     /// The item in the list of products, or 0.
     pub item: i64,
+    /// What goes into one of them, when it is a kit.
+    pub inside: Vec<Inside>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -291,6 +294,21 @@ impl Thing {
     fn called(&self) -> String {
         if self.count == 1 { short(&self.name) } else { plural(&short(&self.name)) }
     }
+    /// What has to be fetched for it, and from where. A kit is put together from the shelves.
+    fn spots(&self) -> Vec<(String, &str)> {
+        if self.inside.is_empty() {
+            return vec![(self.called(), &self.place)];
+        }
+        self.inside.iter().map(|i| (if i.count * self.count == 1 { short(&i.name) } else { plural(&short(&i.name)) }, i.place.as_str())).collect()
+    }
+    /// The parts of a kit, for all of the kits together.
+    fn made_of(&self) -> String {
+        if self.inside.is_empty() {
+            return String::new();
+        }
+        let all: Vec<String> = self.inside.iter().map(|i| { let n = i.count * self.count; format!("{} {}", count(n), if n == 1 { short(&i.name) } else { plural(&short(&i.name)) }) }).collect();
+        format!(", made of {}", list(&all))
+    }
 }
 
 impl Stop {
@@ -306,22 +324,23 @@ impl Stop {
             .iter()
             .map(|t| {
                 let o = if t.options.is_empty() { String::new() } else { format!(", {}", t.options.replace(" mm", " millimeter")) };
-                format!("{} {}{o}", count(t.count), t.called())
+                format!("{} {}{o}{}", count(t.count), t.called(), t.made_of())
             })
             .collect();
         list(&all)
     }
     fn places(&self) -> String {
         let mut out: Vec<(String, Vec<String>)> = vec![];
-        for t in self.things.iter().filter(|t| !t.place.is_empty()) {
-            match out.iter_mut().find(|p| p.0 == t.place) {
-                Some(p) => p.1.push(t.called()),
-                None => out.push((t.place.clone(), vec![t.called()])),
+        let spots: Vec<(String, &str)> = self.things.iter().flat_map(Thing::spots).collect();
+        for (name, place) in spots.iter().filter(|s| !s.1.is_empty()) {
+            match out.iter_mut().find(|p| p.0 == *place) {
+                Some(p) => p.1.push(name.clone()),
+                None => out.push((place.to_string(), vec![name.clone()])),
             }
         }
         match &out[..] {
             [] => String::new(),
-            [(p, _)] if self.things.iter().all(|t| &t.place == p) => format!("It's all in {p}."),
+            [(p, _)] if spots.iter().all(|s| s.1 == p) => format!("It's all in {p}."),
             all => all.iter().map(|(p, n)| format!("{} in {p}.", upper(&list(n)))).collect::<Vec<_>>().join(" "),
         }
     }
@@ -377,12 +396,12 @@ pub fn stops(orders: &[Order]) -> Vec<Stop> {
         for l in &o.lines {
             match things.iter_mut().find(|t| t.name == l.name && t.options == l.options && t.sku == l.sku) {
                 Some(t) => t.count += l.count,
-                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item }),
+                None => things.push(Thing { name: l.name.clone(), options: l.options.clone(), sku: l.sku.clone(), count: l.count, place: l.place.clone(), part_no: l.part_no.clone(), kind: l.kind.clone(), item: l.item, inside: l.inside.clone() }),
             }
         }
         out.push(Stop { key: o.key.clone(), boxes: vec![b], things, parcel: o.parcel.clone(), labels, done: false, skipped: false });
     }
-    let place = |s: &Stop| s.things.iter().map(|t| t.place.to_lowercase()).filter(|p| !p.is_empty()).min();
+    let place = |s: &Stop| s.things.iter().flat_map(Thing::spots).map(|t| t.1.to_lowercase()).filter(|p| !p.is_empty()).min();
     out.sort_by_key(|s| {
         let p = place(s);
         (p.is_none(), p, std::cmp::Reverse(s.boxes.len()))

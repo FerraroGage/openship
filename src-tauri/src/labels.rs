@@ -394,7 +394,14 @@ pub fn slip(o: &Order) -> Vec<Op> {
 pub fn picks(orders: &[Order]) -> Vec<Vec<Op>> {
     let (w, h) = SHIP;
     let mut all: Vec<Line> = vec![];
-    for l in orders.iter().flat_map(|o| &o.lines) {
+    // A kit is picked as its parts.
+    let parts = |l: &Line| -> Vec<Line> {
+        if l.inside.is_empty() {
+            return vec![l.clone()];
+        }
+        l.inside.iter().map(|i| Line { name: i.name.clone(), part_no: i.part_no.clone(), place: i.place.clone(), item: i.item, count: i.count * l.count, ..Default::default() }).collect()
+    };
+    for l in orders.iter().flat_map(|o| &o.lines).flat_map(parts) {
         match all.iter_mut().find(|x| if l.item != 0 { x.item == l.item } else { x.item == 0 && (&x.sku, &x.name, &x.options) == (&l.sku, &l.name, &l.options) }) {
             Some(x) => x.count += l.count,
             None => all.push(l.clone()),

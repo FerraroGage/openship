@@ -65,6 +65,17 @@ Under **Settings**, **Shipping**, **Rules**. A rule looks at every new order as 
 - What you change by hand afterwards stays. **Run them on waiting orders** goes over all of them again.
 - A box is only used when the weight of every part is known, and never in place of a weight that you typed.
 
+## Deliveries, counting and kits
+
+All of it is under **Products**.
+
+- **Deliveries**: scan each part as it comes out of the box, or type its name or number. Every row says which shelf it goes to. Nothing changes until you press **Put parts on the shelf**.
+- **What to order**, under Reports, makes a list for each supplier. **Copy the list** puts it in an email, and **I ordered these** remembers it, so that the delivery can be checked against it when it comes.
+- **Count**: pick a shelf and scan what is there, or scan a part once and type how many. It shows what is different before you save, and **Undo** takes the whole count back.
+- A code that no part has yet can be given to a part, and is known from then on.
+- With a phone, **Camera** in the Android app reads one bar code after the other. In the web app, **Photo** takes a picture of one. Both read UPC, EAN, Code 128 and Code 39.
+- **Kits**: open a part in the bigger view and press **Make it a kit**. A kit has as many as its parts allow. On the Pack page it shows the parts to fetch, and scanning wants every one of them. When it ships, its parts come off the shelf, and the stores hear of it if they are kept the same.
+
 ## Stock counts
 
 OpenShip can keep the number for sale on Shopify, eBay, Walmart and Amazon the same as what is on your shelf.

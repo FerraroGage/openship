@@ -7,15 +7,20 @@ const itemOf = (s, t) => find(t.item) || find(S.orders.find(o => o.id === s.boxe
 S.scan = { key: '', right: new Set(), bad: '', stop: -1 };
 const scanOf = s => { const k = S.pack?.run ? `${S.pack.run.at}|${s.key}` : ''; if (S.scan.key !== k) S.scan = { key: k, right: new Set(), bad: '', stop: -1 }; return S.scan; };
 const isPart = (s, t, code) => { const i = itemOf(s, t); return [t.partNo, t.sku, ...(i ? numbersOf(i) : [])].some(n => n && bare(n) === bare(code)); };
+// What has to be scanned: each thing, and for a kit each part in it. `k` is where the thing stands.
+const toScan = s => s.things.flatMap((t, k) => t.inside?.length ? t.inside.map((p, n) => ({ k, id: `${k}.${n}`, p })) : [{ k, id: `${k}`, t }]);
+const isIt = (s, x, code) => x.t ? isPart(s, x.t, code) : [x.p.partNo, ...(find(x.p.item) ? numbersOf(find(x.p.item)) : [])].some(n => n && bare(n) === bare(code));
+const isRight = (s, k) => { const n = scanOf(s), l = toScan(s).filter(x => x.k === k); return l.length > 0 && l.every(x => n.right.has(x.id)); };
 const scan = async code => {
-  const r = S.pack.run, s = r.stops[r.at], now = scanOf(s), hits = s.things.map((t, i) => i).filter(i => isPart(s, s.things[i], code));
+  const r = S.pack.run, s = r.stops[r.at], now = scanOf(s), all = toScan(s), hits = all.filter(x => isIt(s, x, code));
   let what = 'unknown', item = 0;
   now.bad = ''; now.stop = -1;
-  if (hits.length) { hits.forEach(i => now.right.add(i)); what = now.right.size === s.things.length ? 'all' : 'right'; }
+  if (hits.length) { hits.forEach(x => now.right.add(x.id)); what = now.right.size === all.length ? 'all' : 'right'; }
   else {
-    const i = exactly(code);
-    now.stop = r.stops.findIndex((x, n) => n !== r.at && !x.done && x.things.some(t => isPart(x, t, code)));
-    if (i || now.stop >= 0) { what = 'wrong'; item = i?.id || 0; now.bad = `That’s another part: ${i ? i.name : r.stops[now.stop].things.find(t => isPart(r.stops[now.stop], t, code)).name}. It doesn’t go in this box.`; }
+    const i = exactly(code), theirs_ = x => toScan(x).find(t => isIt(x, t, code));
+    now.stop = r.stops.findIndex((x, n) => n !== r.at && !x.done && theirs_(x));
+    const it = now.stop >= 0 && theirs_(r.stops[now.stop]);
+    if (i || it) { what = 'wrong'; item = i?.id || 0; now.bad = `That’s another part: ${i ? i.name : (it.t || it.p).name}. It doesn’t go in this box.`; }
     else now.bad = `No part here has the code ${code}.`;
   }
   draw();
@@ -23,7 +28,7 @@ const scan = async code => {
 };
 const scanLine = s => { const n = scanOf(s); return n.bad ? `<p class="wrong" role="alert">${icon('close')}<span>${esc(n.bad)}</span>${n.stop >= 0 ? `<button class="btn" data-stop="${n.stop}">Go to its group</button>` : ''}</p>` : ''; };
 const thingPic = (s, k, size) => { const t = s.things[k], o = S.orders.find(o => o.id === s.boxes[0]?.id), n = o ? o.lines.findIndex(l => l.name === t.name && l.options === t.options && l.sku === t.sku) : -1; return n >= 0 ? linePhoto(o, n, size) : photoOf(find(t.item) || { name: t.name }, size); };
-const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map((t, k) => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n${scanOf(s).right.has(k) ? ' ok' : ''}">${t.count}${scanOf(s).right.has(k) ? icon('check') : ''}</span>${onPage('packPics') ? thingPic(s, k, 'xl') : '<i></i>'}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span></div>${t.place ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
+const things = s => `<ul class="things${s.things.length > 2 ? ' many' : ''}">${s.things.map((t, k) => { const i = itemOf(s, t), pn = t.partNo || i?.partNo || t.sku; return `<li><span class="n${isRight(s, k) ? ' ok' : ''}">${t.count}${isRight(s, k) ? icon('check') : ''}</span>${onPage('packPics') ? thingPic(s, k, 'xl') : '<i></i>'}<div><span class="t">${esc(t.name)}</span>${pn ? `<strong class="text">${esc(pn)}</strong>` : ''}${t.options ? `<span class="t opts">${esc(t.options)}</span>` : ''}<span class="dim st">${esc([i?.brand && !t.name.toLowerCase().includes(i.brand.toLowerCase()) ? i.brand : '', i ? `${i.count.toLocaleString()} in stock` : ''].filter(Boolean).join(', '))}</span>${t.inside?.length ? `<ul class="inkit">${t.inside.map((p, n) => `<li class="${scanOf(s).right.has(`${k}.${n}`) ? 'ok' : ''}"><b>${p.count * t.count}</b><span>${esc(p.name)}${p.partNo ? ` <strong class="text">${esc(p.partNo)}</strong>` : ''}</span>${p.place ? `<em>${esc(p.place)}</em>` : ''}</li>`).join('')}</ul>` : ''}</div>${t.place && !t.inside?.length ? `<span class="p">${esc(t.place)}</span>` : ''}</li>`; }).join('')}</ul>`;
 const partsWeigh = s => { const o = S.orders.find(o => o.id === s.boxes[0]?.id), w = o && weighs(o).oz; return w ? `. The parts alone weigh ${weightShown(w)}` : ''; };
 const shopOfBox = b => shopOf(S.orders.find(o => o.id === b.id) || b);
 const title = s => s.boxes.length === 1 ? `Order ${esc(s.boxes[0].no)}` : `${s.boxes.length} orders, all the same`;
@@ -130,7 +135,7 @@ document.addEventListener('submit', guard(async e => {
   const text = $('#typed').value; $('#typed').value = '';
   if (!text.trim()) return;
   // One word with a digit in it may be a code from a scanner.
-  if (/^\S*\d\S*$/.test(text.trim()) && S.pack?.run?.mode !== 'finished' && (exactly(text) || S.pack.run.stops.some(s => s.things.some(t => isPart(s, t, text))))) await scan(text.trim());
+  if (/^\S*\d\S*$/.test(text.trim()) && S.pack?.run?.mode !== 'finished' && (exactly(text) || S.pack.run.stops.some(s => toScan(s).some(t => isIt(s, t, text))))) await scan(text.trim());
   else await invoke('pack_type', { text });
 }));
 {

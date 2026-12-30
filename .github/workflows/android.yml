@@ -64,4 +64,3 @@ jobs:
           gh release upload "v$VERSION" signed/OpenShip.apk
           # Copies from before 0.5.0 look for this name. Once nobody has one any more, this can go.
           gh release view android-4 > /dev/null 2>&1 || gh release create android-4 --prerelease --target "$(git rev-parse "$GITHUB_SHA^")" --title "For older Android copies" --notes "Older copies of the Android app find the newest version here. Everybody else: take it from the latest release." signed/OpenShip.apk
-          gh release delete android-build --yes 2>/dev/null || true

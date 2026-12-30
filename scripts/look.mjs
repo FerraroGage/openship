@@ -59,6 +59,8 @@ export async function tour(p, out, tag, touch, far) {
   await click('[data-leave]'); if (small) await click('[data-goback]');
   await click('.head [data-new]'); await pic('new'); await click('[data-more-numbers]'); await click('[data-cancel]');
   await click('[data-view=places]'); await pic('places'); await p.locator('.tree [data-place]').nth(2).click(); await pic('place'); await click('[data-rename]'); await pic('rename'); await click('#dlg [data-shut]'); if (small) await click('[data-goback]');
+  for (const v of ['arrive', 'count']) { await click(`.tabs [data-view=${v}]`); await pic(`${v}-empty`); await p.evaluate(() => { for (const i of S.items.slice(0, 3)) shelfScan(i.partNo || i.no); shelfScan('9988776655'); }); await pic(v, small); await click('[data-lostdrop]'); await click('[data-shelfclear]'); }
+  if (!far) { await p.evaluate(() => A.kit(S.items[0].id)); await p.fill('#kitq', await p.evaluate(() => S.items[1].partNo)); await click('[data-kitadd]'); await pic('kit'); await click('#dlg [data-shut]'); }
   await click('.head [data-view=items]'); await click('.parts tr[data-i] .c-partNo');
   if (await p.locator('[data-sell]').count()) await click('[data-sell]'); else { if (small) await click('[data-goback]'); await click('[data-view=ebay]'); }
   await pic('ebay'); await click('[data-unsell]');

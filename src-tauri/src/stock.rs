@@ -5,6 +5,7 @@
 //! yet, less what the person wants to keep back. Nothing is sent before someone has turned it on for that store.
 
 use crate::db::{Db, Finder, Item, MOCKUP};
+use crate::shelf::enough;
 use crate::{linked, look_at, stores, App, Out, St};
 use anyhow::{bail, Result};
 use rusqlite::params;
@@ -61,7 +62,14 @@ impl Db {
     /// How many of each part are sold and still have to go out.
     fn promised(&self) -> Result<HashMap<i64, i64>> {
         let mut q = self.conn.prepare("SELECT l.item,SUM(l.count) FROM lines l JOIN orders o ON o.id=l.ord WHERE l.item<>0 AND o.store<>'sample' AND o.status NOT IN ('shipped','cancelled') GROUP BY l.item")?;
-        let all = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let mut all: HashMap<i64, i64> = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        // A kit that is sold is its parts that are sold.
+        for (kit, parts) in self.kits()? {
+            let n = all.remove(&kit).unwrap_or(0);
+            for p in parts {
+                *all.entry(p.item).or_default() += n * p.count;
+            }
+        }
         Ok(all)
     }
 
@@ -85,15 +93,16 @@ impl Db {
     pub fn listings(&self, store: &str) -> Result<Vec<Listing>> {
         let items = self.items()?;
         self.meet(&Finder::new(&items, false))?;
-        let (find, promised, keep) = (Finder::new(&items, false), self.promised()?, self.number("stockKeep", 0));
-        let shelf: HashMap<i64, i64> = items.iter().map(|i| (i.id, i.count)).collect();
+        let (find, promised, keep, kits) = (Finder::new(&items, false), self.promised()?, self.number("stockKeep", 0), self.kits()?);
+        let shelf: HashMap<i64, i64> = items.iter().filter(|i| i.deleted.is_none()).map(|i| (i.id, i.count)).collect();
         let mut q = self.conn.prepare("SELECT store,ext,sku,title,there,more,woe FROM listings WHERE store=? ORDER BY title,ext")?;
         let mut all: Vec<Listing> = q
             .query_map([store], |r| Ok(Listing { store: r.get(0)?, ext: r.get(1)?, sku: r.get(2)?, title: r.get(3)?, there: r.get(4)?, more: r.get(5)?, woe: r.get(6)?, ..Default::default() }))?
             .collect::<rusqlite::Result<_>>()?;
         for l in &mut all {
             l.item = Some(&l.sku).filter(|s| !s.is_empty()).and_then(|s| find.find(s)).unwrap_or(0);
-            l.want = left(shelf.get(&l.item).copied().unwrap_or(0), promised.get(&l.item).copied().unwrap_or(0), keep);
+            let can = |i: i64| left(shelf.get(&i).copied().unwrap_or(0), promised.get(&i).copied().unwrap_or(0), keep);
+            l.want = kits.get(&l.item).map_or_else(|| can(l.item), |k| enough(k, can));
         }
         Ok(all)
     }

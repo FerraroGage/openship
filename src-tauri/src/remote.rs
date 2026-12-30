@@ -24,7 +24,7 @@ pub const OPEN: &[&str] = &[
     // Looking
     "start", "items", "orders_now", "history", "stores_now", "photo", "line_photo", "icon", "pack_view",
     // Products
-    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find",
+    "add", "save", "raise", "trash", "undo", "rename_place", "photo_find", "stock_in", "stock_counted", "buys_now",
     // Orders
     "hold", "order_note", "order_why", "order_tag", "box_join", "box_part", "box_split", "box_unsplit", "parcel", "reprint",
     // Packing. None of these buys: `station::far` sees to that.
@@ -48,6 +48,8 @@ pub const LEFT: &[&str] = &[
     "pick_sheet", "import", "import_orders", "export", "ebay", "photo_pick", "photo_drop", "save_labels", "export_rows",
     // Tags are made and given up on the PC, and so are rules
     "tag_gone", "rule_try", "rules_run",
+    // What was ordered, and what kits are made of
+    "buy_add", "buy_end", "kit_set",
     // Paper, other than another copy of a label
     "printers", "print", "preview", "slips", "pick_print",
     // The voice and the helper
@@ -58,7 +60,7 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "tags", "views", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file",
 ];
@@ -149,6 +151,17 @@ fn answer(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
         }
         "raise" => crate::raise(s.clone(), want(a, "id")?, want(a, "by")?).map(|()| items(&s)).and(done),
         "trash" => crate::trash(s.clone(), want(a, "id")?, want(a, "away")?).map(|()| items(&s)).and(done),
+        "stock_in" => {
+            let n = crate::shelf::stock_in(s.clone(), want(a, "lines")?, want(a, "buy").unwrap_or_default())?;
+            items(&s);
+            Ok(json!(n))
+        }
+        "stock_counted" => {
+            let n = crate::shelf::stock_counted(s.clone(), want(a, "lines")?)?;
+            items(&s);
+            Ok(json!(n))
+        }
+        "buys_now" => crate::shelf::buys_now(s).map(|v| json!(v)),
         "undo" => crate::undo(s.clone()).map(|()| items(&s)).and(done),
         "rename_place" => crate::rename_place(s.clone(), want(a, "from")?, want(a, "to")?).map(|()| items(&s)).and(done),
         "line_photo" => crate::say(photos::of_line(&s, want(a, "id")?, want(a, "n")?)).map(|v| json!(v)),

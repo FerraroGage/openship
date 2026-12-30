@@ -50,6 +50,9 @@ pub struct Line {
     /// Where the store keeps its picture of the thing, when it says so. The screens only hear whether there is one.
     #[serde(skip_deserializing, serialize_with = "there")]
     pub image: String,
+    /// The parts that go into the box for it, when it is a kit.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub inside: Vec<crate::shelf::Inside>,
 }
 
 /// One order as a store describes it.
@@ -242,7 +245,7 @@ impl Db {
         ))?;
         let mut lines: HashMap<i64, Vec<Line>> = HashMap::new();
         for l in q.query_map([], |r| {
-            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)? }))
+            Ok((r.get(0)?, Line { ext: r.get(1)?, sku: r.get(2)?, name: r.get(3)?, options: r.get(4)?, count: r.get(5)?, price: r.get(6)?, item: r.get(7)?, place: r.get(8)?, part_no: r.get(9)?, kind: r.get(10)?, image: r.get(11)?, inside: vec![] }))
         })? {
             let (id, l): (i64, Line) = l?;
             lines.entry(id).or_default().push(l);
@@ -255,6 +258,7 @@ impl Db {
             o.lines = lines.remove(&o.id).unwrap_or_default();
             o.pieces = split.contains(&o.id);
         }
+        self.open_kits(&mut all)?;
         Ok(all)
     }
 
@@ -451,10 +455,7 @@ impl Db {
             self.conn.execute("UPDATE orders SET status='shipped', shipped=? WHERE id=?", params![now(), o.id])?;
             self.along(o.id)?;
             for l in o.lines.iter().filter(|l| l.item != 0) {
-                // A practice order never takes anything real off the shelf.
-                if self.conn.execute("UPDATE items SET count=MAX(0,count-?) WHERE id=? AND (sample=1 OR ?)", params![l.count, l.item, o.store != "sample"])? > 0 {
-                    self.log(l.item, "sold", "", &format!("Shipped {} for order {}", l.count, o.no))?;
-                }
+                self.shelve(l, false, o.store != "sample", &o.no)?;
             }
         }
         Ok(())

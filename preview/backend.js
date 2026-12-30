@@ -59,6 +59,12 @@
   fill();
   const get = id => items.find(i => i.id === id);
   const log = (id, what) => history[id].unshift({ at: now(), what });
+  // A kit has as many as its parts allow, and its parts stand on the orders.
+  let buys = [];
+  const kits = () => {
+    for (const i of items) if (i.kit?.length) i.count = Math.min(...i.kit.map(p => Math.floor((get(p.item)?.count || 0) / p.count)));
+    for (const l of orders.flatMap(o => o.lines)) { const k = get(l.item)?.kit; if (k?.length) l.inside = k.map(p => { const i = get(p.item); return { item: p.item, count: p.count, name: i.name, partNo: i.partNo, place: i.place }; }); else delete l.inside; }
+  };
   const keep = () => { before = structuredClone([items, history]); };
   const tidy = p => p.split(',').map(s => s.trim()).filter(Boolean).join(', ');
 
@@ -250,7 +256,7 @@
 
   const calls = {
     start: () => ({ items, orders, settings, version: window.PREVIEW_VERSION, update: null }),
-    items: () => items,
+    items: () => { kits(); return items; },
     add: ({ item }) => { keep(); return add({ ...item, place: tidy(item.place), photo: '', sample: false }, 'Added'); },
     save: ({ item }) => {
       const old = get(item.id), place = tidy(item.place);
@@ -260,6 +266,17 @@
       return Object.assign(old, item, { place });
     },
     raise: ({ id, by }) => { keep(); const i = get(id); log(id, `Count changed from ${i.count} to ${i.count + by}`); i.count += by; },
+    stock_in: ({ lines, buy }) => {
+      keep(); const b = buys.find(b => b.id === buy);
+      for (const l of lines) { const i = get(l.item); log(i.id, `${l.count} came in${b?.who ? ` from ${b.who}` : ''}`); i.count += l.count; const w = b?.lines.find(x => x.item === l.item); if (w) w.came += l.count; }
+      if (b && b.lines.every(l => l.came >= l.count)) b.done = now();
+      return lines.reduce((a, l) => a + l.count, 0);
+    },
+    stock_counted: ({ lines }) => { keep(); const off = lines.filter(l => get(l.item).count !== l.count); for (const l of off) { const i = get(l.item); log(i.id, `Counted ${l.count}, there should have been ${i.count}`); i.count = l.count; } return off.length; },
+    buys_now: () => structuredClone(buys),
+    buy_add: ({ who, lines }) => { buys.unshift({ id: buys.length + 1, who, at: now(), done: '', lines: lines.map(l => ({ ...l, came: 0 })) }); return buys.length; },
+    buy_end: ({ id }) => { const b = buys.find(b => b.id === id); if (b.lines.some(l => l.came)) b.done = now(); else buys = buys.filter(x => x !== b); },
+    kit_set: ({ id, parts }) => { const i = get(id); if (parts.some(p => get(p.item).kit?.length)) throw 'One of these is a kit itself. Add its parts instead.'; keep(); i.kit = parts; if (!parts.length) i.count = 0; kits(); },
     trash: ({ id, away }) => { keep(); get(id).deleted = away ? now() : null; log(id, away ? 'Moved to trash' : 'Put back'); },
     rename_place: ({ from, to }) => { keep(); for (const i of items) if (i.place === from || i.place.startsWith(`${from},`)) { i.place = to + i.place.slice(from.length); log(i.id, `Place renamed to ${i.place}`); } },
     undo: () => { if (!before) throw 'There is nothing to undo.'; [items, history] = before; before = null; },

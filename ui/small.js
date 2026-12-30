@@ -45,7 +45,7 @@ function stepBack() {
   else if (S.view === 'orders' && S.peek) { S.peek = false; draw(); }
   else if (S.view === 'orders' && (S.order || S.picked.size)) A.none();
   else if (S.view === 'places' && S.sub) { S.sub = false; draw(); }
-  else if (['places', 'ebay'].includes(S.view)) A.view('items');
+  else if (['places', 'arrive', 'count', 'ebay'].includes(S.view)) A.view('items');
   else if (['reports', 'stores', 'set'].includes(S.view) && SMALL.matches) A.view('more');
   else if (S.view !== 'home') A.view('home');
   else return false;

@@ -13,6 +13,7 @@ async function start() {
     appBar();
     news();
     await relink();
+    await getBuys();
     S.pack = await invoke('pack_view');
     S.voices = await invoke('voices');
     if (!S.dialog) draw();
@@ -29,7 +30,7 @@ const news = () => {
 A.later = () => { S.told = S.update; news(); };
 listen('update-ready', e => { S.update = e.payload; news(); if (calm()) draw(); });
 // A phone changed something in the list.
-listen('items', async () => { await reload(); if (calm()) draw(); });
+listen('items', async () => { await reload(); await getBuys(); if (calm()) draw(); });
 listen('orders', async () => { await getOrders(); if (calm()) draw(); });
 listen('pack', e => { S.pack = e.payload; seeSound(); sayNew(S.pack.saying); if (S.setup || S.view !== 'pack' || S.dialog) return;
   // What is half typed stays where it is.

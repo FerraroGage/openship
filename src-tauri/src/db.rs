@@ -46,6 +46,8 @@ pub struct Item {
     pub supplier: String,
     /// Came with the samples and goes away with them.
     pub sample: bool,
+    /// What goes into it, when it is a kit. Changed by itself, never by saving the item.
+    pub kit: Vec<crate::shelf::Piece>,
 }
 
 /// The columns that version 3 and later added. Older lists get them when they are opened.
@@ -132,6 +134,7 @@ fn read(r: &Row) -> rusqlite::Result<Item> {
         photo: r.get(21)?,
         supplier: r.get(22)?,
         sample: r.get(23)?,
+        kit: vec![],
     })
 }
 
@@ -145,7 +148,7 @@ pub struct Db {
     pub conn: Connection,
     pub dir: PathBuf,
     /// How the items of the last big change looked before it. None means it did not exist.
-    undo: Vec<(i64, Option<Item>)>,
+    pub undo: Vec<(i64, Option<Item>)>,
 }
 
 impl Db {
@@ -162,7 +165,7 @@ impl Db {
 
     fn schema(&self) -> Result<()> {
         let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if v > 10 {
+        if v > 11 {
             bail!("This list was made by a newer version of the app. Update the app to open it.");
         }
         self.conn.execute_batch(&format!(
@@ -177,11 +180,12 @@ impl Db {
                kind TEXT NOT NULL, was TEXT NOT NULL, what TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_item ON history(item);
              CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-             {}{}{}{}",
+             {}{}{}{}{}",
             crate::orders::TABLES,
             crate::parcels::TABLES,
             crate::stock::TABLES,
-            crate::extras::TABLES
+            crate::extras::TABLES,
+            crate::shelf::TABLES
         ))?;
         let newer = || -> Result<()> {
             for c in NEWER {
@@ -198,7 +202,7 @@ impl Db {
             self.column("orders", "extra", "TEXT NOT NULL DEFAULT ''")?;
             self.column("orders", "again", "INTEGER NOT NULL DEFAULT 0")?;
             self.column("orders", "l_txn", "TEXT NOT NULL DEFAULT ''")?;
-            Ok(self.conn.execute_batch("PRAGMA user_version=10; COMMIT;")?)
+            Ok(self.conn.execute_batch("PRAGMA user_version=11; COMMIT;")?)
         };
         newer().inspect_err(|_| _ = self.conn.execute_batch("ROLLBACK"))
     }
@@ -229,15 +233,15 @@ impl Db {
 
     pub fn items(&self) -> Result<Vec<Item>> {
         let mut q = self.conn.prepare(&format!("SELECT {COLS} FROM items ORDER BY id DESC"))?;
-        let v = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
+        let mut v: Vec<Item> = q.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
+        self.fill_kits(&mut v)?;
         Ok(v)
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Item>> {
-        Ok(self
-            .conn
-            .query_row(&format!("SELECT {COLS} FROM items WHERE id=?"), [id], read)
-            .optional()?)
+        let mut i = self.conn.query_row(&format!("SELECT {COLS} FROM items WHERE id=?"), [id], read).optional()?;
+        self.fill_kits(i.as_mut_slice())?;
+        Ok(i)
     }
 
     fn put(&self, i: &Item) -> Result<i64> {
@@ -330,6 +334,9 @@ impl Db {
         let mut i = Self::clean(i)?;
         // A form that was opened a while ago doesn't know what has happened to the photo since.
         (i.deleted, i.photo, i.sample) = (old.deleted.clone(), old.photo.clone(), old.sample);
+        if !old.kit.is_empty() {
+            i.count = old.count;
+        }
         // With another number, it is worth looking again. A photo found for the old number may show something else.
         let other = squash(&i.part_no) != squash(&old.part_no);
         if i.photo == "none" && (other || i.upc != old.upc) || i.photo.starts_with('w') && other && !old.part_no.is_empty() {
@@ -350,7 +357,7 @@ impl Db {
     }
 
     /// Runs one change that Undo takes back as a whole, or that leaves nothing behind if it fails.
-    fn step(&mut self, f: impl FnOnce(&mut Self, &mut Vec<(i64, Option<Item>)>) -> Result<()>) -> Result<()> {
+    pub fn step(&mut self, f: impl FnOnce(&mut Self, &mut Vec<(i64, Option<Item>)>) -> Result<()>) -> Result<()> {
         let mut before = vec![];
         self.conn.execute_batch("BEGIN")?;
         match f(self, &mut before) {
@@ -369,6 +376,7 @@ impl Db {
     pub fn raise(&mut self, id: i64, by: i64) -> Result<()> {
         self.step(|d, before| {
             let old = d.get(id)?.context("This item is gone.")?;
+            anyhow::ensure!(old.kit.is_empty(), "A kit has no count of its own. It goes by the parts in it.");
             let mut i = old.clone();
             i.count += by;
             d.put(&i)?;
@@ -775,7 +783,7 @@ mod tests {
             // Opening it twice is the same as opening it once.
             for _ in 0..2 {
                 let d = Db::open(t.path()).unwrap();
-                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 10);
+                assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 11);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
                 assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
@@ -789,7 +797,7 @@ mod tests {
             assert_eq!(d.add(item("b", "", 1, ""), "Added").unwrap().no, "WH-1008");
         }
         let t = tempfile::tempdir().unwrap();
-        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=11").unwrap();
+        Db::open(t.path()).unwrap().conn.execute_batch("PRAGMA user_version=12").unwrap();
         assert!(Db::open(t.path()).err().unwrap().to_string().contains("newer version"));
     }
 

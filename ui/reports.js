@@ -43,10 +43,13 @@ const reorder = () => {
   const F = FACTS(), now = Date.now(), days = Math.min(WINDOW, Math.floor((now - F.first) / 864e5));
   if (!(days >= LITTLE)) return { days: Math.max(0, days || 0), few: true, rows: [] };
   const n = new Map(), need = new Map(), add = (m, x) => m.set(x.i.id, (m.get(x.i.id) || 0) + x.n);
-  for (const f of F.all) for (const x of f.lines) if (x.i) { if (f.sold && f.t >= now - days * 864e5) add(n, x); if (['ready', 'hold'].includes(f.o.status)) add(need, x); }
+  // A kit that sells is its parts that sell.
+  const each = x => isKit(x.i) ? x.i.kit.map(p => ({ i: find(p.item), n: p.count * x.n })).filter(p => p.i) : [x];
+  for (const f of F.all) for (const l of f.lines) if (l.i) for (const x of each(l)) { if (f.sold && f.t >= now - days * 864e5) add(n, x); if (['ready', 'hold'].includes(f.o.status)) add(need, x); }
   const cover = +pref('coverDays') || 30, rows = [];
   for (const i of S.items) {
-    const sold = n.get(i.id) || 0, wants = need.get(i.id) || 0, left = i.count - wants, rate = sold / days;
+    if (isKit(i)) continue;
+    const sold = n.get(i.id) || 0, wants = need.get(i.id) || 0, left = i.count + onWay(i.id) - wants, rate = sold / days;
     // One sale says little, so then it only counts when there is nothing left.
     if (left >= 0 && (sold < 2 && !(sold && !left))) continue;
     const order = Math.ceil(rate * cover - left); if (order <= 0) continue;
@@ -182,9 +185,9 @@ V.reports = () => {
   r.rows = r.rows.filter(theirs);
   const cover = pref('coverDays'), covers = [...new Set(['14', '30', '60', '90', cover])].sort((a, b) => a - b), rows = S.allReorder ? r.rows : r.rows.slice(0, 8), costs = r.rows.filter(x => x.cost != null);
   const order = r.few ? none(`${r.days ? `Orders here go back ${many(r.days, 'day')}` : 'Orders here started today'}. After ${LITTLE} days this shows what to order and how much.`)
-    : `<div class="split wrap"><p class="dim sm">Going by the last ${r.days} days. Parts that waiting orders need are already taken off.</p><div class="covers">${suppliers.length ? `<label class="cover">From <select id="from-who" aria-label="Supplier"><option value="">everyone</option>${suppliers.map(v => `<option${v === S.supplier ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}<label class="cover">Enough for <select id="coverDays" data-set="coverDays">${covers.map(d => `<option value="${d}"${d === cover ? ' selected' : ''}>${d} days</option>`).join('')}</select></label></div></div>
+    : `<div class="split wrap"><p class="dim sm">Going by the last ${r.days} days. Parts that waiting orders need are already taken off${coming().length ? ', and what’s on its way is counted in' : ''}.</p><div class="covers">${suppliers.length ? `<label class="cover">From <select id="from-who" aria-label="Supplier"><option value="">everyone</option>${suppliers.map(v => `<option${v === S.supplier ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}<label class="cover">Enough for <select id="coverDays" data-set="coverDays">${covers.map(d => `<option value="${d}"${d === cover ? ' selected' : ''}>${d} days</option>`).join('')}</select></label></div></div>
       ${r.rows.length ? grid(['Part', 'To spare', 'Sold a week', 'Lasts', 'Order', 'They cost'], rows.map(x => [`part|${x.i.id}`, partBtn({ i: x.i, k: x.i.id }), x.left < 0 ? `<span class="back"><span class="say">${-x.left} short</span></span>` : x.left.toLocaleString(), round(x.week).toLocaleString(), x.left <= 0 ? '<span class="back"><span class="say">Out</span></span>' : x.lasts <= 14 ? `<span class="ship"><span class="say">${many(Math.max(1, Math.floor(x.lasts)), 'day')}</span></span>` : many(Math.floor(x.lasts), 'day'), `<b>${x.order.toLocaleString()}</b>`, x.cost == null ? unknown : money(x.cost)]), 'order')
-      + `<div class="split wrap foot"><p class="dim sm">${many(r.rows.length, 'part')} to order${costs.length ? `, ${money(sum(costs.map(x => x.cost)))} in all${costs.length < r.rows.length ? ` for the ${costs.length} with a cost` : ''}` : ''}.</p><span class="acts" style="margin:0">${r.rows.length > 8 ? `<button class="btn" data-allreorder>${S.allReorder ? 'Show fewer' : `Show all ${r.rows.length}`}</button>` : ''}${S.far ? '' : '<button class="btn" data-reorderfile>Save as a spreadsheet</button>'}</span></div>` : none(`Nothing to order. What you have lasts ${r.cover} days or longer.`)}`;
+      + `<div class="split wrap foot"><p class="dim sm">${many(r.rows.length, 'part')} to order${costs.length ? `, ${money(sum(costs.map(x => x.cost)))} in all${costs.length < r.rows.length ? ` for the ${costs.length} with a cost` : ''}` : ''}.</p><span class="acts" style="margin:0">${r.rows.length > 8 ? `<button class="btn" data-allreorder>${S.allReorder ? 'Show fewer' : `Show all ${r.rows.length}`}</button>` : ''}<button class="btn" data-ordercopy>Copy the list</button>${S.far ? '' : '<button class="btn" data-reorderfile>Save as a spreadsheet</button><button class="btn go" data-ordered>I ordered these</button>'}</span></div>` : none(`Nothing to order. What you have lasts ${r.cover} days or longer.`)}`;
 
   // Best and worst
   const parts = tally(list, x => x.k), by = S.partBy, ranked = parts.filter(x => x[by] != null).sort((a, b) => b[by] - a[by] || b.n - a.n), half = Math.min(5, Math.ceil(ranked.length / 2)), left = parts.length - ranked.length;

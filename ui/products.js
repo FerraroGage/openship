@@ -76,7 +76,7 @@ const F = {
   brand: o => field(o, 'brand', 'Brand', '', 'list="brands"') + suggest('brands', known('brand')),
   kind: o => field(o, 'kind', 'Type', '', 'list="kinds" placeholder="Drain pump"') + suggest('kinds', known('kind')),
   partNo: o => field(o, 'partNo', 'Part number', 'mono'),
-  count: o => `<div class="f"><label for="f-count">Count</label>${stepper('f-count', o.count, 'n', 'Count')}</div>`,
+  count: o => isKit(o) ? `<div class="f"><span class="dim lab">Count</span><span><b>${o.count.toLocaleString()}</b> <span class="dim sm">from the parts in the kit</span></span></div>` : `<div class="f"><label for="f-count">Count</label>${stepper('f-count', o.count, 'n', 'Count')}</div>`,
   place: o => field(o, 'place', 'Place', '', 'list="places" placeholder="Garage, workbench"') + suggest('places', places(o)),
   price: o => field(o, 'price', 'Price, $', '', 'inputmode="decimal" placeholder="0.00"'),
   supplier: o => field(o, 'supplier', 'Supplier', '', 'placeholder="Who you buy it from" list="suppliers"') + suggest('suppliers', known('supplier')),
@@ -118,7 +118,7 @@ const adder = () => `<div class="pane" id="side"><h2>Add item</h2><div id="dup">
 const past_ = () => S.history.map(h => `<li><span class="dim">${esc(when(h.at))}</span> ${esc(h.what)}</li>`).join('');
 const facts = o => {
   const g = gain(o), fits = listOf(o.fits).length;
-  return [['UPC', esc(o.upc)], ['Other numbers', esc(o.alt)], ['Your SKU', esc(o.sku)], ['Supplier', esc(o.supplier)], ['Profit', g == null ? '' : `${money(g)} each`], ['Sold in 30 days', soldOf(o.id)], ['Fits', fits ? many(fits, 'model') : '']].filter(([, v]) => v !== '').map(([k, v]) => `<div><dt>${k}</dt><dd class="text">${v}</dd></div>`).join('');
+  return [['UPC', esc(o.upc)], ['Other numbers', esc(o.alt)], ['Your SKU', esc(o.sku)], ['Supplier', esc(o.supplier)], ['On its way', onWay(o.id) || ''], ['Kit of', isKit(o) ? many(sum(o.kit.map(p => p.count)), 'part') : ''], ['Profit', g == null ? '' : `${money(g)} each`], ['Sold in 30 days', soldOf(o.id)], ['Fits', fits ? many(fits, 'model') : '']].filter(([, v]) => v !== '').map(([k, v]) => `<div><dt>${k}</dt><dd class="text">${v}</dd></div>`).join('');
 };
 const doings = o => `<button class="btn" data-label="${o.id}">Print label</button>${o.onEbay ? '<button class="btn" data-view="ebay">On the eBay list</button>' : `<button class="btn" data-sell="${o.id}">Sell on eBay</button>`}<button class="btn" data-trash="${o.id}">Move to trash</button>`;
 const detail = o => `<div class="pane" id="side"><div class="ptop"><button data-big="${o.id}" title="Bigger view" aria-label="Bigger view of ${esc(o.name)}">${photoOf(o, 'm')}</button><div><h2 id="title">${esc(o.name)}</h2><p class="dim sm" id="under">${esc(under(o))}</p><p class="dim sm mono text">${o.no}</p></div><button class="btn sq" data-close aria-label="Close" title="Close">${icon('close')}</button></div>
@@ -209,7 +209,7 @@ const within = (i, p) => !p || i.place === p || i.place.startsWith(p + ',');
 
 // Screens
 
-const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
+const ptabs = () => `<div class="tabs">${[['items', 'List', S.items.length], ['places', 'Places'], ['arrive', 'Deliveries', coming().length || ''], ['count', 'Count'], ['ebay', 'eBay drafts', selling().length || '']].map(([k, t, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${t}${n ? `<span>${n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
 
 // The bigger view
 
@@ -259,6 +259,7 @@ const V = {
         ${sec('about', 'About this part', F.name(o) + F.brand(o) + F.kind(o) + `<div class="f"><label for="f-condition">Condition</label><select id="f-condition" data-f="condition">${CONDITIONS.map(([v, t]) => `<option value="${v}"${v === (o.condition || '3000') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` + F.notes(o))}
       </div><div>
         ${sec('stock', 'Stock and price', `<div class="pair">${['count', 'weight', 'place', 'price', 'cost', 'supplier'].map(f => F[f](o)).join('')}<div class="f"><span class="dim lab">Profit</span><span id="gain">${gained(o)}</span></div></div>`, `<span id="stock">${stockWord(o)}</span>`)}
+        ${S.far && !isKit(o) ? '' : sec('kit', isKit(o) ? 'What’s in this kit' : 'Kit', kitRoom(o))}
         ${sec('sold', 'Sold lately', weeks(o.id), `<span class="dim num">${soldOf(o.id)} in 30 days</span>`)}
         ${sec('orders', 'Last orders', lastOrders(o.id))}
         ${sec('past', 'History', `<ul class="hist text" id="hist">${past_()}</ul>`)}
@@ -328,7 +329,7 @@ const D = {
 function draw() {
   const a = document.activeElement?.id, at = a && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const from = document.body.dataset.view, tops = [...document.querySelectorAll('.pane,.page,.side,.pv-right')].map(p => p.scrollTop);
-  const wait = S.orders.filter(o => o.status === 'ready').length, bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'ebay', 'part'].includes(v) ? 'items' : v;
+  const wait = S.orders.filter(o => o.status === 'ready').length, bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v;
   if (hopping && $('#nav').firstChild) $('#nav').replaceChildren($('#nav').firstChild); else $('#nav').innerHTML = `<button class="name" data-hop>${LOGO}OpenShip</button>`;
   if (!hopping) pose(0);
   $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ['set', 'Settings', 'gear'], ['more', 'More', 'more']]
@@ -337,7 +338,7 @@ function draw() {
   $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {

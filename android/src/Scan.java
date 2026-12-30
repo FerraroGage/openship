@@ -36,7 +36,7 @@ import android.widget.TextView;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
-/** The camera, looking for the code that the PC shows. Pictures are only looked at, never kept. */
+/** The camera, looking for the code that the PC shows, or for the bar codes on parts, one after the other. Pictures are only looked at, never kept. */
 public class Scan extends Activity implements TextureView.SurfaceTextureListener {
     private TextureView view;
     private TextView words;
@@ -46,7 +46,15 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
     private ImageReader eye;
     private Size size;
     private int turned;
-    private boolean there, done;
+    private boolean there, done, bars;
+    private String last = "";
+    private long seen;
+    /** Who hears about each bar code, and gives back what it is. */
+    static Hears hears;
+
+    interface Hears {
+        void code(String text, android.webkit.ValueCallback<String> says);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -65,10 +73,11 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
         words = new TextView(this);
         words.setTextColor(Color.WHITE);
         words.setTextSize(17);
-        words.setText("Point the camera at the code. On the PC, press Pack, then Link a phone.");
+        bars = getIntent().getBooleanExtra("bars", false);
+        words.setText(bars ? "Point the camera at a bar code. Each one you show it counts as one more." : "Point the camera at the code. On the PC, press Pack, then Link a phone.");
         low.addView(words);
         Button shut = new Button(this);
-        shut.setText("Cancel");
+        shut.setText(bars ? "Done" : "Cancel");
         shut.setAllCaps(false);
         shut.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -87,7 +96,7 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
     @Override
     public void onRequestPermissionsResult(int n, String[] what, int[] how) {
         if (how.length > 0 && how[0] == PackageManager.PERMISSION_GRANTED) open();
-        else words.setText("Without the camera the code can't be read. You can type the address under the code instead.");
+        else words.setText(bars ? "Without the camera the code can't be read. You can type the number instead." : "Without the camera the code can't be read. You can type the address under the code instead.");
     }
 
     @Override
@@ -224,7 +233,7 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
             // The last line may be shorter than the others.
             byte[] all = new byte[row * high];
             b.get(all, 0, Math.min(b.remaining(), all.length));
-            text = Code.read(all, row, i.getWidth(), high);
+            text = bars ? Code.bars(all, row, i.getWidth(), high) : Code.read(all, row, i.getWidth(), high);
         } finally {
             i.close();
         }
@@ -233,6 +242,10 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
             @Override
             public void run() {
                 if (done || isFinishing()) return;
+                if (bars) {
+                    part(text);
+                    return;
+                }
                 if (Pc.clean(text) == null) {
                     words.setText("That is another code. On the PC, press Pack, then Link a phone.");
                     return;
@@ -240,6 +253,27 @@ public class Scan extends Activity implements TextureView.SurfaceTextureListener
                 done = true;
                 setResult(RESULT_OK, new Intent().setData(Uri.parse(text)));
                 finish();
+            }
+        });
+    }
+
+    /** One look at a part counts once: the code has to leave the picture before it counts again. */
+    private void part(String text) {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean again = text.equals(last) && now - seen < 900;
+        last = text;
+        seen = now;
+        if (again || hears == null) return;
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        hears.code(text, new android.webkit.ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String said) {
+                try {
+                    String s = said == null || "null".equals(said) ? "" : new org.json.JSONArray("[" + said + "]").getString(0);
+                    if (!s.isEmpty()) words.setText(s);
+                } catch (org.json.JSONException e) {
+                    // The page said nothing.
+                }
             }
         });
     }

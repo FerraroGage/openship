@@ -58,6 +58,7 @@ const SETTINGS = [
   { key: 'showImages', group: 'Products', sub: 'Pictures', label: 'Pictures in lists', type: 'switch', start: '1', words: 'photos images' },
   { key: 'itemSort', group: 'Products', sub: 'Stock', label: 'Sort products by', type: 'choice', start: '', words: 'list order', options: () => ITEMSORTS() },
   { key: 'lowAt', group: 'Products', sub: 'Stock', label: 'Running low at', help: 'A part shows up as running low when this many or fewer are left.', type: 'number', min: 0, max: 9999, start: '2', words: 'stock count warning' },
+  { key: 'scanBeep', group: 'Products', sub: 'Stock', label: 'Beep when something is scanned', help: 'High for a part it knows, low for one it doesn’t.', type: 'switch', start: '1', words: 'scanner sound delivery count bar code' },
   { key: 'coverDays', group: 'Products', sub: 'Stock', label: 'Order enough parts for', help: 'Reports work out how many of each part to order for this long.', unit: 'days', type: 'number', min: 7, max: 365, start: '30', words: 'reorder restock buy report', after: () => { if (S.view === 'reports') draw(); } },
   { key: 'printer', group: 'Products', sub: 'Product labels', label: 'Product label printer', type: 'choice', start: '', options: () => heardOf(S.printers, 'The usual printer') },
   { key: 'size', group: 'Products', sub: 'Product labels', label: 'Product label size', type: 'choice', start: 'small', options: [['small', 'Label printer, 2¼ × 1¼ in'], ['sheet', 'Sheet of 30, 2⅝ × 1 in']] },

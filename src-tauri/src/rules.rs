@@ -47,6 +47,15 @@ pub struct Parts {
 }
 
 impl Parts {
+    /// A kit weighs what its parts do, unless it was weighed itself.
+    fn kits(mut self, items: &[crate::db::Item]) -> Self {
+        for i in items.iter().filter(|i| !i.kit.is_empty() && self.weight.get(&i.id).is_none_or(|w| *w <= 0.0)).collect::<Vec<_>>() {
+            let all: Option<f64> = i.kit.iter().map(|p| self.weight.get(&p.item).filter(|w| **w > 0.0).map(|w| w * p.count as f64)).sum();
+            self.weight.insert(i.id, all.unwrap_or(0.0));
+        }
+        self
+    }
+
     fn ounces(&self, o: &Order) -> Option<f64> {
         if let Some(p) = &o.parcel {
             return Some(p.ounces);
@@ -125,7 +134,7 @@ impl Db {
         Ok(Parts {
             weight: items.iter().map(|i| (i.id, number(&i.weight).unwrap_or(0.0))).collect(),
             numbers: items.iter().map(|i| (i.id, squash(&[&i.part_no, &i.sku, &i.brand, &i.kind].map(|s| s.as_str()).join(" ")))).collect(),
-        })
+        }.kits(&items))
     }
 
     /// Runs rules over orders that still wait. Gives back how many orders something was done to.

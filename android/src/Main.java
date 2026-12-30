@@ -272,6 +272,7 @@ public class Main extends Activity {
     @Override
     protected void onDestroy() {
         Updates.changed = null;
+        Scan.hears = null;
         web.destroy();
         super.onDestroy();
     }
@@ -421,7 +422,7 @@ public class Main extends Activity {
         }
     }
 
-    /** What the pages may ask of the phone. The PC's pages may only leave, and use the microphone for that PC. The rest is for the app's own. */
+    /** What the pages may ask of the phone. The PC's pages may only leave, use the microphone for that PC, and read bar codes. The rest is for the app's own. */
     final class Phone {
         @JavascriptInterface
         public String state() {
@@ -483,6 +484,24 @@ public class Main extends Activity {
                 public void run() {
                     scanning = true;
                     startActivityForResult(new Intent(Main.this, Scan.class), CODE);
+                }
+            });
+        }
+
+        /** Opens the camera to read the bar codes on parts. Each one goes to phoneCode, which gives back what it is. */
+        @JavascriptInterface
+        public void code() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    scanning = true;
+                    Scan.hears = new Scan.Hears() {
+                        @Override
+                        public void code(String text, ValueCallback<String> says) {
+                            if (!isDestroyed()) web.evaluateJavascript("window.phoneCode?phoneCode(" + JSONObject.quote(text) + "):''", says);
+                        }
+                    };
+                    startActivity(new Intent(Main.this, Scan.class).putExtra("bars", true));
                 }
             });
         }
