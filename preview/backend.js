@@ -350,6 +350,12 @@
       for (const o of rest) { orders.splice(orders.indexOf(o), 1); stay.total += o.total; for (const l of o.lines) { const x = stay.lines.find(y => y.name === l.name && y.options === l.options); x ? x.count += l.count : stay.lines.push(l); } }
       stay.pieces = orders.some(x => x.pieceOf === whole); stay.key = keyOf(stay.lines); send(); return stay.id;
     },
+    resend: ({ id, take, why, to }) => {
+      const o = order(id), first = o.resend ? order(o.resend.of) : o, n = orders.filter(x => x.resend?.of === first.id).length + 1;
+      const x = { ...structuredClone(o), id: Math.max(...orders.map(y => y.id)) + 1, no: `${first.no}-R${n}`, lines: o.lines.map((l, i) => ({ ...l, count: take[i], price: 0 })).filter(l => l.count), total: 0, status: 'ready', packed: false, packedAt: '', shippedAt: '', placed: new Date().toISOString(), due: new Date(Date.now() + 864e5).toISOString(), label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, to: to ? { ...o.to, ...to } : o.to, resend: { of: first.id, no: first.no, why }, track: null, back: null, serials: [], mails: [], note: '', why: '', refunded: false, with: [], pieces: false, pieceOf: 0 };
+      x.key = keyOf(x.lines); orders.unshift(x); send(); return x.id;
+    },
+    resend_drop: ({ id }) => { const o = order(id); orders.splice(orders.indexOf(o), 1); send(); return o.resend.of; },
     order_from: ({ ids, place }) => { for (const i of ids) order(i).from = place; }, order_extra: ({ ids, extra }) => { for (const i of ids) order(i).extra = extra; }, label_cancel: () => real('cancels a label'), crew_now: () => ({ all: [], who: 0 }), crew_keep: () => real('keeps a list of your people'), customs_start: () => real('fills in a customs form'), customs_keep: () => {},
     back_price: () => [{ id: 'practice', carrier: 'USPS', service: 'Practice', cents: 0, days: 3 }], back_buy: ({ id }) => { order(id).back = { state: 'practice', carrier: 'USPS', service: 'Practice', tracking: '', cost: 0, at: '' }; }, back_out: ({ id }) => news('pretend-print', [id]),
     price_guess: ({ zip, parcel }) => { if (!/^\d{5}/.test(zip)) throw 'Type the ZIP code it goes to.'; if (!(parcel.ounces > 0)) throw 'Type what it weighs and how big the box is.'; return PRICES.map(([carrier, service, base, oz, days]) => ({ id: service, carrier, service, cents: base + Math.round(oz * parcel.ounces), days })).sort((a, b) => a.cents - b.cents); },

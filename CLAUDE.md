@@ -46,6 +46,7 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/motion.js` | How things come and go, and the drop-downs (`fold`). The page is drawn again all the time, so what moves goes through `soft`, which carries on after that |
 | `src-tauri/src/alone.rs`, `android/core`, `ui/alone.js` | The shop on an Android phone without a PC: the same Rust code as a library behind 127.0.0.1, with stand-ins for Tauri in `android/core`. `ALONE` is true in the page |
 | `src-tauri/src/moving.rs`, `ui/moving.js` | Moves a shop from the phone to a PC, locked with the secret after `#m=` in the PC's code |
+| `src-tauri/src/resends.rs`, `ui/resends.js` | Replacements. Each is an order of its own whose number in `ext` has R1 behind the store's own, and that keeps it from ever being told to a store. `FACTS()` in reports.js has them apart in `again`, so they only count as cost |
 | `src-tauri/src/serials.rs`, `ui/serials.js` | Serial numbers: which parts need one, asking for them while packing, finding an order by one |
 | `ui/bars.js` | Reads bar codes from a photo, for phones on the web app. On Android `Eye.java` does it live. `scripts/bars.py` makes test photos and `scripts/bars.mjs` checks them |
 | `src-tauri/src/rules.rs`, `ui/rules.js` | Rules on new orders. `take_orders` runs them once for what came in. They have no way to buy, ship or cancel |
@@ -103,7 +104,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 18: `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 20: `resends` (resends.rs), `cartons` and the column `size` on items (cartons.rs), `serials` and the column `serials` on items (serials.rs), `crew` and `packed_by` on orders (crew.rs), `goods` and `customs` (customs.rs), `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -135,7 +136,7 @@ OpenAI is left out on purpose: its speech models end on January 6, 2027.
 
 **The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
-**Serial numbers:** `python3 scripts/serials.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
+**Serial numbers:** `python3 scripts/serials.py /tmp/out`. **Replacements:** `python3 scripts/resends.py /tmp/out`. **The box, the looks, dragging and drop-downs:** `python3 scripts/looks.py /tmp/out`. **The shop on a phone alone, and moving it:** `cargo build` in `android/core`, then `python3 scripts/alone.py /tmp/out`.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/abroad.py /tmp/out` sends one to Canada, and `python3 scripts/etsy.py /tmp/out` goes through all of Etsy, and `python3 scripts/crew.py /tmp/out` tries who may do what. `python3 scripts/desk.py /tmp/out` tries the scale, a rule that picks the shipping, and the pickup. `python3 scripts/books.py /tmp/out` tries the file for QuickBooks and the colors. `python3 scripts/places.py /tmp/out` ships from two addresses, and `python3 scripts/words.py /tmp/out` turns some off. `unpauses` and `hears_the_guide` in voice.rs say them with a voice. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 

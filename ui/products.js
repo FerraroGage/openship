@@ -107,7 +107,7 @@ const soldOf = id => {
   if (soldCount.from !== S.orders || soldCount.today !== today) {
     soldCount = { from: S.orders, today, n: new Map() };
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 29);
-    for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded && new Date(o.placed) >= since) for (const l of o.lines) if (l.item) soldCount.n.set(l.item, (soldCount.n.get(l.item) || 0) + l.count);
+    for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded && !o.resend && new Date(o.placed) >= since) for (const l of o.lines) if (l.item) soldCount.n.set(l.item, (soldCount.n.get(l.item) || 0) + l.count);
   }
   return soldCount.n.get(id) || 0;
 };
@@ -235,7 +235,7 @@ const models = o => {
 // Eight weeks, the last one ending today.
 const weeks = id => {
   const v = Array.from({ length: 8 }, (_, w) => { const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 7 * (8 - w) + 1); return { from, n: 0 }; });
-  for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded) for (const l of o.lines) if (l.item === id) { const at = new Date(o.placed), w = v.findLast(x => at >= x.from); if (w) w.n += l.count; }
+  for (const o of S.orders) if (o.status !== 'cancelled' && !o.refunded && !o.resend) for (const l of o.lines) if (l.item === id) { const at = new Date(o.placed), w = v.findLast(x => at >= x.from); if (w) w.n += l.count; }
   const top = Math.max(...v.map(x => x.n));
   return top ? `<div class="weeks" role="img" aria-label="${v.map(x => `Week from ${nice(x.from)}: ${x.n}`).join(', ')}">${v.map(x => `<div data-tip="${x.n} sold in the week from ${nice(x.from)}"><b>${x.n || ''}</b><i style="height:${x.n / top * 76}px"></i><span>${nice(x.from)}</span></div>`).join('')}</div><p class="dim sm" style="margin-top:6px">Each bar is one week, from the day under it.</p>` : '<p class="dim" style="margin-top:4px">None sold in the last eight weeks.</p>';
 };
@@ -344,7 +344,7 @@ function draw() {
   $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'books', 'connect', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'resend', 'picks', 'weights', 'sendback', 'customs', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {

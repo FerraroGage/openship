@@ -159,6 +159,8 @@ pub struct Order {
     pub pieces: bool,
     /// The numbers on the parts that went into it.
     pub serials: Vec<crate::serials::Serial>,
+    /// For a replacement, the order that it makes good.
+    pub resend: Option<crate::resends::Resend>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -281,12 +283,15 @@ impl Db {
         let mut q = self.conn.prepare("SELECT DISTINCT piece_of FROM orders WHERE piece_of<>0")?;
         let split: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let (mut tracks, mut doubts, mut backs, mut mails, mut serials) = (self.tracks()?, self.doubts()?, self.backs()?, self.mails()?, self.serials()?);
+        let resends = self.resends()?;
         for o in &mut all {
             (o.track, o.check, o.back) = (tracks.remove(&o.id), doubts.remove(&o.id), backs.remove(&o.id));
             o.mails = mails.remove(&o.id).unwrap_or_default();
             o.lines = lines.remove(&o.id).unwrap_or_default();
             o.pieces = split.contains(&o.id);
             o.serials = serials.remove(&o.id).unwrap_or_default();
+            // A second box of a replacement is one too.
+            o.resend = resends.get(&o.id).or_else(|| resends.get(&o.piece_of)).cloned();
         }
         self.open_kits(&mut all)?;
         Ok(all)
@@ -503,7 +508,7 @@ impl Db {
     /// went in a box with others, with the number that its store knows.
     pub fn untold(&self) -> Result<Vec<Order>> {
         let mut all = self.rows(None)?;
-        all.retain(|o| o.label.state == "bought" && !o.label.told && !o.again && !matches!(o.store.as_str(), "sample" | "file"));
+        all.retain(|o| o.label.state == "bought" && !o.label.told && !o.again && !crate::resends::is(&o.ext) && !matches!(o.store.as_str(), "sample" | "file"));
         for o in &mut all {
             o.ext = crate::boxes::real(&o.ext).to_string();
         }

@@ -11,15 +11,16 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 let figured = {};
 const FACTS = () => {
   if (figured.orders === S.orders && figured.items === S.items && figured.n === S.orders.length) return figured;
-  const items = new Map(S.items.map(i => [i.id, i])), price = new Map(S.items.map(i => [i.id, +i.cost > 0 ? cents(i.cost) : null])), all = [];
+  const items = new Map(S.items.map(i => [i.id, i])), price = new Map(S.items.map(i => [i.id, +i.cost > 0 ? cents(i.cost) : null])), all = [], again = [];
   let first = Infinity;
   for (const o of S.orders) {
     const t = Date.parse(o.placed); if (!t) continue;
     if (t < first) first = t;
     let cost = 0; const lines = o.lines.map(l => { const i = items.get(l.item), c = price.get(l.item) ?? null; cost = cost == null || c == null ? null : cost + c * l.count; return { l, i, n: l.count, t: l.count * l.price, c: c == null ? null : c * l.count, k: i ? String(i.id) : squash(partOf(l)) || l.name }; });
-    all.push({ o, t, shop: shopOf(o), sold: o.status !== 'cancelled' && !o.refunded, lines, cost: lines.length ? cost : null, post: o.label.state === 'bought' || o.store === 'sample' && o.status === 'shipped' ? o.label.cost : 0 });
+    // A replacement isn't a sale. It only costs something.
+    (o.resend ? again : all).push({ o, t, shop: shopOf(o), sold: o.status !== 'cancelled' && !o.refunded, lines, cost: lines.length ? cost : null, post: o.label.state === 'bought' || o.store === 'sample' && o.status === 'shipped' ? o.label.cost : 0 });
   }
-  return figured = { orders: S.orders, items: S.items, n: S.orders.length, all, first };
+  return figured = { orders: S.orders, items: S.items, n: S.orders.length, all, again, first };
 };
 const counted = () => FACTS().all.map(f => f.o);
 
@@ -82,15 +83,19 @@ const period = () => {
   const days = Math.round((dayStart(to) - dayStart(from)) / 864e5) + 1, back = d => n === 'year' ? new Date(new Date(d).setFullYear(now.getFullYear() - 1)) : addDays(d, -days);
   return { from: +from, to: +to, days, name, was: [+back(from), +back(to)], than: n === 'year' ? 'the same days last year' : days === 1 ? 'the day before' : `the ${days} days before` };
 };
-const within = (from, to) => FACTS().all.filter(f => f.t >= from && f.t <= to);
+const within = (from, to, of = 'all') => FACTS()[of].filter(f => f.t >= from && f.t <= to);
 const feePart = (k, shop) => { const v = parseFloat(pref(`${k}_${shop}`)); return v >= 0 ? v : null; };
 // What the store keeps of an order, in cents: a part of it, and a fixed amount. Nothing is known until one is filled in.
 const feeOf = (shop, total = 0) => { const p = feePart('fee', shop), each = feePart('each', shop) || null; return p == null && each == null ? null : total * (p || 0) / 100 + (each || 0); };
-const figuresOf = list => {
+// The replacements of those days are taken off too: the parts in them, and their postage.
+const figuresOf = (list, again = []) => {
+  const extra = again.filter(f => f.sold);
   const ok = list.filter(f => f.sold), known = ok.filter(f => f.cost != null);
-  const s = { orders: ok.length, sales: 0, cost: 0, post: 0, left: 0, fees: 0, known: known.length, all: 0, sent: 0 };
+  const s = { orders: ok.length, sales: 0, cost: 0, post: 0, left: 0, fees: 0, known: known.length, all: 0, sent: 0, again: extra.length, lost: sum(extra.map(f => (f.cost || 0) + f.post)) };
   for (const f of ok) { s.sales += f.o.total; s.post += f.post; }
   for (const f of known) { s.all += f.o.total; s.sent += f.post; s.cost += f.cost; s.left += f.o.total - f.cost - f.post; s.fees += feeOf(f.shop, f.o.total) || 0; }
+  if (known.length) for (const f of extra) { s.sent += f.post; s.cost += f.cost || 0; s.left -= (f.cost || 0) + f.post; }
+  s.post += sum(extra.map(f => f.post));
   s.average = ok.length ? s.sales / ok.length : 0; s.after = s.left - s.fees;
   return s;
 };
@@ -180,7 +185,7 @@ V.reports = () => {
   const spans = [[7, '7 days'], [30, '30 days'], [90, '90 days'], ['year', 'This year'], ['own', 'Own dates']];
   const head = `<div class="head"><h1>Reports</h1><div class="tabs">${spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${S.span === k}">${t}</button>`).join('')}</div>${S.span === 'own' ? `<span class="own2"><input type="date" id="spanFrom" aria-label="From" value="${S.spanFrom}" max="${day(new Date())}"><span class="dim">to</span><input type="date" id="spanTo" aria-label="To" value="${S.spanTo}" max="${day(new Date())}"></span>` : ''}${S.far || limited() ? '' : '<span class="grow"></span><button class="btn" data-books>QuickBooks</button>'}</div>`;
   if (!S.orders.length) return `<div class="page">${head}<div class="panel empty" style="margin-top:12px"><h2>Nothing to report yet</h2><p>Reports fill in once orders come in.</p></div></div>`;
-  const p = period(), F = FACTS(), list = within(p.from, p.to), now = figuresOf(list), was = F.first <= p.was[0] ? figuresOf(within(...p.was)) : null, r = reorder(), out = standsOut(list, now, was, p, r);
+  const p = period(), F = FACTS(), list = within(p.from, p.to), resent = within(p.from, p.to, 'again'), now = figuresOf(list, resent), was = F.first <= p.was[0] ? figuresOf(within(...p.was), within(...p.was, 'again')) : null, r = reorder(), out = standsOut(list, now, was, p, r);
 
   // Money
   const shops = [...new Set(list.filter(f => f.sold).map(f => f.shop))], fees = shops.filter(s => feeOf(s) != null), bare = shops.filter(s => feeOf(s) == null).map(s => STORE[s] || s), cmp = (k, show = money) => was ? change(now[k], was[k], show) : '';
@@ -210,7 +215,7 @@ V.reports = () => {
   const slow = slowParts(), slowNow = slow.rows.length ? `<p class="dim sm most">${slow.tied ? `${money(slow.tied)} is tied up in ${many(slow.rows.length, 'part')}${slow.unknown ? `, not counting ${slow.unknown} without a cost` : ''}.` : `${many(slow.rows.length, 'part')} in stock.`}${slow.short ? ` Orders here only go back to ${nice(new Date(F.first))}.` : ''}</p>${grid(['Part', 'In stock', 'Tied up', 'Last sold'], slow.rows.slice(0, 6).map(({ i, tied, last }) => [`part|${i.id}`, partBtn({ i, k: i.id }), i.count.toLocaleString(), tied == null ? unknown : money(tied), last ? nice(new Date(last)) : 'Never here']), 'three')}${slow.rows.length > 6 ? `<p class="dim sm" style="margin-top:10px">And ${slow.rows.length - 6} more.</p>` : ''}` : none('Everything in stock has sold in the last 90 days.');
 
   const groups = g => barList(tally(list, x => x.i?.[g] || ''), g);
-  const store = shops.map(s => { const l = list.filter(f => f.shop === s), n = figuresOf(l); return { s, n, off: l.length - n.orders, all: l.length }; }).sort((a, b) => b.n.sales - a.n.sales);
+  const store = shops.map(s => { const l = list.filter(f => f.shop === s), n = figuresOf(l, resent.filter(f => f.shop === s)); return { s, n, off: l.length - n.orders, all: l.length }; }).sort((a, b) => b.n.sales - a.n.sales);
   const stores = store.length ? grid(['Store', 'Orders', 'Sales', 'Average', 'Left before fees', 'After fees', 'Cancelled or refunded'], store.map(({ s, n, off, all }) => [`store|${s}`, `<button class="at nmb" data-behind="store|${esc(s)}">${logo(s)}${esc(STORE[s] || s)}</button>`, n.orders.toLocaleString(), money(n.sales), money(n.average), n.known ? money(n.left) : unknown, feeOf(s) == null ? '<span class="dim">No fee filled in</span>' : n.known ? money(n.after) : unknown, off ? `${off} of ${all}` : 'None']), 'store') : none('Nothing sold in these days.');
 
   const pk = packing(p), speed = pk.timed >= 5 ? `<div class="tiles two3"><div><strong>${Math.round(36e5 / pk.each)}</strong><span>orders an hour</span></div><div><strong>${pk.each < 6e4 ? `${Math.max(1, Math.round(pk.each / 1000))} sec` : `${Math.floor(pk.each / 6e4)}:${String(Math.round(pk.each / 1000) % 60).padStart(2, '0')}`}</strong><span>${pk.each < 6e4 ? 'for each order' : 'minutes for each order'}</span></div></div><p class="dim sm" style="margin-top:12px">From ${many(pk.timed, 'order')} packed ${p.name}. Breaks of more than 20 minutes don’t count.</p>` : none(`${pk.n ? `${many(pk.n, 'order')} packed here ${p.name}, and that is too few to time.` : `No orders were packed here ${p.name}.`} Pack with Start packing and press Next after each group, and your speed shows up here.`);
@@ -222,6 +227,9 @@ V.reports = () => {
   // Why they came back: what was filled in on the orders themselves.
   const gone = list.filter(f => f.o.refunded || f.o.status === 'cancelled' || f.o.why), told = Object.entries(WHY).map(([k, t]) => ({ t, n: gone.filter(f => f.o.why === k).length })).filter(x => x.n).sort((a, b) => b.n - a.n), quiet = gone.length - sum(told.map(x => x.n));
   const whys = !gone.length ? '' : told.length ? `<p class="most" style="margin-top:14px">${told.map((x, n) => `${n ? x.t[0].toLowerCase() + x.t.slice(1) : x.t} <b>${x.n}</b>`).join(', ')}${quiet ? `<span class="dim">. No reason for ${many(quiet, 'order')}</span>` : ''}.</p>` : '<p class="dim sm" style="margin-top:10px">Open an order that came back to fill in why. The reasons are counted here.</p>';
+
+  const why2 = Object.entries(SENDWHY).map(([k, t]) => [t, resent.filter(f => f.o.resend.why === k).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+  const sentAgain = !now.again ? '' : `<p class="most" style="margin-top:14px">${many(now.again, 'replacement')} sent: ${why2.map(([t, n]) => `${t[0].toLowerCase()}${t.slice(1)} <b>${n}</b>`).join(', ')}. ${now.lost ? `${now.again === 1 ? 'It' : 'They'} cost ${money(now.lost)} in parts and postage, and that is taken off above.` : ''}</p>`;
 
   return `<div class="page" id="reports">${head}<div class="home">
     <section class="panel span12 stand">${out.length ? out.map((t, n) => `<p${n ? '' : ' class="lead"'}>${esc(t)}</p>`).join('') : `<p class="lead">${list.length ? 'Nothing stands out yet.' : 'No orders in these days.'}</p>`}${mockup() ? '<p class="dim sm">Worked out from made-up orders.</p>' : ''}</section>
@@ -237,7 +245,7 @@ V.reports = () => {
     ${box('When orders come in', heat(list), 'span7')}
     ${box('Packing speed', speed + (packedBy(p).length ? `<h3 style="margin-top:16px">Who packed</h3><ul class="links">${packedBy(p).map(([who, n]) => `<li><span>${esc(who)}</span><span class="num">${many(n, 'order')}</span></li>`).join('')}</ul>` : ''), 'span5')}
     ${box('Shipping', ship, 'span6')}
-    ${box('Cancelled and refunded', returns + whys, 'span6')}</div></div>`;
+    ${box('Cancelled and refunded', returns + whys + sentAgain, 'span6')}</div></div>`;
 };
 
 // The orders behind a number.

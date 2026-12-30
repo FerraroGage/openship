@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use tauri::AppHandle;
 
 /// Between the store's own number for an order and the number of the box.
-const BOX: char = '\u{1f}';
+pub const BOX: char = '\u{1f}';
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Mate {
@@ -76,7 +76,8 @@ impl Db {
         if all.iter().any(|o| o.piece_of != 0 || o.pieces) {
             bail!("One of these is already split into boxes. Put it back together first.");
         }
-        all.sort_by(|a, b| (a.due.is_empty(), &a.due, a.id).cmp(&(b.due.is_empty(), &b.due, b.id)));
+        // One that was paid for goes before a replacement, because the first one stands for the sale.
+        all.sort_by(|a, b| (a.resend.is_some(), a.due.is_empty(), &a.due, a.id).cmp(&(b.resend.is_some(), b.due.is_empty(), &b.due, b.id)));
         let first = all[0].id;
         for o in &all[1..] {
             self.conn.execute("UPDATE orders SET joined=?1 WHERE id=?2 OR joined=?2", [first, o.id])?;
@@ -136,7 +137,7 @@ impl Db {
         done
     }
 
-    fn put_lines<'a>(&self, id: i64, lines: impl Iterator<Item = &'a Line>) -> Result<()> {
+    pub fn put_lines<'a>(&self, id: i64, lines: impl Iterator<Item = &'a Line>) -> Result<()> {
         for l in lines {
             self.conn.execute("INSERT INTO lines(ord,ext,sku,name,options,count,price,item,image) VALUES(?,?,?,?,?,?,?,?,?)", params![id, l.ext, l.sku, l.name, l.options, l.count, l.price, l.item, l.image])?;
         }
@@ -270,7 +271,7 @@ pub fn tags(s: &str) -> Vec<String> {
     s.lines().map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect()
 }
 
-fn news(app: &AppHandle) {
+pub fn news(app: &AppHandle) {
     use tauri::Emitter;
     station::arrived(app);
     let _ = app.emit("orders", ());

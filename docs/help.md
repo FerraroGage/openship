@@ -212,6 +212,14 @@ Fill in where you ship from under **Settings** first.
 - **USPS pickup.** On the **Shipped** tab, under **Filter**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
 - **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
 
+## Sending a replacement
+
+Something was lost, broke on the way, was the wrong part, or wasn't in the box. Open the order under **Shipped**, press **Send a replacement**, say what went wrong and how many of each part go out again. It goes to the same address unless you type another one. After about a month the street is gone from an order, so then you type it in again.
+
+The replacement waits under **To ship** with the first order's number and R1 behind it. It is packed, labelled and followed like any other order, its parts come off the shelf, and the buyer pays nothing. The store isn't told about it, because its own order is finished there. Your shipping emails go to the buyer as usual, where you have their address.
+
+As long as it has no label, **Don't send it after all** takes it back. **Reports** counts replacements by reason and takes off what they cost, and never counts them as sales.
+
 ## Shipping from more than one address
 
 Under **Settings, Shipping** press **Add another address**, for a second building or somebody who ships from home. A name, phone or email that you leave empty is the same as at the main address.

@@ -19,6 +19,7 @@ A Windows app that brings in orders from your stores, tells you what to pack, an
 - Reads out what goes in the box and where it is. You answer "print labels", "next one", "skip this one", "go back" or "pause".
 - Checks the part you scan, so the right one goes in the box.
 - Compares USPS, UPS and other prices through your own Shippo account, and follows the parcels. Return labels, cover for loss and damage, signatures, and the USPS end-of-day form too.
+- Sends a replacement when a part was lost, broken, wrong or missing: pick what goes out again, and it is packed and shipped like any other order.
 - Shows a live board while you pack: what's ready to ship, what has its label and what's packed, with who ordered it and how many go in a row. Put it, or the next groups, or the current one in big letters, on as many monitors as you have, upright ones too.
 - Shows which box each group goes in, and has nine looks for the packing page.
 - Runs on an Android phone alone, and moves to a PC later by scanning a code.

@@ -5,9 +5,9 @@ const TAGC = ['#c2410c', '#b45309', '#4d7c0f', '#0f766e', '#1d4ed8', '#7e22ce', 
 const savedList = key => { try { return JSON.parse(pref(key) || '[]'); } catch { return []; } };
 const tagList = () => { const known = savedList('tags'), names = new Set(known.map(t => t[0])); return [...known, ...[...new Set(S.orders.flatMap(o => o.tags || []))].filter(t => !names.has(t)).map(t => [t, 7])]; };
 const tagChip = t => `<span class="tg" style="--tc:${TAGC[tagList().find(x => x[0] === t)?.[1] ?? 7]}">${esc(t)}</span>`;
-const tagsOf = o => (o.tags || []).map(tagChip).join('');
+const tagsOf = o => marksOf(o).map(tagChip).join('');
 // In a list with one line for each order there is room for one name. More than that are dots.
-const tagsShort = o => { const t = o.tags || []; return t.length === 1 && o.lines.length === 1 ? tagsOf(o) : t.length ? `<span class="tgd" title="${esc(t.join(', '))}">${t.map(x => tagChip(x).replace(/>.*</, ` role="img" aria-label="${esc(x)}"><`)).join('')}</span>` : ''; };
+const tagsShort = o => { const t = marksOf(o); return t.length === 1 && o.lines.length === 1 ? tagsOf(o) : t.length ? `<span class="tgd" title="${esc(t.join(', '))}">${t.map(x => tagChip(x).replace(/>.*</, ` role="img" aria-label="${esc(x)}"><`)).join('')}</span>` : ''; };
 S.tag = '';
 
 // The same person at the same door. The PC checks it again before it puts anything together.

@@ -158,7 +158,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 19;
+pub const SCHEMA: i64 = 20;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -203,6 +203,7 @@ impl Db {
             crate::inbox::TABLES,
             crate::news::TABLES,
             crate::serials::TABLES,
+            crate::resends::TABLES,
             crate::cartons::TABLES
         ))?;
         let newer = || -> Result<()> {

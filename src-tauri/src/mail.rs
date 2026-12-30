@@ -105,7 +105,7 @@ fn page(o: &Order, shop: &str, mail: &str) -> Option<String> {
     let c = Carrier::of(&l.carrier).or_else(|| Carrier::of_number(&l.tracking))?;
     let items = o.lines.iter().map(|l| format!("{} x {}", l.count, l.name.chars().take(80).collect::<String>())).take(12).collect::<Vec<_>>().join("\n");
     let e = |s: &str| encode(s);
-    Some(format!("{SITE}track.html#o={}&c={}&n={}&s={}&m={}&i={}", e(&o.no), c.name().to_lowercase(), e(&l.tracking), e(shop), e(mail), e(&items)))
+    Some(format!("{SITE}track.html#o={}&c={}&n={}&s={}&m={}&i={}", e(&called(o)), c.name().to_lowercase(), e(&l.tracking), e(shop), e(mail), e(&items)))
 }
 
 /// Puts what stands in `parts` in the place of its name in braces. In one go, so that braces in somebody's name are left
@@ -129,6 +129,11 @@ pub fn fill(s: &str, parts: &[(&str, &str)]) -> String {
     out + rest
 }
 
+/// The number that the buyer knows, also for a replacement.
+fn called(o: &Order) -> String {
+    o.resend.as_ref().map_or_else(|| o.no.clone(), |r| format!("{} (replacement)", r.no))
+}
+
 /// Fills the words in for an order. Whatever a buyer or a store wrote is only ever text in here.
 pub fn filled(w: &Words, o: &Order, shop: &str, own: Option<String>) -> Words {
     let l = &o.label;
@@ -136,7 +141,7 @@ pub fn filled(w: &Words, o: &Order, shop: &str, own: Option<String>) -> Words {
     let items = o.lines.iter().map(|l| format!("{} x {}{}", l.count, l.name, if l.options.is_empty() { String::new() } else { format!(", {}", l.options) })).collect::<Vec<_>>().join("\n");
     let first = o.to.name.split_whitespace().next().unwrap_or("there").to_string();
     let link = own.or_else(|| carrier.and_then(|c| c.page(&l.tracking))).unwrap_or_default();
-    let parts = [("first", first), ("name", o.to.name.clone()), ("order", o.no.clone()), ("items", items), ("carrier", carrier.map_or(l.carrier.clone(), |c| c.name().into())), ("tracking", l.tracking.clone()), ("link", link), ("shop", shop.into())];
+    let parts = [("first", first), ("name", o.to.name.clone()), ("order", called(o)), ("items", items), ("carrier", carrier.map_or(l.carrier.clone(), |c| c.name().into())), ("tracking", l.tracking.clone()), ("link", link), ("shop", shop.into())];
     let parts: Vec<(&str, &str)> = parts.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let fill = |s: &str| fill(s, &parts);
     Words { subject: fill(&w.subject).split_whitespace().collect::<Vec<_>>().join(" "), body: fill(&w.body) }

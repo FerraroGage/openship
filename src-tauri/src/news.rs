@@ -240,7 +240,7 @@ impl Db {
     /// Remembers what people on the list bought, for reminders months later. The order itself forgets its address after a
     /// while. Of everybody else nothing is kept.
     fn remember(&self) -> Result<()> {
-        let mut q = self.conn.prepare("SELECT o.id,p.mail,o.shipped FROM orders o JOIN people p ON p.mail=lower(o.mail) WHERE p.gone='' AND o.status='shipped' AND o.shipped<>'' AND NOT EXISTS(SELECT 1 FROM bought b WHERE b.ord=o.id)")?;
+        let mut q = self.conn.prepare("SELECT o.id,p.mail,o.shipped FROM orders o JOIN people p ON p.mail=lower(o.mail) WHERE p.gone='' AND o.status='shipped' AND o.shipped<>'' AND NOT EXISTS(SELECT 1 FROM bought b WHERE b.ord=o.id) AND NOT EXISTS(SELECT 1 FROM resends r WHERE r.ord=o.id)")?;
         let all: Vec<(i64, String, String)> = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
         for (id, mail, at) in all {
             let items = self.order(id)?.lines.iter().map(|l| l.name.clone()).collect::<Vec<_>>().join("\n");
