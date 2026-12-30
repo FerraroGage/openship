@@ -70,6 +70,26 @@ try:
     eq("Esc closes it, and the list is one", a.js("return [!!document.querySelector('#change'),document.querySelectorAll('.stops h3').length]"), [False, 0])
     a.js("return A.packplain().then(()=>1)")
 
+    # Home is made of widgets, and part numbers show the way they were picked
+    a.js("A.view('home')")
+    first = wait("the widgets", lambda: a.js("return [...document.querySelectorAll('.wg')].map(w=>w.id)"))
+    a.click("[data-arrange]")
+    a.click("[data-wgadd=note]")
+    a.click("[data-wgadd=clock]")
+    now = wait("the two new ones", lambda: (lambda l: l if len(l) == len(first) + 2 else 0)(a.js("return [...document.querySelectorAll('.wg')].map(w=>w.id)")))
+    a.js("return A.wgmove(arguments[0]+'|-20').then(()=>1)", now[-1][3:])
+    eq("the clock was moved to the front", a.js("return document.querySelector('.wg').className.includes('w-clock')"), True)
+    time.sleep(.6)
+    a.shot("home-change")
+    a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    a.js("return A.partshow('last4').then(()=>1)")
+    short = wait("short part numbers", lambda: a.js("return [...document.querySelectorAll('.w-new .pno')].map(e=>[e.dataset.no,e.querySelector('b').textContent])"))
+    eq("a new order shows the end of its part number, and no two parts look the same", short,
+       lambda l: all(len(b) >= 4 and a_.upper().replace("-", "").endswith(b) for a_, b in l) and len({b for _, b in l}) == len({n for n, _ in l}))
+    time.sleep(.6)
+    a.shot("home")
+    a.js("A.view('pack')")
+
     # Sizes and drop-downs are still there after a start
     a.js("return keepSizes({nav:240,side:420}).then(()=>1)")
     eq("the parts are as wide as they were made", a.js("return [document.querySelector('#nav').offsetWidth,document.querySelector('.stops').offsetWidth]"), [240, 420])
@@ -81,6 +101,9 @@ try:
     a.js("location.reload()")
     wait("it is back", lambda: a.js("return !!document.querySelector('#nav button') && document.readyState==='complete'"))
     eq("the side bar kept its size", wait("the width", lambda: a.js("return document.querySelector('#nav').offsetWidth===240")), True)
+    a.js("A.view('home')")
+    eq("Home is as it was made", wait("Home", lambda: a.js("return [...document.querySelectorAll('.wg')].map(w=>w.className.match(/w-(\\w+)/)[1])")), lambda l: len(l) == len(now) and l[0] == "clock" and "note" in l)
+    eq("and part numbers are still short", a.js("return pref('partShow')"), "last4")
     a.js("A.view('set');A.setpart('Orders and packing')")
     eq("and the drop-downs stayed as they were", shut(), was)
     a.shot("looks-folds")
