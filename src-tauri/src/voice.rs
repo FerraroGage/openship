@@ -309,8 +309,8 @@ impl Scribe {
         c.model_config.model_type = Some("nemo_transducer".into());
         c.model_config.modeling_unit = Some("bpe".into());
         c.model_config.bpe_vocab = at(pieces(&d)?);
-        c.model_config.provider = crate::slim::way(home);
-        c.model_config.num_threads = threads(2);
+        c.model_config.provider = crate::slim::ready(home);
+        c.model_config.num_threads = 1;
         Ok(Scribe(OfflineRecognizer::create(&c).context("The listener couldn't start. Download the voice files again.")?))
     }
     /// `names` are words to expect, like the products on the list, with a slash between them.
@@ -342,7 +342,7 @@ impl Reader {
     }
     pub fn read(&self, text: &str, voice: i32, speed: f32) -> (Vec<f32>, i32) {
         let text: String = text.chars().filter(|c| *c != '\0').collect();
-        let g = GenerationConfig { sid: voice.clamp(0, 9), speed: speed.clamp(0.7, 1.6), num_steps: if cfg!(test) { std::env::var("STEPS").ok().and_then(|n| n.parse().ok()).unwrap_or(5) } else { 5 }, extra: Some(HashMap::from([("lang".to_string(), serde_json::json!("en"))])), ..Default::default() };
+        let g = GenerationConfig { sid: voice.clamp(0, 9), speed: speed.clamp(0.7, 1.6), num_steps: 5, extra: Some(HashMap::from([("lang".to_string(), serde_json::json!("en"))])), ..Default::default() };
         self.0.generate_with_config(&text, &g, None::<fn(&[f32], f32) -> bool>).map(|a| (a.samples().to_vec(), a.sample_rate())).unwrap_or((vec![], 44100))
     }
 }

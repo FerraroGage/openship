@@ -161,14 +161,21 @@ pub fn folder(d: &Path) {
 /// Tells an engine to leave the numbers on the disk, to give memory back as soon as it is done with it, and to rest while
 /// it waits for its other half instead of asking again and again, which took more of the processor than the work itself.
 pub fn way(home: &Path) -> Option<String> {
-    let f: PathBuf = home.join("light.config");
-    const HOW: &str = "SessionConfig.session.disable_prepacking=1\nSessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n";
+    set(home, "light.config", "SessionConfig.session.disable_prepacking=1\nSessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n")
+}
+/// The same, but with the numbers laid out in memory the way the processor likes them. That takes about 90 MB for what
+/// writes down what was said, and saves half of its work.
+pub fn ready(home: &Path) -> Option<String> {
+    set(home, "ready.config", "SessionConfig.session.intra_op.allow_spinning=0\nEnableCpuMemArena=0\nEnableMemPattern=0\n")
+}
+fn set(home: &Path, name: &str, how: &str) -> Option<String> {
+    let f: PathBuf = home.join(name);
     #[cfg(test)]
     if let Ok(how) = std::env::var("ENGINE") {
         std::fs::write(&f, how.replace(';', "\n")).unwrap();
         return Some(format!("cpu:{}", f.to_string_lossy()));
     }
-    if std::fs::read_to_string(&f).ok().as_deref() != Some(HOW) && std::fs::write(&f, HOW).is_err() {
+    if std::fs::read_to_string(&f).ok().as_deref() != Some(how) && std::fs::write(&f, how).is_err() {
         return Some("cpu".into());
     }
     Some(format!("cpu:{}", f.to_string_lossy()))
