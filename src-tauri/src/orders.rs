@@ -70,6 +70,8 @@ pub struct FromStore {
     /// The buyer's email address, when the store gives it.
     pub mail: String,
     pub total: i64,
+    /// What the buyer paid for shipping, in cents. It is part of the total, except in order files, whose total is the parts alone. 0 when the store doesn't say.
+    pub ship_paid: i64,
     /// UTC, like 2026-12-28T23:00:00Z.
     pub placed: String,
     pub due: String,
@@ -126,6 +128,9 @@ pub struct Order {
     /// What was written to the buyer from here.
     pub mails: Vec<crate::mail::Sent>,
     pub total: i64,
+    /// What the buyer paid for shipping, in cents.
+    #[serde(skip_serializing_if = "nothing")]
+    pub ship_paid: i64,
     pub placed: String,
     pub due: String,
     pub service: String,
@@ -204,6 +209,10 @@ pub struct Label {
     pub papers: Vec<u8>,
 }
 
+fn nothing(n: &i64) -> bool {
+    *n == 0
+}
+
 pub const TABLES: &str = "
  CREATE TABLE IF NOT EXISTS orders(
    id INTEGER PRIMARY KEY AUTOINCREMENT, store TEXT NOT NULL, ext TEXT NOT NULL, no TEXT NOT NULL,
@@ -232,7 +241,7 @@ pub fn key(lines: &[Line]) -> String {
 /// The reasons that Reports count. The screens have the words for them.
 pub const WHYS: [&str; 6] = ["wrong", "broken", "fit", "unneeded", "late", "other"];
 
-const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by,ship_from,said,gift,until,whose";
+const COLS: &str = "id,store,ext,no,addr,total,placed,due,service,status,refunded,packed,note,l_state,l_file,l_carrier,l_service,l_tracking,l_cost,l_at,l_told,via,packed_at,shipped,why,tags,joined,piece_of,extra,again,l_txn,mail,packed_by,ship_from,said,gift,until,whose,ship_paid";
 
 fn read(r: &Row) -> rusqlite::Result<Order> {
     let addr: String = r.get(4)?;
@@ -267,6 +276,7 @@ fn read(r: &Row) -> rusqlite::Result<Order> {
         gift: r.get(35)?,
         until: r.get(36)?,
         whose: r.get(37)?,
+        ship_paid: r.get(38)?,
         ..Default::default()
     })
 }
@@ -366,8 +376,8 @@ impl Db {
                 let id = match was {
                     None => {
                         self.conn.execute(
-                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via,mail,said,gift) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via, o.mail.trim(), o.said.trim(), o.gift.trim()],
+                            "INSERT INTO orders(store,ext,no,addr,total,placed,due,service,status,refunded,shipped,note,via,mail,said,gift,ship_paid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            params![store, o.ext, o.no, addr, o.total, o.placed, o.due, o.service, says, o.is == Is::Refunded, if says == "shipped" { now() } else { String::new() }, if o.is == Is::Unpaid { "Not paid yet" } else { "" }, o.via, o.mail.trim(), o.said.trim(), o.gift.trim(), o.ship_paid.max(0)],
                         )?;
                         new += usize::from(says == "ready");
                         let id = self.conn.last_insert_rowid();
@@ -389,7 +399,7 @@ impl Db {
                         // What went into other boxes isn't in this one any more.
                         let (lines, paid_there) = self.elsewhere(id)?;
                         gone = lines;
-                        self.conn.execute("UPDATE orders SET status=?, refunded=MAX(refunded,?), due=?, service=?, total=? WHERE id=?", params![next, o.is == Is::Refunded, o.due, o.service, o.total - paid_there, id])?;
+                        self.conn.execute("UPDATE orders SET status=?, refunded=MAX(refunded,?), due=?, service=?, total=?, ship_paid=? WHERE id=?", params![next, o.is == Is::Refunded, o.due, o.service, o.total - paid_there, o.ship_paid.max(0), id])?;
                         if next == "cancelled" || next == "shipped" && is != "shipped" {
                             self.conn.execute("UPDATE orders SET status=?, shipped=? WHERE piece_of=? AND status IN ('ready','hold') AND l_state IN ('','practice')", params![next, if next == "shipped" { now() } else { String::new() }, id])?;
                         }
@@ -650,7 +660,8 @@ impl Db {
                 ext: format!("sample-{n}"),
                 no: o.no.clone(),
                 to: Address { name: o.name.clone(), street1: o.street.clone(), city: o.city.clone(), state: o.state.clone(), zip: o.zip.clone(), country: "US".into(), ..Default::default() },
-                total: lines.iter().map(|l| l.price * l.count).sum(),
+                total: lines.iter().map(|l| l.price * l.count).sum::<i64>() + o.shipping,
+                ship_paid: o.shipping,
                 mail: String::new(),
                 placed: utc(o.hours),
                 due: utc(o.hours - 48),
@@ -711,6 +722,8 @@ struct Sample {
     refunded: bool,
     why: String,
     postage: i64,
+    /// What the buyer paid for shipping, in cents.
+    shipping: i64,
     carrier: String,
     said: String,
     /// Which part, and how many.
@@ -746,6 +759,7 @@ pub fn sample() -> Vec<FromStore> {
             mail: String::new(),
             to: Address { name: name.into(), street1: format!("{} Example Street", 100 + n * 12), city: city.into(), state: state.into(), zip: zip.into(), country: "US".into(), ..Default::default() },
             total: things.iter().map(|t| t.3 * t.4).sum(),
+            ship_paid: 0,
             placed: at(hours),
             due: at(hours - 48),
             service: "Standard".into(),

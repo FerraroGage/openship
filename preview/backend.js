@@ -50,7 +50,7 @@
     orders.push(...made.map((o, n) => {
       const lines = o.lines.map(([k, count], i) => { const p = mine[k]; return { ext: `${i}`, sku: p.sku, partNo: p.partNo, name: p.name, options: '', count, price: Math.round(p.price * 100), item: p.id, place: p.place }; });
       const shipped = o.status === 'shipped', ounces = lines.reduce((a, l) => a + l.count * (+mine.find(p => p.id === l.item).weight || 0), 0);
-      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0), placed: at(o.hours), due: at(o.hours - 48), service: o.service, said: o.said || '', gift: '', until: '', whose: '', status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
+      return { id: orders.length + n + 1, store: 'sample', via: o.via, ext: o.no, no: o.no, to: { name: o.name, company: '', street1: o.street, street2: '', city: o.city, state: o.state, zip: o.zip, country: 'US', phone: '' }, total: lines.reduce((a, l) => a + l.count * l.price, 0) + (o.shipping || 0), ...(o.shipping ? { shipPaid: o.shipping } : {}), placed: at(o.hours), due: at(o.hours - 48), service: o.service, said: o.said || '', gift: '', until: '', whose: '', status: o.status, refunded: o.refunded, why: o.why || '', packed: shipped, packedAt: '', shippedAt: shipped ? stamp(o.hours - 20) : '', note: '', key: keyOf(lines), parcel: ounces ? { ounces: ounces + 4, long: 9, wide: 6, high: 4 } : null, lines,
         label: { state: shipped ? 'bought' : '', file: '', carrier: o.carrier || (shipped ? 'USPS' : ''), service: shipped ? o.carrier === 'UPS' ? 'UPS Ground' : 'USPS Ground Advantage' : '', tracking: shipped ? `PREVIEW${1000 + n}` : '', cost: o.postage, at: shipped ? stamp(o.hours - 20) : '', told: true }, track: shipped ? tracked(n, o.hours - 20, o.city, o.state) : null, check: null };
     }));
     orders.sort((a, b) => b.placed.localeCompare(a.placed));
@@ -246,7 +246,7 @@
     const g = new Map();
     for (const o of orders.filter(o => o.status === 'ready' && !o.packed && (!ids || ids.includes(o.id))).reverse()) g.set(o.key, [...(g.get(o.key) || []), o]);
     run = { at: 0, mode: 'going', quote: null, stops: [...g].map(([key, l]) => ({ key, boxes: l.map(boxOf), things: l[0].lines, parcel: l[0].parcel, carton: withBox(l[0]).carton, labels: l[0].label.state === 'practice' ? 'practice' : 'no', done: false, skipped: false })).sort((a, b) => a.things[0].place.localeCompare(b.things[0].place) || b.boxes.length - a.boxes.length) };
-    { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')), sku: (a, b) => a.things[0].sku.localeCompare(b.things[0].sku) }[settings.packOrder]; if (how) run.stops.sort(how); }
+    { const day = (s, f) => s.boxes.map(b => order(b.id)[f]).filter(Boolean).sort()[0] || '~', paidIn = s => s.boxes.some(b => order(b.id).shipPaid > 0), how = { big: (a, b) => b.boxes.length - a.boxes.length, due: (a, b) => day(a, 'due').localeCompare(day(b, 'due')), old: (a, b) => day(a, 'placed').localeCompare(day(b, 'placed')), paid: (a, b) => paidIn(b) - paidIn(a), sku: (a, b) => a.things[0].sku.localeCompare(b.things[0].sku) }[settings.packOrder]; if (how) run.stops.sort(how); }
     run.stops.length ? read() : (run.mode = 'finished'); send();
   };
   const onward = () => { const o = s => !s.done && !s.skipped, k = [...run.stops.keys()], n = k.slice(run.at + 1).concat(k).find(n => o(run.stops[n])); if (n === undefined) { run.mode = 'finished'; saying = run.stops.some(s => !s.done) ? 'That’s the end of the list.' : 'That was the last one. Everything is packed.'; } else go(n); };
@@ -336,9 +336,9 @@
     // Orders that go in the box of another wait in it until they are taken out again.
     box_join: ({ ids }) => {
       const [first, ...rest] = ids.map(order).sort((a, b) => a.due < b.due ? -1 : 1);
-      first.inside = { own: structuredClone({ lines: first.lines, total: first.total }), rest: [...(first.inside?.rest || []), ...rest] };
+      first.inside = { own: structuredClone({ lines: first.lines, total: first.total, shipPaid: first.shipPaid || 0 }), rest: [...(first.inside?.rest || []), ...rest] };
       first.with = first.inside.rest.map(o => ({ id: o.id, no: o.no, store: o.via || o.store }));
-      for (const o of rest) { orders.splice(orders.indexOf(o), 1); first.total += o.total; for (const l of o.lines) { const x = first.lines.find(y => y.item === l.item && y.name === l.name && y.options === l.options); x ? x.count += l.count : first.lines.push({ ...l }); } }
+      for (const o of rest) { orders.splice(orders.indexOf(o), 1); first.total += o.total; if ((o.pieceOf || o.id) !== (first.pieceOf || first.id)) first.shipPaid = (first.shipPaid || 0) + (o.shipPaid || 0); for (const l of o.lines) { const x = first.lines.find(y => y.item === l.item && y.name === l.name && y.options === l.options); x ? x.count += l.count : first.lines.push({ ...l }); } }
       first.key = keyOf(first.lines); send(); return first.id;
     },
     box_part: ({ id }) => { const o = order(id), { own, rest } = o.inside; Object.assign(o, own, { with: [] }); delete o.inside; o.key = keyOf(o.lines); orders.push(...rest); orders.sort((a, b) => a.placed < b.placed ? 1 : -1); send(); },
@@ -356,7 +356,7 @@
     },
     resend: ({ id, take, why, to }) => {
       const o = order(id), first = o.resend ? order(o.resend.of) : o, n = orders.filter(x => x.resend?.of === first.id).length + 1;
-      const x = { ...structuredClone(o), id: Math.max(...orders.map(y => y.id)) + 1, no: `${first.no}-R${n}`, lines: o.lines.map((l, i) => ({ ...l, count: take[i], price: 0 })).filter(l => l.count), total: 0, status: 'ready', packed: false, packedAt: '', shippedAt: '', placed: new Date().toISOString(), due: new Date(Date.now() + 864e5).toISOString(), label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, to: to ? { ...o.to, ...to } : o.to, resend: { of: first.id, no: first.no, why }, track: null, back: null, serials: [], mails: [], note: '', why: '', refunded: false, with: [], pieces: false, pieceOf: 0 };
+      const x = { ...structuredClone(o), id: Math.max(...orders.map(y => y.id)) + 1, no: `${first.no}-R${n}`, lines: o.lines.map((l, i) => ({ ...l, count: take[i], price: 0 })).filter(l => l.count), total: 0, shipPaid: 0, status: 'ready', packed: false, packedAt: '', shippedAt: '', placed: new Date().toISOString(), due: new Date(Date.now() + 864e5).toISOString(), label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, to: to ? { ...o.to, ...to } : o.to, resend: { of: first.id, no: first.no, why }, track: null, back: null, serials: [], mails: [], note: '', why: '', refunded: false, with: [], pieces: false, pieceOf: 0 };
       x.key = keyOf(x.lines); orders.unshift(x); send(); return x.id;
     },
     came_back: ({ id, shelf, broken, why }) => {
@@ -370,7 +370,7 @@
     price_guess: ({ zip, parcel }) => { if (!/^\d{5}/.test(zip)) throw 'Type the ZIP code it goes to.'; if (!(parcel.ounces > 0)) throw 'Type what it weighs and how big the box is.'; return PRICES.map(([carrier, service, base, oz, days]) => ({ id: service, carrier, service, cents: base + Math.round(oz * parcel.ounces), days })).sort((a, b) => a.cents - b.cents); },
     hand_make: ({ order: h }) => {
       const x = h.id ? order(h.id) : { ...structuredClone(orders[0]), id: Math.max(...orders.map(o => o.id)) + 1, store: 'hand', via: '', ext: '', status: 'ready', label: { state: '', file: '', carrier: '', service: '', tracking: '', cost: 0, at: '', told: false }, tags: [], with: [], serials: [], mails: [], packed: false, due: '', shippedAt: '', packedAt: '', placed: new Date().toISOString(), refunded: false, why: '', track: null, check: null, extra: null, back: null, resend: null, pieceOf: 0, joined: 0, pieces: false, parcel: null };
-      Object.assign(x, { no: h.no || (h.id ? x.no : `H${1001 + orders.filter(o => o.store === 'hand').length}`), to: h.to, mail: h.mail, note: h.note, service: '', lines: h.lines.map((l, k) => { const i = items.find(i => i.id === l.item); return { ext: String(k), options: '', image: false, kind: i?.kind || '', partNo: i?.partNo || '', place: i?.place || '', ...l }; }), total: h.lines.reduce((n, l) => n + l.count * l.price, 0) + h.shipping });
+      Object.assign(x, { no: h.no || (h.id ? x.no : `H${1001 + orders.filter(o => o.store === 'hand').length}`), to: h.to, mail: h.mail, note: h.note, service: '', lines: h.lines.map((l, k) => { const i = items.find(i => i.id === l.item); return { ext: String(k), options: '', image: false, kind: i?.kind || '', partNo: i?.partNo || '', place: i?.place || '', ...l }; }), total: h.lines.reduce((n, l) => n + l.count * l.price, 0) + h.shipping, shipPaid: h.shipping });
       x.key = keyOf(x.lines); if (!h.id) orders.unshift(x);
       if (h.keep) settings.book = JSON.stringify([{ to: h.to, mail: h.mail }, ...JSON.parse(settings.book || '[]')]);
       send(); return x.id;

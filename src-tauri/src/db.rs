@@ -163,7 +163,7 @@ pub struct Db {
 }
 
 /// The shape of the tables. Each change to it counts one up.
-pub const SCHEMA: i64 = 22;
+pub const SCHEMA: i64 = 23;
 
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
@@ -234,6 +234,11 @@ impl Db {
             self.column("orders", "ship_from", "TEXT NOT NULL DEFAULT ''")?;
             for c in ["said", "gift", "until", "whose"] {
                 self.column("orders", c, "TEXT NOT NULL DEFAULT ''")?;
+            }
+            self.column("orders", "ship_paid", "INTEGER NOT NULL DEFAULT 0")?;
+            if (1..23).contains(&v) {
+                // The stores are asked for their last month once more, so that what waits already gets the amount too.
+                self.conn.execute("DELETE FROM settings WHERE k GLOB 'since_*'", [])?;
             }
             Ok(self.conn.execute_batch(&format!("PRAGMA user_version={SCHEMA}; COMMIT;"))?)
         };
@@ -836,7 +841,7 @@ mod tests {
          CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
          INSERT INTO items VALUES(7,'Switch','Norrick','7L-2204-A',4,'Garage','n','3000','24','33710',1,NULL);
          INSERT INTO history VALUES(1,7,'2026-01-01 10:00:00','new','','Added');
-         INSERT INTO settings VALUES('auto','0');
+         INSERT INTO settings VALUES('auto','0'),('since_ebay','2026-12-01T00:00:00Z');
          PRAGMA user_version=1;";
     const TWO: &str = "CREATE TABLE orders(id INTEGER PRIMARY KEY AUTOINCREMENT, store TEXT NOT NULL, ext TEXT NOT NULL, no TEXT NOT NULL, addr TEXT NOT NULL,
            total INTEGER NOT NULL, placed TEXT NOT NULL, due TEXT NOT NULL, service TEXT NOT NULL, status TEXT NOT NULL, refunded INTEGER NOT NULL DEFAULT 0,
@@ -867,11 +872,12 @@ mod tests {
                 assert_eq!(d.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), SCHEMA);
                 let i = d.get(7).unwrap().unwrap();
                 assert_eq!(i, Item { id: 7, no: "WH-1007".into(), name: "Switch".into(), brand: "Norrick".into(), part_no: "7L-2204-A".into(), count: 4, place: "Garage".into(), notes: "n".into(), condition: "3000".into(), price: "24".into(), category: "33710".into(), on_ebay: true, ..Default::default() });
-                assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str()), (1, "0"));
+                assert_eq!((d.history(7).unwrap().len(), d.settings().unwrap()["auto"].as_str(), d.settings().unwrap().contains_key("since_ebay")), (1, "0", false));
                 let o = d.orders(None).unwrap();
                 assert_eq!(o.len(), usize::from(two));
                 if two {
                     assert_eq!((o[0].via.as_str(), o[0].label.tracking.as_str(), o[0].label.cost, o[0].to.name.as_str(), o[0].lines[0].part_no.as_str(), o[0].lines[0].count), ("", "9400", 512, "Dana", "7L-2204-A", 2));
+                    assert_eq!(o[0].ship_paid, 0);
                 }
             }
             let mut d = Db::open(t.path()).unwrap();
