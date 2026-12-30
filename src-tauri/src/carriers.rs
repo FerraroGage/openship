@@ -106,6 +106,8 @@ pub struct Want {
     pub up_to: i64,
     /// Asked for by name, so nothing else will do.
     pub only: Option<Carrier>,
+    /// The speed or the company was asked for just now, so it comes before what a rule picked.
+    pub said: bool,
 }
 
 /// The one to buy. The cheapest, or the quickest when that is wanted, but the preferred company as long as nothing
@@ -119,6 +121,38 @@ pub fn pick<'a>(rates: &'a [Rate], w: &Want) -> Option<&'a Rate> {
     let best = cheapest(&fit)?;
     let mine = w.prefer.and_then(|c| cheapest(&fit.iter().copied().filter(|r| r.is(c)).collect::<Vec<_>>()));
     Some(mine.filter(|m| m.cents <= best.cents + w.up_to.max(0)).unwrap_or(best))
+}
+
+/// What an order can be sent with when a rule or a person says so, by what is and isn't in a service's name.
+/// The companies spell them in many ways, so only the words that tell them apart count. ui/rules.js has the names to show.
+const BY: [(&str, Carrier, &[&str], &[&str]); 10] = [
+    ("usps", Carrier::Usps, &[""], &[]),
+    ("ups", Carrier::Ups, &[""], &[]),
+    ("fedex", Carrier::Fedex, &[""], &[]),
+    ("dhl", Carrier::Dhl, &[""], &[]),
+    ("usps ground", Carrier::Usps, &["ground"], &[]),
+    ("usps priority", Carrier::Usps, &["priority"], &["express"]),
+    ("usps express", Carrier::Usps, &["express"], &[]),
+    ("ups ground", Carrier::Ups, &["ground"], &["saver"]),
+    ("ups 2", Carrier::Ups, &["2nd day"], &["a.m.", " am"]),
+    ("fedex ground", Carrier::Fedex, &["ground", "home delivery"], &["economy"]),
+];
+
+pub fn known_by(by: &str) -> bool {
+    matches!(by, "" | "fast" | "cheap") || BY.iter().any(|b| b.0 == by)
+}
+
+/// The cheapest one that fits `by`, or nothing when nobody offers that.
+fn pick_by<'a>(rates: &'a [Rate], by: &str) -> Option<&'a Rate> {
+    match by {
+        "cheap" => rates.iter().min_by_key(|r| (r.cents, r.days)),
+        "fast" => rates.iter().min_by_key(|r| (r.days, r.cents)),
+        _ => {
+            let b = BY.iter().find(|b| b.0 == by)?;
+            let fits = |r: &&Rate| { let n = r.name().to_lowercase(); r.is(b.1) && b.2.iter().any(|w| n.contains(w)) && !b.3.iter().any(|w| n.contains(w)) };
+            rates.iter().filter(fits).min_by_key(|r| (r.cents, r.days))
+        }
+    }
 }
 
 /// One way to send a whole group.
@@ -157,10 +191,15 @@ fn choice(key: String, each: &[(i64, &Rate)]) -> Choice {
 }
 
 /// Every way to send these orders, the cheapest first, with one of them picked.
-pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want) -> Result<Quote> {
+/// `by` has the orders that something was picked for. What was just asked for comes before it.
+pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want, by: &std::collections::HashMap<i64, String>) -> Result<Quote> {
     let mut best = vec![];
+    let mut missed = false;
     for (order, rates) in found {
-        let Some(r) = pick(rates, w) else { bail!("{} gave no price for {}.", w.only.map_or("No carrier", Carrier::name), if found.len() == 1 { "this one" } else { "one of these" }) };
+        let said = by.get(order).filter(|b| !b.is_empty() && !w.said);
+        let mine = said.and_then(|b| pick_by(rates, b));
+        missed |= said.is_some() && mine.is_none();
+        let Some(r) = mine.or_else(|| pick(rates, w)) else { bail!("{} gave no price for {}.", w.only.map_or("No carrier", Carrier::name), if found.len() == 1 { "this one" } else { "one of these" }) };
         best.push((*order, r));
     }
     // The services that every one of the orders can go with.
@@ -199,14 +238,14 @@ pub fn quote(found: &[(i64, Vec<Rate>)], w: &Want) -> Result<Quote> {
         }
     }
     let q = Quote { choices: all, ..Default::default() };
-    q.with(&picked).ok_or_else(|| anyhow::anyhow!("Couldn't get a price. Try again."))
+    q.with(&picked).map(|q| Quote { missed, ..q }).ok_or_else(|| anyhow::anyhow!("Couldn't get a price. Try again."))
 }
 
 impl Quote {
     /// The same prices with another one picked. It needs a yes of its own, so it is never allowed ahead of time.
     pub fn with(&self, key: &str) -> Option<Quote> {
         let c = self.choices.iter().find(|c| c.key == key)?;
-        Some(Quote { id: 0, total: c.total, service: c.service.clone(), rates: c.rates.clone(), named: c.named.clone(), picked: c.key.clone(), allowed: false, practice: false, choices: self.choices.clone() })
+        Some(Quote { id: 0, total: c.total, service: c.service.clone(), rates: c.rates.clone(), named: c.named.clone(), picked: c.key.clone(), missed: false, allowed: false, practice: false, choices: self.choices.clone() })
     }
     /// What this company would do it for: its cheapest, or its quickest when that is wanted.
     pub fn from(&self, c: Carrier, fast: bool) -> Option<&Choice> {
@@ -329,7 +368,7 @@ mod tests {
 
     #[test]
     fn the_quickest_stays_the_quickest() {
-        let w = Want { fast: true, prefer: Some(Carrier::Ups), up_to: 50, only: None };
+        let w = Want { fast: true, prefer: Some(Carrier::Ups), up_to: 50, ..Default::default() };
         assert_eq!(picked(w), 895);
         assert_eq!(picked(Want { up_to: 1000, ..w }), 1810);
         assert_eq!(picked(Want { prefer: Some(Carrier::Fedex), ..w }), 895);
@@ -343,23 +382,23 @@ mod tests {
         let v = [rate("UPS", "Ground", 600, 2), rate("USPS", "Ground Advantage", 600, 4), rate("USPS", "Priority Mail", 600, 3)];
         assert_eq!(pick(&v, &Want::default()).unwrap().service, "Priority Mail");
         assert_eq!(pick(&v, &Want { prefer: Some(Carrier::Ups), ..Default::default() }).unwrap().service, "Ground");
-        let q = quote(&[(1, v.to_vec())], &Want::default()).unwrap();
+        let q = quote(&[(1, v.to_vec())], &Want::default(), &Default::default()).unwrap();
         assert_eq!(q.choices.iter().map(|c| c.service.as_str()).collect::<Vec<_>>(), ["USPS Priority Mail", "USPS Ground Advantage", "UPS Ground"]);
         assert!(q.choices[0].cheapest && !q.choices[0].quickest && q.choices[2].quickest);
     }
 
     #[test]
     fn a_carrier_asked_for_by_name_is_the_only_one() {
-        assert_eq!(picked(Want { only: Some(Carrier::Fedex), prefer: Some(Carrier::Usps), up_to: 50, fast: false }), 840);
+        assert_eq!(picked(Want { only: Some(Carrier::Fedex), prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }), 840);
         assert_eq!(picked(Want { only: Some(Carrier::Dhl), ..Default::default() }), 0);
-        assert_eq!(quote(&[(1, some())], &Want { only: Some(Carrier::Dhl), ..Default::default() }).unwrap_err().to_string(), "DHL gave no price for this one.");
+        assert_eq!(quote(&[(1, some())], &Want { only: Some(Carrier::Dhl), ..Default::default() }, &Default::default()).unwrap_err().to_string(), "DHL gave no price for this one.");
     }
 
     #[test]
     fn a_group_shows_what_all_of_it_can_go_with() {
         let near = vec![rate("USPS", "Ground Advantage", 540, 3), rate("UPS", "Ground", 900, 2)];
         let far = vec![rate("USPS", "Ground Advantage", 640, 5), rate("UPS", "Ground", 1100, 4), rate("DHL Express", "Worldwide", 5000, 1)];
-        let q = quote(&[(7, near.clone()), (8, far)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }).unwrap();
+        let q = quote(&[(7, near.clone()), (8, far)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
         assert_eq!((q.total, q.service.as_str(), q.rates.len(), q.choices.len()), (1180, "USPS Ground Advantage", 2, 2));
         assert_eq!(q.choices[0].days, Some(5));
         // Another one takes its own rates along, and asks for its own yes.
@@ -370,7 +409,7 @@ mod tests {
         assert_eq!((q.from(Carrier::Ups, false).unwrap().total, q.from(Carrier::Dhl, false)), (2000, None));
         // The best for each can be a mix.
         let odd = vec![rate("USPS", "Ground Advantage", 2000, 5), rate("UPS", "Ground", 1100, 4)];
-        let q = quote(&[(7, near), (8, odd)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }).unwrap();
+        let q = quote(&[(7, near), (8, odd)], &Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap();
         assert_eq!((q.total, q.service.as_str(), q.picked.as_str(), q.choices.len()), (1640, "USPS and UPS, the best for each", "mix", 3));
         assert_eq!(q.named[1].1, "UPS");
     }
@@ -391,5 +430,22 @@ mod tests {
             assert!(crate::web::https(&c.page("123456789012").unwrap()).is_some());
         }
         assert_eq!(["9400100000000000000000", "1Z999AA10123456784", "123456789012", "EA123456789US", "PREVIEW1001", "9612019000000000000000"].map(Carrier::of_number), [Some(Carrier::Usps), Some(Carrier::Ups), Some(Carrier::Fedex), Some(Carrier::Usps), None, Some(Carrier::Fedex)]);
+    }
+
+    #[test]
+    fn an_order_can_have_its_own_way() {
+        let r = |id: &str, carrier: &str, service: &str, cents, days| Rate { id: id.into(), carrier: carrier.into(), service: service.into(), cents, days };
+        let all = vec![r("a", "USPS", "Ground Advantage", 700, 4), r("b", "USPS", "Priority Mail", 900, 2), r("c", "USPS", "Priority Mail Express", 3000, 1), r("d", "UPS", "Ground Saver", 650, 5), r("e", "UPS", "Ground", 1100, 3), r("f", "UPS", "2nd Day Air® A.M.", 2500, 2), r("g", "UPS", "2nd Day Air®", 2600, 2), r("h", "FedEx", "Home Delivery", 1200, 3)];
+        let w = Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() };
+        let got = |by: &str, w: &Want| { let q = quote(&[(7, all.clone())], w, &[(7, by.to_string())].into()).unwrap(); (q.rates[0].1.clone(), q.missed) };
+        for (by, id) in [("", "a"), ("cheap", "d"), ("fast", "c"), ("usps ground", "a"), ("usps priority", "b"), ("usps express", "c"), ("ups", "d"), ("ups ground", "e"), ("ups 2", "g"), ("fedex ground", "h")] {
+            assert_eq!(got(by, &w), (id.to_string(), false), "{by}");
+            assert!(known_by(by));
+        }
+        // Nobody offers it, so it is picked as usual, and somebody has to say yes.
+        assert_eq!(got("dhl", &w), ("a".into(), true));
+        // What was just asked for comes first.
+        assert_eq!(got("usps ground", &Want { only: Some(Carrier::Fedex), said: true, ..w }), ("h".into(), false));
+        assert!(!known_by("pigeon"));
     }
 }

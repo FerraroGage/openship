@@ -58,6 +58,9 @@ def drawing(name, size=600):
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
 
 
+PICKUPS = []
+
+
 class Web(BaseHTTPRequestHandler):
     # Connections stay open, like the real ones.
     protocol_version = "HTTP/1.1"
@@ -202,6 +205,13 @@ class Web(BaseHTTPRequestHandler):
             return self.give({"object_id": "refund-1", "status": "QUEUED", "transaction": b["transaction"], "test": False}, 201)
         if path.startswith("/rates/"):
             return self.give({"object_id": path.split("/")[-1], "carrier_account": "usps-1"})
+        if path.startswith("/pickups"):
+            # Once a day, and only for some kinds.
+            day = b["requested_start_time"][:10]
+            if day in PICKUPS:
+                return self.give({"status": "ERROR", "messages": ["A pickup is already scheduled for that day."]}, 201)
+            PICKUPS.append(day)
+            return self.give({"object_id": "pickup-1", "status": "CONFIRMED", "confirmation_code": "WTC123", "timezone": "US/Mountain", "messages": []}, 201)
         if path.startswith("/manifests"):
             # It takes a moment, and turns away what was cancelled.
             if how == "POST":

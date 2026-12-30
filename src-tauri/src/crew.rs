@@ -51,14 +51,14 @@ const FIRST: &[&str] = &["crew_now", "crew_in", "start", "pack_view", "screens_n
 /// What somebody who packs may do besides what a linked phone may.
 const PACKERS: &[&str] = &[
     "crew_now", "crew_in", "crew_out",
-    "postage", "usps_prices", "customs_start", "customs_keep", "back_out", "price_guess", "form_waits", "day_form", "track_now", "track_page", "track_number", "address_decide",
+    "postage", "usps_prices", "customs_start", "customs_keep", "back_out", "price_guess", "form_waits", "day_form", "pickup_now", "scale_now", "track_now", "track_page", "track_number", "address_decide",
     "stores_now", "stock_now", "carriers_now", "fronts", "mail_now", "sync", "mark_shipped", "practice_now",
     "printers", "print", "preview", "slips", "pick_print", "save_labels",
     "voices", "voice_fetch", "voice_stop", "voice_on", "voice_off", "voice_try", "sound_now", "mic_find", "speaker_test", "helper_now",
     "set", "check_update", "install_update", "screens_now", "screen_open", "screens_point",
 ];
 /// What costs money.
-const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "back_price", "back_buy"];
+const MONEY: &[&str] = &["price", "buy", "pick_rate", "order_extra", "back_price", "back_buy", "pickup_ask"];
 /// Settings about how the packing looks and sounds.
 const THEIRS: &[&str] = &[
     "colors", "scanBeep", "showImages", "groupOrders", "orderSort", "orderView", "itemSort", "packShows", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "packOrder",

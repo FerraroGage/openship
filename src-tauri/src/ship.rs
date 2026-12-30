@@ -203,7 +203,8 @@ pub fn quote(orders: &[Order], from: &Address, email: &str, want: &Want) -> Resu
             found.push(g?);
         }
     }
-    carriers::quote(&found, want)
+    let by = orders.iter().filter_map(|o| Some((o.id, o.extra.as_ref()?.by.clone()))).collect();
+    carriers::quote(&found, want, &by)
 }
 
 pub struct Shippo;
@@ -406,6 +407,36 @@ pub fn day_form(all: &[(String, String)], from: &Address, email: &str, day: &str
         v = ask("Shippo", "GET", &format!("{}/manifests/{}", base(), crate::web::encode(&id)), &[("Authorization", &me)], None)?.json();
     }
     bail!("Shippo is still working on the form. Try again in a few minutes.")
+}
+
+/// Asks USPS to come for these. Gives back the number that USPS knows it by.
+pub fn pickup(all: &[(String, String)], from: &Address, email: &str, day: &str, place: &str, note: &str) -> Result<String> {
+    let first = all.first().context("There is nothing to pick up.")?;
+    if from.street1.is_empty() || from.phone.is_empty() || email.is_empty() {
+        bail!("Fill in where you ship from, under Settings. USPS wants a phone number and an email too.");
+    }
+    let account = account_of(&first.1)?;
+    let txns = all.iter().map(|(t, r)| number_of(t, r)).collect::<Result<Vec<_>>>()?;
+    let mut to = address(from, email);
+    // USPS turns away anything but plain letters here.
+    for k in ["name", "company", "street1", "street2"] {
+        if let Some(s) = to[k].as_str() {
+            to[k] = s.replace(['/', '&', '*'], " ").into();
+        }
+    }
+    // Only the day counts for USPS. These hours are on it in every US time zone.
+    let mut body = json!({ "carrier_account": account, "transactions": txns, "requested_start_time": format!("{day}T12:00:00Z"), "requested_end_time": format!("{day}T23:00:00Z"),
+        "location": { "building_location_type": place, "address": to } });
+    if !note.is_empty() {
+        body["location"]["instructions"] = note.into();
+    }
+    let a = ask_within("Shippo", "POST", &format!("{}/pickups/", base()), &[("Authorization", &token()?)], Some(&Body::Json(body)), 60)?;
+    let v = a.json();
+    let why = || v["messages"].as_array().into_iter().flatten().find_map(|m| m.as_str().or(m["text"].as_str())).map(cut).unwrap_or_else(|| reason(&v));
+    if !a.ok() || !matches!(v["status"].as_str(), Some("CONFIRMED" | "PENDING")) {
+        bail!("USPS didn't agree to come. {}", why());
+    }
+    Ok(cut(v["confirmation_code"].as_str().unwrap_or("")))
 }
 
 #[cfg(test)]

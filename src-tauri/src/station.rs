@@ -328,7 +328,7 @@ pub fn next_quote(s: &App) -> u64 {
 fn want(s: &App, fast: bool, only: Option<Carrier>) -> Want {
     let all = s.with(|d| d.settings()).unwrap_or_default();
     let prefer = Carrier::of(all.get("prefer").map_or("usps", |v| v));
-    Want { fast, prefer, up_to: all.get("preferUpTo").and_then(|v| v.parse().ok()).unwrap_or(50), only }
+    Want { fast, prefer, up_to: all.get("preferUpTo").and_then(|v| v.parse().ok()).unwrap_or(50), only, said: only.is_some() || fast && all.get("fast").is_none_or(|v| v != "1") }
 }
 
 pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) -> Result<Quote> {
@@ -376,7 +376,7 @@ pub fn price(app: &AppHandle, ids: &[i64], fast: bool, only: Option<Carrier>) ->
     let (each, day) = (get("limitEach"), get("limitDay"));
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let spent: i64 = s.with(|d| Ok(d.conn.query_row("SELECT COALESCE(SUM(l_cost),0) FROM orders WHERE l_state='bought' AND l_at>=?", [today], |r| r.get(0))?))?;
-    q.allowed = each > 0 && q.rates.iter().all(|r| r.2 <= each) && spent + q.total <= day;
+    q.allowed = each > 0 && !q.missed && q.rates.iter().all(|r| r.2 <= each) && spent + q.total <= day;
     Ok(q)
 }
 

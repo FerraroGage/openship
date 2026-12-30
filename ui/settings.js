@@ -28,6 +28,7 @@ const SETTINGS = [
   { key: 'trackHours', group: 'Advanced', sub: 'Shipping', label: 'Look for each parcel every', unit: 'hours', type: 'number', min: 2, max: 48, start: '4', words: 'tracking' },
   { key: 'limitEach', group: 'Shipping', sub: 'Postage', label: 'Buy without asking, up to', help: 'For one label. Empty means nothing is bought until you say yes to the price.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
   { key: 'limitDay', group: 'Shipping', sub: 'Postage', label: 'Buy without asking, in one day', help: 'With both filled in, “print labels” buys right away while it stays under them.', type: 'money', none: 'Always ask', start: '0', words: 'postage limit price spend' },
+  { key: 'scale', group: 'Shipping', sub: 'Usual box', label: 'Read the weight from a USB scale', help: 'Plug it in and switch it on. The weight fills in by itself when you put a box on it.', type: 'switch', start: '1', words: 'scales weigh dymo ounces pounds' },
   { key: 'boxLong', group: 'Shipping', sub: 'Usual box', label: 'Length', help: 'Used until a group of orders has its own box.', type: 'length', start: '9', words: 'size parcel' },
   { key: 'boxWide', group: 'Shipping', sub: 'Usual box', label: 'Width', type: 'length', start: '6', words: 'size parcel' },
   { key: 'boxHigh', group: 'Shipping', sub: 'Usual box', label: 'Height', type: 'length', start: '4', words: 'size parcel' },

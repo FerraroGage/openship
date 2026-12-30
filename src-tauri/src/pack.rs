@@ -86,6 +86,8 @@ pub struct Quote {
     /// Every way to send them, and which of those this is.
     pub choices: Vec<Choice>,
     pub picked: String,
+    /// What a rule or a person picked for an order isn't offered, so it's something else.
+    pub missed: bool,
     /// The company and service for each order.
     #[serde(skip)]
     pub named: Vec<(i64, String, String)>,
@@ -1131,7 +1133,7 @@ mod tests {
         let ids = r.now().unwrap().ids();
         let rate = |c: &str, s: &str, cents, days| crate::carriers::Rate { id: format!("{c}{cents}"), carrier: c.into(), service: s.into(), cents, days };
         let found: Vec<_> = ids.iter().map(|i| (*i, vec![rate("USPS", "Ground Advantage", 540, 4), rate("UPS", "Ground", 910, 3)])).collect();
-        crate::carriers::quote(&found, &crate::carriers::Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }).unwrap()
+        crate::carriers::quote(&found, &crate::carriers::Want { prefer: Some(Carrier::Usps), up_to: 50, ..Default::default() }, &Default::default()).unwrap()
     }
 
     #[test]

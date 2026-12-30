@@ -1,5 +1,5 @@
 //! Rules: when something about an order is so, do this. They run once for every order as it comes in, and again only
-//! when somebody asks for it. A rule can tag, hold, cover, ask for a signature, pick a box or leave a note. It never
+//! when somebody asks for it. A rule can tag, hold, cover, ask for a signature, pick a box or the shipping, or leave a note. It never
 //! buys, ships or cancels anything.
 
 use crate::db::{squash, Db};
@@ -34,7 +34,7 @@ pub struct Test {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Deed {
-    /// tag, hold, cover, sign, box or note.
+    /// tag, hold, cover, sign, box, by or note.
     #[serde(rename = "do")]
     pub act: String,
     pub value: String,
@@ -165,7 +165,12 @@ impl Db {
     fn carry_out(&self, o: &Order, r: &Rule, d: &Deed, parts: &Parts) -> Result<()> {
         let v = d.value.trim();
         // An earlier deed of the same rule may have changed it already.
-        let was = || -> Result<Extra> { Ok(self.order(o.id)?.extra.unwrap_or_default()) };
+        // And what the settings want for it stays.
+        let was = || -> Result<Extra> {
+            let mut all = [self.order(o.id)?];
+            self.with_extras(&mut all);
+            Ok(all[0].extra.take().unwrap_or_default())
+        };
         match d.act.as_str() {
             "tag" if !v.is_empty() => self.tag(&[o.id], v, true)?,
             "hold" => {
@@ -177,6 +182,7 @@ impl Db {
             "note" if !v.is_empty() && !o.note.contains(v) => self.note(o.id, [o.note.as_str(), v].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ").as_str())?,
             "cover" => self.set_extra(&[o.id], &Extra { cover: o.total.min(1_000_000), ..was()? })?,
             "sign" => self.set_extra(&[o.id], &Extra { sign: if v == "adult" { "adult".into() } else { "standard".into() }, ..was()? })?,
+            "by" if crate::carriers::known_by(v) => self.set_extra(&[o.id], &Extra { by: v.into(), ..was()? })?,
             "box" => {
                 // A box is remembered for everything with the same things in it, so one that was typed in stays.
                 let Some(b) = self.boxes_saved().into_iter().find(|b| b.name == v) else { return Ok(()) };
@@ -286,8 +292,13 @@ mod tests {
         let all = [order("1", "WP100", 2, 7500, "ID"), order("2", "other", 1, 500, "AK")];
         db.take_orders("ebay", &all).unwrap();
         let (one, two) = (db.order(1).unwrap(), db.order(2).unwrap());
-        assert_eq!((one.extra.clone().unwrap(), one.tags.clone(), one.status.as_str()), (Extra { cover: 15000, sign: "adult".into() }, vec!["Careful".to_string()], "ready"));
+        assert_eq!((one.extra.clone().unwrap(), one.tags.clone(), one.status.as_str()), (Extra { cover: 15000, sign: "adult".into(), ..Default::default() }, vec!["Careful".to_string()], "ready"));
         assert_eq!((one.parcel.clone().unwrap().ounces, one.parcel.unwrap().long), (43.0, 9.0));
+        // Picking the shipping leaves the cover that the settings want.
+        db.set("coverOver", "4").unwrap();
+        db.apply(&[Rule { name: "Far".into(), when: vec![t("state", "is", "AK")], then: vec![d("by", "usps priority"), d("by", "pigeon")], ..Default::default() }], &[2]).unwrap();
+        assert_eq!(db.order(2).unwrap().extra, Some(Extra { cover: 500, by: "usps priority".into(), ..Default::default() }));
+        db.set("coverOver", "0").unwrap();
         assert_eq!((two.status.as_str(), two.note.as_str(), two.tags.len(), two.extra), ("hold", "Ask first", 0, None));
         // What a person decides afterwards stands, whatever the store sends again.
         db.hold(&[2], false).unwrap();

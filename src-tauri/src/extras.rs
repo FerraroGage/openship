@@ -27,6 +27,8 @@ pub struct Extra {
     pub cover: i64,
     /// standard, adult, or nothing.
     pub sign: String,
+    /// What it goes with, as carriers.rs names it, or nothing for how the settings pick.
+    pub by: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -44,7 +46,7 @@ pub struct Back {
 
 /// What the settings want for an order that nobody picked anything for.
 pub fn usual(o: &Order, cover_over: i64, sign_over: i64) -> Option<Extra> {
-    let e = Extra { cover: if cover_over > 0 && o.total >= cover_over * 100 { o.total } else { 0 }, sign: if sign_over > 0 && o.total >= sign_over * 100 { "standard".into() } else { String::new() } };
+    let e = Extra { cover: if cover_over > 0 && o.total >= cover_over * 100 { o.total } else { 0 }, sign: if sign_over > 0 && o.total >= sign_over * 100 { "standard".into() } else { String::new() }, by: String::new() };
     (e != Extra::default()).then_some(e)
 }
 
@@ -58,6 +60,7 @@ impl Db {
     pub fn set_extra(&self, ids: &[i64], e: &Extra) -> Result<()> {
         ensure!((0..=1_000_000).contains(&e.cover), "A parcel can be covered for up to $10,000.");
         ensure!(["", "standard", "adult"].contains(&e.sign.as_str()), "That isn't a kind of signature.");
+        ensure!(crate::carriers::known_by(&e.by), "That isn't a way to send it.");
         for id in ids {
             self.conn.execute("UPDATE orders SET extra=? WHERE id=?", params![serde_json::to_string(e)?, id])?;
         }
@@ -346,11 +349,11 @@ mod tests {
     fn settings_say_what_is_covered() {
         let o = Order { total: 12_000, ..Default::default() };
         assert_eq!(usual(&o, 0, 0), None);
-        assert_eq!(usual(&o, 100, 500), Some(Extra { cover: 12_000, sign: String::new() }));
-        assert_eq!(usual(&o, 0, 120), Some(Extra { cover: 0, sign: "standard".into() }));
+        assert_eq!(usual(&o, 100, 500), Some(Extra { cover: 12_000, sign: String::new(), ..Default::default() }));
+        assert_eq!(usual(&o, 0, 120), Some(Extra { cover: 0, sign: "standard".into(), ..Default::default() }));
         let t = tempfile::tempdir().unwrap();
         let d = Db::open(t.path()).unwrap();
-        assert!(d.set_extra(&[1], &Extra { cover: 2_000_000, sign: String::new() }).is_err() && d.set_extra(&[1], &Extra { cover: 0, sign: "x".into() }).is_err());
+        assert!(d.set_extra(&[1], &Extra { cover: 2_000_000, ..Default::default() }).is_err() && d.set_extra(&[1], &Extra { sign: "x".into(), ..Default::default() }).is_err() && d.set_extra(&[1], &Extra { by: "x".into(), ..Default::default() }).is_err());
     }
 
     #[test]

@@ -125,11 +125,12 @@ On the **Inbox** page, under **Your emails**: holidays, sales, new parts, remind
 
 ## Rules
 
-Under **Settings**, **Shipping**, **Rules**. A rule looks at every new order as it comes in: when all of its questions fit, it does what you picked. It can add a tag, put the order on hold, cover it, ask for a signature, use one of your saved boxes, or write a note. It never buys, ships or cancels anything.
+Under **Settings**, **Shipping**, **Rules**. A rule looks at every new order as it comes in: when all of its questions fit, it does what you picked. It can add a tag, put the order on hold, cover it, ask for a signature, use one of your saved boxes, pick what it's sent with, or write a note. It never buys, ships or cancels anything.
 
 - With commas between them, one of several is enough, like `AK, HI` for the state.
 - While you make a rule, it shows which of the waiting orders it fits.
 - What you change by hand afterwards stays. **Run them on waiting orders** goes over all of them again.
+- With **Send it with**, you still see the price before anything is bought, or it counts toward the limit that you set. When nobody offers that for a box, the next best is shown and you're always asked. Saying “the fastest” or a company's name while you pack comes before the rule.
 - A box is only used when the weight of every part is known, and never in place of a weight that you typed.
 
 ## Deliveries, counting and kits
@@ -189,6 +190,8 @@ Fill in where you ship from under **Settings** first.
 - **Price of a box.** Under **Filter** on the Orders page. It shows what a box would cost to any ZIP code, without an order.
 - **Return label.** On an order that went out. Save it as a PDF for the buyer, or print it. USPS, UPS and FedEx charge for it when it's used.
 - **Cancel the label.** Until somebody scans it. The order waits again, its parts are back on the shelf, and the money comes back at Shippo in about two weeks. If the store already has the tracking number, put the new one in there yourself.
+- **A USB scale.** Plug it in and switch it on. Put a box on it, and the weight fills in by itself on the Pack page and beside an order. What you typed or saved before stays until you press **Use it**. When the same box is still on it at the next order, take it off first. The usual USB shipping scales work without a driver. One that only connects by Bluetooth doesn't.
+- **USPS pickup.** On the **Shipped** tab, under **Filter**. USPS comes to you for free, once a day and not on Sundays, when at least one box goes with Priority Mail or abroad. Put the others beside it. To call it off, tell USPS the number that you get.
 - **USPS form for today.** On the **Shipped** tab, under **Filter**. The driver scans that one page in place of every box.
 
 ## Sending abroad

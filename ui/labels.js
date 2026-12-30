@@ -20,8 +20,8 @@ D.boxes = d => `<h2>Your boxes</h2><p class="dim" style="margin-top:4px">Saved o
 // Cover and a signature, for the orders in the panel that have no label yet.
 const extraPart = open => {
   if (!open.length || S.far || S.postage === 'none' || mockup()) return '';
-  const all = open.map(extraOf), one = open.length === 1, cover = all.every(e => e.cover > 0), some = all.some(e => e.cover > 0), sign = new Set(all.map(e => e.sign)).size === 1 ? all[0].sign : null, ids = open.map(o => o.id);
-  return `<div class="extras"><span class="ck"><input type="checkbox" id="cover" data-cover="${ids}"${cover ? ' checked' : ''}><label for="cover">Cover ${one ? `it for ${money(all[0].cover || open[0].total)}` : 'each for what was paid'}${some && !cover ? ` <span class="dim">(${all.filter(e => e.cover > 0).length} are)</span>` : ''}</label></span>
+  const all = open.map(extraOf), one = open.length === 1, cover = all.every(e => e.cover > 0), some = all.some(e => e.cover > 0), sign = new Set(all.map(e => e.sign)).size === 1 ? all[0].sign : null, ids = open.map(o => o.id), by = open.filter(o => o.extra?.by), ways = [...new Set(by.map(o => o.extra.by))];
+  return `${by.length ? `<p class="sm" style="margin-top:10px">${one ? 'Goes' : by.length === open.length ? 'All go' : `${by.length} go`} with ${esc(andList(ways.map(wayBy)))}. <button class="link" data-anyway="${by.map(o => o.id)}">Pick by price instead</button></p>` : ''}${S.quote?.missed ? '<p class="warn sm" style="margin-top:6px">Nobody offers that for this box, so this is another one.</p>' : ''}<div class="extras"><span class="ck"><input type="checkbox" id="cover" data-cover="${ids}"${cover ? ' checked' : ''}><label for="cover">Cover ${one ? `it for ${money(all[0].cover || open[0].total)}` : 'each for what was paid'}${some && !cover ? ` <span class="dim">(${all.filter(e => e.cover > 0).length} are)</span>` : ''}</label></span>
     <select data-sign="${ids}" aria-label="Signature">${sign === null ? '<option value="mixed" selected>Different ones</option>' : ''}${SIGNS.map(([k, t]) => `<option value="${k}"${k === sign ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
 };
 
@@ -60,6 +60,7 @@ const formDay = () => { const t = new Date(), day = `${t.getFullYear()}-${String
 const inWindow = async f => { const d = S.dialog; if (d.busy) return; d.busy = true; d.bad = ''; draw(); try { await f(d); } catch (e) { d.bad = String(e); } d.busy = false; draw(); };
 const setExtra = async (ids, f) => { for (const id of ids) { const o = S.orders.find(x => x.id === id); await call('order_extra', { ids: [id], extra: f({ ...extraOf(o) }, o) }); } fresh(); await again(); };
 Object.assign(A, {
+  anyway: ids => setExtra(nums(ids), x => ({ ...x, by: '' })),
   boxes() { S.dialog = { kind: 'boxes', typed: {}, bad: '' }; draw(); $('#k-name').focus(); },
   async boxadd() {
     const d = S.dialog, t = d.typed, b = { name: (t.name || '').trim(), long: sizeTyped(t.long), wide: sizeTyped(t.wide), high: sizeTyped(t.high), weight: weightTyped(t.weight || '') };
