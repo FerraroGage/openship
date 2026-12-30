@@ -69,6 +69,12 @@ fn open(p: &Post) -> Result<Imap> {
     Imap::open(&host, if p.read_port == 0 { 993 } else { p.read_port }, &p.user, &p.pass)
 }
 
+/// What came along with a letter. Phones put photos between the words, and those count too. What has neither a name nor
+/// says that it is a file is part of how a page looks.
+fn files_of<'a>(m: &'a mail_parser::Message<'_>) -> impl Iterator<Item = mail_parser::MessagePart<'a>> + use<'a> {
+    m.parts().filter(|p| !p.is_multipart() && (p.is_attachment() || !p.is_text() && p.attachment_name().is_some()))
+}
+
 /// Turns the bytes of a letter into what is shown of it.
 fn read(raw: &[u8]) -> Option<Letter> {
     let m = MessageParser::default().parse(raw)?;
@@ -98,7 +104,7 @@ fn read(raw: &[u8]) -> Option<Letter> {
         subject: line(m.subject().unwrap_or("")),
         at,
         text: words.trim().chars().take(20_000).collect(),
-        files: m.attachments().map(|f| line(f.attachment_name().unwrap_or("A file"))).take(30).collect(),
+        files: files_of(&m).map(|f| line(f.attachment_name().unwrap_or("A file"))).take(30).collect(),
         mid: mid.chars().take(500).collect(),
         refs: refs.chars().rev().take(2000).collect::<String>().chars().rev().collect(),
         ..Default::default()
@@ -196,7 +202,7 @@ fn round(s: &App, p: &Post) -> Result<bool> {
             if l.who == p.address.to_lowercase() && l.subject.starts_with("Test: ") {
                 continue;
             }
-            s.with(|d| d.letter_in(valid, &l))?;
+            s.with(|d| { d.heard(&l)?; d.letter_in(valid, &l) })?;
             any = true;
         }
     }
@@ -326,7 +332,7 @@ pub fn letter_send(app: AppHandle, s: St, letter: i64, to: String, subject: Stri
         let to = was.as_ref().map_or(to.trim().to_string(), |w| w.who.clone());
         let before = was.as_ref().filter(|w| !w.mid.is_empty()).map(|w| (w.mid.clone(), format!("{} {}", w.refs, w.mid).trim().to_string()));
         let w = Words { subject, body };
-        let sent = p.send(&to, &w, None, before)?;
+        let sent = p.send(&to, &w, None, before, false)?;
         let mut l = read(&sent).context("It went out, but the app couldn't read its own copy.")?;
         (l.who, l.out, l.seen, l.order, l.at) = (to.to_lowercase(), true, true, was.as_ref().map_or(0, |w| w.order), now());
         s.with(|d| {
@@ -375,7 +381,7 @@ pub fn letter_pictures(s: St, id: i64) -> Out<Vec<Option<String>>> {
     say((|| {
         let raw = whole(&s, id)?;
         let m = MessageParser::default().parse(&raw).context("That email can't be read.")?;
-        let v = m.attachments().take(30).map(|f| {
+        let v = files_of(&m).take(30).map(|f| {
             // What it says about itself doesn't matter: it either reads as a picture or it doesn't.
             crate::photos::shrink(&f.decoded()).ok().map(|j| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(j)))
         }).collect();
@@ -401,7 +407,7 @@ pub fn letter_file(app: AppHandle, s: St, id: i64, n: usize) -> Out<String> {
     say((|| {
         let raw = whole(&s, id)?;
         let m = MessageParser::default().parse(&raw).context("That email can't be read.")?;
-        let f = m.attachments().nth(n).context("That file isn't there any more.")?;
+        let f = files_of(&m).nth(n).context("That file isn't there any more.")?;
         let name = plain(f.attachment_name().unwrap_or("File from an email"));
         let dir = app.path().download_dir().unwrap_or_else(|_| s.dir.clone());
         let (stem, end) = name.rsplit_once('.').map_or((name.as_str(), String::new()), |(a, b)| (a, format!(".{b}")));

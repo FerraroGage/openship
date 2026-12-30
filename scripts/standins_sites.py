@@ -17,6 +17,9 @@ def shop(web, path, b, here):
     say = lambda v: web.give({"data": v}) or True
     if "stagedUploadsCreate" in ask:
         return say({"stagedUploadsCreate": {"stagedTargets": [{"url": f"{here}/shopify/photo", "resourceUrl": f"{here}/shopify/photo/1.jpg", "parameters": [{"name": "key", "value": "a/b"}]}], "userErrors": []}})
+    if "customers(" in ask:
+        one = lambda m, state: {"firstName": "Yes", "lastName": "Please", "defaultEmailAddress": {"emailAddress": m, "marketingState": state}}
+        return say({"customers": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [one("yes@example.com", "SUBSCRIBED"), one("no@example.com", "NOT_SUBSCRIBED")]}})
     if "locations(" in ask:
         return say({"locations": {"nodes": [{"id": "gid://shopify/Location/1"}]}})
     if "productSet(" in ask:

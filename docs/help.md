@@ -16,7 +16,7 @@ The quickest one, about five minutes.
 
 1. Open the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in as the owner of the shop.
 2. Press **Create app** and give it any name.
-3. Add these access scopes and press **Release**: `read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders, read_products, read_inventory, write_inventory, read_locations`
+3. Add these access scopes and press **Release**: `read_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders, read_products, read_inventory, write_inventory, read_locations, write_products, read_publications, write_publications, read_customers`
 4. Press **Install app** and pick your shop. The app and the shop have to be in the same organization.
 5. Open **Settings**, and copy the Client ID and Client secret into OpenShip with your myshopify.com name.
 
@@ -74,6 +74,33 @@ On an order, **Write to the buyer** sends an email of your own, and **Email the 
 
 eBay, Walmart and Amazon write to their buyers themselves, so these emails are for your own website, Shopify and order files.
 
+## The inbox
+
+Once your email is linked, an **Inbox** page stands on the left. Press **Turn it on**, and it shows the last 30 days of your mail. What buyers write stands apart from everything else, with their order beside it.
+
+- An email belongs to an order when it comes from the buyer's address, or when the order's number stands in its subject.
+- Under the email you write the answer. **Where it is**, **Send it back** and **A photo, please** start one for you, with the tracking number already in it. Nothing goes out until you press **Send**.
+- **Show pictures** gets the photos that came along. Other files are saved into Downloads when you press them, and OpenShip never opens them.
+- **Archive** and **Delete** move an email in your mail program too, where you can still find it.
+- If your provider isn't known, it asks for the server for reading. Your provider calls it the incoming or IMAP server.
+
+The words of those emails are kept on this PC. Turning it off, under **Settings**, **Emails**, forgets them. The emails themselves stay where they are.
+
+## Your own emails
+
+On the **Inbox** page, under **Your emails**: holidays, sales, new parts, reminders and anything else, on the day you pick.
+
+1. **Add people.** Only who said yes to emails from you can be on the list. OpenShip asks Shopify, Wix or Squarespace who signed up, or you paste them or take a file, and tick that they agreed. Buyers from eBay, Amazon and Walmart can't be on it, because those stores don't allow it.
+2. **New email.** Pick what it's about, change the words and the day, and press **Send me a test**.
+3. **Turn on.** You see how many people get it and when. Nothing goes out before you say yes there. When you change the words later, it asks you again.
+
+- A holiday email can go out every year, on the day or some days before.
+- **New parts** lists what you put up for sale since the last one, with prices and links. With nothing new, nothing goes out.
+- A **reminder** goes to people on your list so many days after they bought something, like 180 days after a water filter.
+- Your shop's name and address and a way to stop stand under every email, because the law wants that. Whoever answers with **unsubscribe** is off the list within minutes, and so is an address that no longer exists. That's why the inbox has to be on.
+- OpenShip sends up to 300 a day, so that your mail provider doesn't block you. The PC has to be on. When it was off on the day, the email still goes out for two days.
+- For Shopify, the app needs the scope `read_customers`. For Squarespace the key needs **Profiles**, and for Wix the permission for **Contacts**.
+
 ## Boxes, tags and filters
 
 - **One box for several orders.** When a buyer has more than one order waiting for the same address, a line above the list says so. In one box you pay for one label, and each store still gets the tracking number for its own order. **Take them apart** undoes it until the label is bought. If one of them is cancelled at the store, the other stands on its own again.
@@ -118,6 +145,19 @@ If 5 listings or more, and over a quarter of them, would go to 0 at once, nothin
 - **Shopify**: an app that you made earlier needs four more scopes: `read_products, read_inventory, write_inventory, read_locations`. Release it again and accept the change in your shop. Parts kept in several places at Shopify are left alone.
 - **eBay**: fixed price listings only. If you connected eBay before 0.5.3 and the counts are refused, disconnect it and connect it again.
 - **Amazon**: what Amazon ships for you is left alone.
+
+## Selling parts online
+
+Open a part. Under **For sale online** there is a button for each linked store: eBay, Shopify, Wix, WordPress and Squarespace. You see the name, the price, the words and the photo first, and nothing is up until you press the button.
+
+- **Add parts**, next to a store, puts up many at once.
+- **New parts go up by themselves** is a switch in the same window. From then on, a part goes up as soon as it has a count, a price and a photo of your own. It's hidden when it sells out and comes back when you have more. Stock counts have to be on for that store.
+- Photos that were found in somebody else's listing aren't sent by themselves, because they aren't yours. Take your own, or tick it yourself if you may use it.
+- **eBay** also wants to know the condition and what kind of thing it is. OpenShip asks eBay which kinds fit. When eBay charges a fee for a listing, you're told how much first, and such a part never goes up by itself. eBay needs your shipping and return rules under **Account**, **Business policies**.
+- **WordPress** takes photos only in its own editor, so add them there.
+- **Shopify**: an app that you made earlier needs three more scopes: `write_products, read_publications, write_publications`.
+- **Squarespace**: the key needs **Products** with **Read and Write** too, and **Wix** needs **Wix Media**.
+- Amazon and Walmart only let you sell on a product page that they already have, so those can't be done from here yet. GoDaddy doesn't let apps add products.
 
 ## Postage
 

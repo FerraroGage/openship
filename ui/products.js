@@ -333,7 +333,7 @@ const D = {
 function draw() {
   const a = document.activeElement?.id, at = a && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const from = document.body.dataset.view, tops = [...document.querySelectorAll('.pane,.page,.side,.pv-right')].map(p => p.scrollTop);
-  const wait = S.orders.filter(o => o.status === 'ready').length, bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v;
+  const wait = S.orders.filter(o => o.status === 'ready').length, bad = [...S.stores, ...S.carriers].filter(x => x.woe).length, own = v => ['items', 'places', 'arrive', 'count', 'ebay', 'part'].includes(v) ? 'items' : v === 'news' ? 'inbox' : v;
   if (hopping && $('#nav').firstChild) $('#nav').replaceChildren($('#nav').firstChild); else $('#nav').innerHTML = `<button class="name" data-hop>${LOGO}OpenShip</button>`;
   if (!hopping) pose(0);
   $('#nav').insertAdjacentHTML('beforeend', [['home', 'Home', 'home'], ['orders', 'Orders', 'list'], ['pack', 'Pack', 'box'], ...(inboxShown() ? [['inbox', 'Inbox', 'mail']] : []), ['items', 'Products', 'tag'], ['reports', 'Reports', 'chart'], ['stores', 'Stores', 'link'], ['set', 'Settings', 'gear'], ['more', 'More', 'more']]
@@ -342,7 +342,7 @@ function draw() {
   $('#main').innerHTML = V[S.view]();
   if (from === S.view) document.querySelectorAll('.pane,.page,.side,.pv-right').forEach((p, i) => { p.scrollTop = tops[i] || 0; });
   document.body.dataset.view = S.view;
-  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
+  $('#dlg').innerHTML = S.dialog ? `<div class="veil"><div class="dlg${['import', 'connect', 'scheme', 'guide', 'monitors', 'packset', 'stock', 'linkall', 'joins', 'split', 'picks', 'weights', 'sendback', 'guess', 'boxes', 'rules', 'rule', 'kit', 'mail', 'mailedit', 'front', 'frontmany', 'newletter', 'mailpic', 'news', 'newnews', 'newsyes', 'folk'].includes(S.dialog.kind) ? ' big' : ''}" role="dialog" aria-modal="true">${D[S.dialog.kind](S.dialog)}</div></div>` : '';
   $('#app').inert = !!S.dialog;
   const el = a && document.getElementById(a);
   if (el && !el.closest('[inert]')) {

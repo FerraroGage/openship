@@ -666,6 +666,12 @@ pub fn squarespace(k: &Value, how: &str, path: &str, once: Option<&str>, body: O
     }
 }
 
+/// One page of the people a Squarespace site knows.
+pub fn profiles(k: &Value, cursor: Option<&str>) -> Result<Answer> {
+    let more = cursor.map_or(String::new(), |c| format!("?cursor={}", encode(c)));
+    ask("Squarespace", "GET", &format!("{}/1.0/profiles{more}", host("squarespace", "https://api.squarespace.com")), &[("Authorization", &format!("Bearer {}", s(&k["key"])))], None)
+}
+
 fn squarespace_orders(k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
     let mut out = vec![];
     let mut path = format!("orders?modifiedAfter={}&modifiedBefore={}", encode(since), encode(&now_utc()));

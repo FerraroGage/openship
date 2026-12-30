@@ -61,7 +61,7 @@ const COMMANDS: &[(Cmd, &[&str])] = &[
     (Cmd::Cancel, &["cancel", "cancel that", "cancel it", "cancels", "canceled", "cancelled", "never mind", "nevermind", "dont buy them", "do not buy them", "no"]),
     (Cmd::Next, &["next", "next one", "next order", "next group", "next box", "packed", "all packed", "its packed", "pact", "all pact", "all pack", "done", "all done", "thats done", "ready for the next one"]),
     (Cmd::Skip, &["skip", "skip it", "skip this", "skip this one", "skip that", "skip that one", "skip this order", "skip this group"]),
-    (Cmd::Pause, &["pause", "pause it", "pause packing", "pause that", "pause for a second", "pause for a minute", "hold on", "hold on a second", "hold on a minute", "hold up", "hang on", "hang on a second", "hang on a minute", "wait", "wait up", "wait a second", "wait a minute", "wait a moment", "one second", "one minute", "one moment", "just a second", "just a minute", "just a moment", "give me a second", "give me a minute", "give me a moment", "stop", "stop for now", "stop for a second", "stop for a minute", "stop packing", "take a break", "i need a break", "time for a break", "break time", "lunch break", "be right back", "ill be right back", "i have to go"]),
+    (Cmd::Pause, &["pause", "paws", "boss", "pause it", "pause packing", "pause that", "pause for a second", "pause for a minute", "hold on", "hold on a second", "hold on a minute", "hold up", "hang on", "hang on a second", "hang on a minute", "wait", "wait up", "wait a second", "wait a minute", "wait a moment", "one second", "one minute", "one moment", "just a second", "just a minute", "just a moment", "give me a second", "give me a minute", "give me a moment", "stop", "stop for now", "stop for a second", "stop for a minute", "stop packing", "take a break", "i need a break", "time for a break", "break time", "lunch break", "be right back", "ill be right back", "i have to go"]),
     // The last ones are how the listener sometimes writes "unpause" down.
     (Cmd::Continue, &["keep going", "keep packing", "continue", "continue packing", "carry on", "go on", "go ahead", "resume", "resume packing", "unpause", "unpause it", "start again", "start packing", "start packing again", "start back up", "lets go", "lets get going", "lets pack", "im back", "im here", "im ready", "im good", "ready to go", "ready to pack", "back to work", "back to packing", "where were we", "where was i", "pick it back up", "un pause", "un pause it", "unpaused", "un paused", "on pause", "unpausing"]),
     (Cmd::Back, &["back", "go back", "back up", "go back one", "previous", "previous one", "last one again"]),
@@ -384,7 +384,7 @@ mod tests {
             }
         }
         // Left out: the same sounds written down differently, which only the listener needs.
-        let odd = ["by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind", "un", "on pause", "unpaused", "unpausing"];
+        let odd = ["paws", "boss", "by", "bye", "paid", "pact", "pack", "cancels", "canceled", "cancelled", "nevermind", "un", "on pause", "unpaused", "unpausing"];
         for (_, ways) in COMMANDS {
             for w in ways.iter().filter(|w| !odd.contains(w) && !w.split(' ').any(|x| odd.contains(&x))) {
                 assert!(told.contains(*w), "the guide doesn't have: {w}");

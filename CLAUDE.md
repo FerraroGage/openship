@@ -38,6 +38,9 @@ No keys, no real orders and no real addresses go into this repository. The signi
 | `ui/link.js`, `scripts/keys.mjs` | Knows whose key was pasted, by its shape and by the words around it. The script checks it |
 | `src-tauri/src/stores.rs`, `ebay.rs` | Shopify, Walmart, Amazon, and eBay |
 | `src-tauri/src/sites.rs` | The shop's own website: Wix, GoDaddy, WooCommerce, Squarespace, and any site that speaks ShipStation's custom store. `made_with` tells them apart. GoDaddy is asked only for fields that its list of fields has. `docs/website.md` is for whoever builds a site |
+| `src-tauri/src/front.rs`, `ui/front.js` | Parts up for sale on eBay, Shopify, Wix, WordPress and Squarespace. `go` puts one up or changes it, `keep` does it by itself where that is switched on (it never pays a fee), `turn` hides what is sold out. `plain` and `frontWords` have to make the same words. eBay's older calls end on June 30, 2027; its Listing API follows them |
+| `src-tauri/src/news.rs`, `ui/news.js` | The seller's own emails to people who agreed. Every run is written down in `newsed` before it goes out, so nobody gets one twice. `heard` takes people off the list, and nothing puts them back. It only runs while the inbox is on |
+| `src-tauri/src/inbox.rs`, `src-tauri/src/imap.rs`, `ui/inbox.js` | The inbox beside the orders. `round` makes the list here the same as the one there, and only `BODY.PEEK` is ever asked, so that looking marks nothing. A letter is text: nothing in it is opened or followed |
 | `src-tauri/src/mail.rs`, `ui/mail.js` | Emails to buyers over SMTP. Each goes out once, and only for what happens after it was switched on. `docs/track.html` and `docs/returns.html` get everything from the part of the link after `#`, which never reaches a server |
 | `src-tauri/src/slim.rs` | Moves the numbers of a model into a file beside it, so the engine doesn't need them in memory of its own |
 | `src-tauri/src/carriers.rs` | USPS, UPS, FedEx and DHL: the rule that picks a price, the choices, tracking pages, and the `Service` trait. No I/O |
@@ -85,7 +88,7 @@ out, the offer is said once, and never in the middle of a sentence or while a pr
 
 A scanned code is looked up in `ui/pack.js` (`scan`), and `Run::scanned` says the answer. It never prints or moves on by itself.
 
-The list is at schema version 12: `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
+The list is at schema version 13: `fronts` and `front_woes` (front.rs), `letters` (inbox.rs), `people`, `news`, `newsed` and `bought` (news.rs), `mails` (mail.rs), `extra`, `again` and `l_txn` on orders, `backs`, `cancelled` and `forms` (extras.rs), `tags`, `joined` and `piece_of` on orders (boxes.rs), `listings` for the counts in the stores (stock.rs), `packed_at` on orders, from which Reports work out packing speed, `why` for orders that came back, and `supplier` on parts.
 
 All screens share one scope for names. Two files with the same `const` at the top break the whole app, so put helpers
 that only one file needs inside a block, as `reports.js` does.
@@ -114,6 +117,8 @@ OPENSHIP_VOICE=/some/folder cargo test says_it_right -- --ignored --nocapture   
 `talks_to_the_stand_ins` tries the online voices against `scripts/standins.py`. Never use a real key in a test.
 The full Kokoro is faster than its smaller int8 version, which took about three times as long here.
 OpenAI is left out on purpose: its speech models end on January 6, 2027.
+
+**The inbox and the seller's own emails:** `python3 scripts/inbox.py /tmp/inbox`, against a pretend mail server. `scripts/sites.py` tries the websites and eBay, also what goes up by itself. Give each its own folder when they run side by side.
 
 **Stock counts and linking by pasting:** `python3 scripts/counts.py /tmp/out`, about a minute, with the same pretend stores. `python3 scripts/boxes.py /tmp/out` does the same for sharing and splitting boxes, tags, filters, the pick list, and everything in extras.rs, `python3 scripts/rules.py /tmp/out` for rules, `python3 scripts/shelf.py /tmp/out` for deliveries, counting and kits, `python3 scripts/mail.py /tmp/out` for emails, and `python3 scripts/sites.py /tmp/out` for websites.
 

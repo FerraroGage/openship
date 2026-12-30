@@ -31,7 +31,7 @@ const LATER: i64 = 10;
 const SITE: &str = "https://ferrarogage.github.io/openship/";
 
 /// Addresses that a store made up so that messages go through it. Those are for the store's own messages.
-fn relay(address: &str) -> bool {
+pub fn relay(address: &str) -> bool {
     let end = address.rsplit('@').next().unwrap_or_default().trim().to_lowercase();
     ["marketplace.amazon.com", "members.ebay.com", "relay.walmart.com"].iter().any(|r| end == *r || end.ends_with(&format!(".{r}")))
 }
@@ -108,6 +108,27 @@ fn page(o: &Order, shop: &str, mail: &str) -> Option<String> {
     Some(format!("{SITE}track.html#o={}&c={}&n={}&s={}&m={}&i={}", e(&o.no), c.name().to_lowercase(), e(&l.tracking), e(shop), e(mail), e(&items)))
 }
 
+/// Puts what stands in `parts` in the place of its name in braces. In one go, so that braces in somebody's name are left
+/// as they are.
+pub fn fill(s: &str, parts: &[(&str, &str)]) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(at) = rest.find('{') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        match parts.iter().find(|(k, _)| rest[1..].strip_prefix(k).is_some_and(|r| r.starts_with('}'))) {
+            Some((k, v)) => {
+                out.push_str(v);
+                rest = &rest[k.len() + 2..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out + rest
+}
+
 /// Fills the words in for an order. Whatever a buyer or a store wrote is only ever text in here.
 pub fn filled(w: &Words, o: &Order, shop: &str, own: Option<String>) -> Words {
     let l = &o.label;
@@ -116,26 +137,24 @@ pub fn filled(w: &Words, o: &Order, shop: &str, own: Option<String>) -> Words {
     let first = o.to.name.split_whitespace().next().unwrap_or("there").to_string();
     let link = own.or_else(|| carrier.and_then(|c| c.page(&l.tracking))).unwrap_or_default();
     let parts = [("first", first), ("name", o.to.name.clone()), ("order", o.no.clone()), ("items", items), ("carrier", carrier.map_or(l.carrier.clone(), |c| c.name().into())), ("tracking", l.tracking.clone()), ("link", link), ("shop", shop.into())];
-    let fill = |s: &str| {
-        let (mut out, mut rest) = (String::new(), s);
-        // In one go, so that braces in somebody's name are left as they are.
-        while let Some(at) = rest.find('{') {
-            out.push_str(&rest[..at]);
-            rest = &rest[at..];
-            match parts.iter().find(|(k, _)| rest[1..].strip_prefix(k).is_some_and(|r| r.starts_with('}'))) {
-                Some((k, v)) => {
-                    out.push_str(v);
-                    rest = &rest[k.len() + 2..];
-                }
-                None => {
-                    out.push('{');
-                    rest = &rest[1..];
-                }
-            }
-        }
-        out + rest
-    };
+    let parts: Vec<(&str, &str)> = parts.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let fill = |s: &str| fill(s, &parts);
     Words { subject: fill(&w.subject).split_whitespace().collect::<Vec<_>>().join(" "), body: fill(&w.body) }
+}
+
+/// Where somebody writes who wants no more of these.
+#[derive(Clone)]
+struct WayOut(String);
+impl lettre::message::header::Header for WayOut {
+    fn name() -> lettre::message::header::HeaderName {
+        lettre::message::header::HeaderName::new_from_ascii_str("List-Unsubscribe")
+    }
+    fn parse(s: &str) -> std::result::Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(WayOut(s.into()))
+    }
+    fn display(&self) -> lettre::message::header::HeaderValue {
+        lettre::message::header::HeaderValue::new(Self::name(), self.0.clone())
+    }
 }
 
 impl Post {
@@ -150,7 +169,7 @@ impl Post {
         Ok(b.port(self.port).timeout(Some(Duration::from_secs(25))).credentials(Credentials::new(self.user.clone(), self.pass.clone())).build())
     }
 
-    fn message(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>) -> Result<Message> {
+    fn message(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>, many: bool) -> Result<Message> {
         let from = Mailbox::new((!self.name.is_empty()).then(|| self.name.clone()), self.address.parse().map_err(|_| anyhow!("Your own email address doesn't look right."))?);
         // A name of its own, so that answers to it can be put beside it.
         let mid = format!("<{}@{}>", crate::stores::once(), self.address.rsplit('@').next().unwrap_or("openship"));
@@ -158,6 +177,10 @@ impl Post {
         if let Some((mid, refs)) = before {
             let own = |s: &str| s.split_whitespace().map(|x| format!("<{}>", x.trim_matches(['<', '>']))).collect::<Vec<_>>().join(" ");
             m = m.in_reply_to(own(&mid)).references(own(&refs));
+        }
+        if many {
+            // Mail programs show a button of their own for this.
+            m = m.header(WayOut(format!("<mailto:{}?subject=unsubscribe>", self.address)));
         }
         let text = SinglePart::builder().header(ContentType::TEXT_PLAIN).body(w.body.replace("\r\n", "\n"));
         Ok(match file {
@@ -167,9 +190,9 @@ impl Post {
     }
 
     /// Sends it, and gives back the letter as it went out.
-    pub fn send(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>) -> Result<Vec<u8>> {
+    pub fn send(&self, to: &str, w: &Words, file: Option<(&str, Vec<u8>)>, before: Option<(String, String)>, many: bool) -> Result<Vec<u8>> {
         ensure!(!w.subject.trim().is_empty() && !w.body.trim().is_empty(), "An email needs a subject and some words.");
-        let m = self.message(to, w, file, before)?;
+        let m = self.message(to, w, file, before, many)?;
         self.transport()?.send(&m).map_err(why)?;
         Ok(m.formatted())
     }
@@ -202,7 +225,7 @@ impl Db {
         all.get(kind).filter(|w| !w.subject.trim().is_empty() && !w.body.trim().is_empty()).cloned().unwrap_or_else(|| standard(kind))
     }
 
-    fn shop(&self) -> String {
+    pub fn shop(&self) -> String {
         let s = self.settings().unwrap_or_default();
         let from: serde_json::Value = s.get("from").and_then(|f| serde_json::from_str(f).ok()).unwrap_or_default();
         s.get("mailShop").filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| from["name"].as_str().unwrap_or_default().into())
@@ -274,7 +297,7 @@ fn round(s: &App) -> bool {
     let mut any = false;
     for (id, kind) in due.into_iter().take(AT_ONCE) {
         let Ok((to, w)) = s.with(|d| { let o = d.order(id)?; Ok((o.mail.clone(), d.letter(kind, &o, &p.address))) }) else { continue };
-        let r = p.send(&to, &w, None, None).map(|_| ()).map_err(|e| e.to_string());
+        let r = p.send(&to, &w, None, None, false).map(|_| ()).map_err(|e| e.to_string());
         *WOE.lock().unwrap_or_else(|e| e.into_inner()) = r.as_ref().err().cloned().unwrap_or_default();
         // A server that doesn't answer isn't the order's fault, so that doesn't use up its tries.
         let lost = r.as_ref().is_err_and(|e| e.contains("doesn't answer") || e.contains("password") || e.contains("busy"));
@@ -394,7 +417,7 @@ pub fn mail_send(app: AppHandle, s: St, id: i64, kind: String, subject: String, 
         } else {
             None
         };
-        let r = p.send(&o.mail, &Words { subject, body }, file.map(|f| ("return-label.pdf", f)), None).map(|_| ());
+        let r = p.send(&o.mail, &Words { subject, body }, file.map(|f| ("return-label.pdf", f)), None, false).map(|_| ());
         s.with(|d| d.mailed(id, if matches!(kind.as_str(), "shipped" | "arrived" | "back") { &kind } else { "note" }, &r.as_ref().map(|_| ()).map_err(|e| e.to_string())))?;
         r
     })())?;
@@ -417,7 +440,7 @@ pub fn mail_try(s: St, kind: String) -> Out<String> {
             };
             Ok(d.letter(&kind, &o, &p.address))
         })?;
-        p.send(&p.address, &Words { subject: format!("Test: {}", w.subject), ..w }, None, None)?;
+        p.send(&p.address, &Words { subject: format!("Test: {}", w.subject), ..w }, None, None, false)?;
         Ok(p.address)
     })())
 }
@@ -498,9 +521,9 @@ mod tests {
     fn only_a_proper_message_is_made() {
         let p = Post { address: "shop@example.com".into(), name: "Shop, \"and\" more".into(), host: "127.0.0.1".into(), port: 1, ..Default::default() };
         let w = Words { subject: "Hi\r\nBcc: other@example.com".into(), body: "Grüße".into() };
-        let m = String::from_utf8(p.message("ann@example.com", &filled(&w, &Order::default(), "", None), None, None).unwrap().formatted()).unwrap();
+        let m = String::from_utf8(p.message("ann@example.com", &filled(&w, &Order::default(), "", None), None, None, false).unwrap().formatted()).unwrap();
         assert!(!m.contains("\nBcc:") && m.contains("To: ann@example.com"), "{m}");
-        assert!(p.message("ann@example.com, bob@example.com", &w, None, None).is_err() && p.message("nobody", &w, None, None).is_err());
+        assert!(p.message("ann@example.com, bob@example.com", &w, None, None, false).is_err() && p.message("nobody", &w, None, None, false).is_err());
         assert_eq!((known("Me@Gmail.com").unwrap().0, known("a@my.shop")), ("smtp.gmail.com", None));
     }
 }

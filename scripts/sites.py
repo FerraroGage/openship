@@ -77,6 +77,7 @@ try:
     with sqlite3.connect(next((out / "data").glob("*.db")), timeout=10) as d:
         d.execute("UPDATE items SET photo='m1' WHERE id=?", [id])
     a.js("return newPhoto(arguments[0]).then(()=>1)", id)
+    pump = id
     a.js("S.view='items';S.item=arguments[0];S.adding=false;draw()", id)
     for st in ["wix", "woo", "squarespace"]:
         a.click(f"[data-front='{id} {st}']")
@@ -180,6 +181,15 @@ try:
     eq("WordPress", t["woo"], lambda t: len(t) == 2 and t[0][2] is True and "usps.com" in t[0][1] and t[1] == ["301", "completed"])
     eq("Squarespace", t["squarespace"], lambda t: len(t) == 1 and t[0][2] is True)
     eq("the other cart", t["site"], lambda t: len(t) == 1 and t[0][0] == "C-77" and t[0][2] == "usps" and "<TrackingNumber>9400" in t[0][3])
+    # Shopify, whose photos go another way
+    a.js("return invoke('store_link',{store:'shopify',typed:{shop:'my-shop',id:'i',secret:'s'}}).then(relink).then(()=>1)")
+    f = lambda more: a.js("return invoke('front_put',{front:{...frontNew(find(arguments[0]),'shopify'),price:1999,photo:true,...arguments[1]}})", pump, more)
+    got = f({})
+    up = sites()["up"]["shopify"]
+    eq("Shopify has it, in the online store", (up["title"], up["variants"][0]["price"], up["variants"][0]["inventoryQuantities"][0]["quantity"], up["on"], up["status"], len(up["files"])), ("Whirlpool Pump filter WPW10730972", "19.99", 12, "gid://shopify/Publication/2", "ACTIVE", 1))
+    eq("and says where", got["url"], "https://my-shop.myshopify.com/products/door-bin")
+    f({"price": 1500, "live": False})
+    eq("Shopify has the change", (sites()["up"]["shopify"]["variants"][0]["price"], sites()["up"]["shopify"]["status"]), ("15.00", "DRAFT"))
     a.close()
 finally:
     for p in reversed(procs):
