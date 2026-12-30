@@ -121,16 +121,19 @@ pub fn make(parts: &[Item], have: &[Vec<Line>], n: usize, from: i64, dice: &mut 
         }
         let via = *dice.of(&STORES);
         let at = |hours: i64| (chrono::Utc::now() + chrono::Duration::hours(hours)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let fast = dice.n(6) == 0;
+        let ship_paid = if fast { 988 } else { 0 };
         out.push((
             FromStore {
                 ext: format!("practice-{no}"),
                 no: order_no(via, no),
                 mail: String::new(),
                 to,
-                total: lines.iter().map(|l| l.price * l.count).sum(),
+                total: lines.iter().map(|l| l.price * l.count).sum::<i64>() + ship_paid,
+                ship_paid,
                 placed: at(0),
                 due: at([8, 24, 48, 48, 72][dice.n(5)]),
-                service: if dice.n(6) == 0 { "Expedited" } else { "Standard" }.into(),
+                service: if fast { "Expedited" } else { "Standard" }.into(),
                 is: Is::Ready,
                 lines,
                 via: via.into(),
@@ -184,8 +187,8 @@ impl Db {
     /// The buyer has changed their mind. It goes the same way as when a store says so.
     pub fn practice_cancel(&mut self, ext: &str) -> Result<bool> {
         let Some(o) = self.on_table(&[])?.into_iter().find(|o| o.store == "sample" && o.ext == ext) else { return Ok(false) };
-        let Order { ext, no, to, total, placed, due, service, lines, via, .. } = o;
-        self.take_orders("sample", &[FromStore { ext, no, to, total, placed, due, service, is: Is::Cancelled, lines, via, ..Default::default() }])?;
+        let Order { ext, no, to, total, ship_paid, placed, due, service, lines, via, .. } = o;
+        self.take_orders("sample", &[FromStore { ext, no, to, total, ship_paid, placed, due, service, is: Is::Cancelled, lines, via, ..Default::default() }])?;
         Ok(true)
     }
 }

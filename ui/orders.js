@@ -19,6 +19,7 @@ const SORTS = [
   ['due', 'Ship by', o => o.due && Date.parse(o.due), '', 'Ship by, soonest first', 'Ship by, latest first'],
   ['placed', 'Placed', o => Date.parse(o.placed), 'down', 'Placed, oldest first', 'Placed, newest first'],
   ['total', 'Total', o => o.total, 'down', 'Total, smallest first', 'Total, largest first'],
+  ['paid', 'Shipping paid', o => o.shipPaid || null, 'down', 'Shipping paid, least first', 'Shipping paid, most first'],
   ['buyer', 'Buyer', o => o.to.name, '', 'Buyer, A to Z', 'Buyer, Z to A'],
   ['part', 'Part number', o => partOf(o.lines[0] || {}), '', 'Part number, A to Z', 'Part number, Z to A'],
   ['place', 'Place', o => placeOf(o.lines[0] || {}), '', 'Place, A to Z', 'Place, Z to A'],
@@ -70,6 +71,7 @@ const due = o => {
 };
 const lab = o => o.label.state === 'practice' ? '<span class="sale"><span class="say">Practice label</span></span>' : o.label.state === 'bought' ? `<span class="done"><span class="say">${esc(o.label.carrier || 'Label')}</span></span>` : o.label.state === 'buying' ? '<span class="ship"><span class="say">Check label</span></span>' : '';
 const lineOf = l => `<span class="ln"><span class="nm1">${esc(thing(l))}</span><small>${[partOf(l) && `<b>${esc(partOf(l))}</b>`, `<span>${esc(placeOf(l)) || 'No place yet'}</span>`].filter(Boolean).join('')}</small></span>`;
+const howOld = t => { const a = age(t); return a && a !== 'just now' ? `${a} ago` : a; };
 const clockTime = t => dateText(new Date(t), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hours() });
 // The list comes in three views. Simple has a line for each order, Medium adds a second line of details, and Most has a
 // picture of every part and everything else about the order.
@@ -178,7 +180,7 @@ function shipPanel(list) {
   const post = mockup() && S.postage !== 'test' ? 'mockup' : S.postage;
   const one = list.length === 1 && list[0], keys = [...new Set(list.map(o => o.key))], waiting = list.every(o => o.status === 'ready'), labelled = list.filter(o => o.label.state === 'bought' || o.label.state === 'practice');
   const open = list.filter(o => !['bought', 'practice'].includes(o.label.state)), lacks = open.filter(o => !o.parcel), q = S.quote, ids = list.map(o => o.id), need = needed(list), toShip = list.every(o => ['ready', 'hold'].includes(o.status));
-  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">${one.resend ? 'Made' : 'Placed'} ${esc(clockTime(one.placed))}</p>${one.packedBy && one.packedAt ? `<p class="dim sm">Packed by ${esc(one.packedBy)}</p>` : ''}` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
+  const title = one ? `<h2 class="at">${logo(shopOf(one))}<span class="text">${esc(one.no)}</span></h2><p class="dim sm">${esc(STORE[shopOf(one)] || shopOf(one))}${one.service ? `, ${esc(one.service)}` : ''}</p><p class="dim sm">${one.resend ? 'Made' : 'Placed'} ${esc([clockTime(one.placed), howOld(one.placed)].filter(Boolean).join(', '))}</p>${one.shipPaid ? `<p class="sm">Paid for shipping ${money(one.shipPaid)}</p>` : ''}${one.packedBy && one.packedAt ? `<p class="dim sm">Packed by ${esc(one.packedBy)}</p>` : ''}` : `<h2>${list.length} orders</h2><p class="dim sm">${keys.length === 1 ? 'All with the same things. In each box:' : `${keys.length} different kinds of box`}</p>`;
   const short = toShip ? [...need].map(([id, n]) => [find(id), n]).filter(([i, n]) => i && n > i.count) : [];
   const what = `<ul class="what">${keys.length === 1 ? list[0].lines.map(l => lineCard(l, need, toShip)).join('') : together(list).map(g => `<li><b class="n">${g.length}</b><div>${g[0].lines.map(lineOf).join('')}</div><span></span></li>`).join('')}</ul>${short.map(([i, n]) => `<p class="warn sm" style="margin-top:8px">Not enough ${esc(i.partNo || i.name)}. ${i.count ? `Only ${i.count}` : 'None'} in stock, and ${one ? 'this needs' : 'these need'} ${n}.</p>`).join('')}${toShip ? roomShort(list) : ''}`;
   const adds = weighs(open[0] || list[0]), late = one && urgent(one);

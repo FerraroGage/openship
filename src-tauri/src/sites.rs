@@ -218,6 +218,8 @@ fn from_wix(o: &Value) -> Option<FromStore> {
         // The state comes as US-ID.
         to: Address { name: full_name(who), company: s(&who["company"]), street1: line, street2: s(&a["addressLine2"]), city: s(&a["city"]), state: s(&a["subdivision"]).rsplit('-').next().unwrap_or("").into(), zip: s(&a["postalCode"]), country: s(&a["country"]), phone: s(&who["phone"]) },
         total: cents(&o["priceSummary"]["total"]["amount"]),
+        // The first one is what is left after discounts.
+        ship_paid: [&o["shippingInfo"]["cost"]["totalPriceBeforeTax"]["amount"], &o["priceSummary"]["shipping"]["amount"]].into_iter().find(|x| !x.is_null()).map_or(0, cents),
         placed: time(&[&o["purchasedDate"], &o["createdDate"]]),
         service: s(&o["shippingInfo"]["title"]),
         said: wrote([&o["buyerNote"]]),
@@ -328,7 +330,7 @@ fn godaddy(k: &Value, query: &str, with: Value) -> Result<Value> {
 }
 
 /// What is asked about an order. GoDaddy's guide doesn't name every field, so only those that it has are asked for.
-const ASKS: &str = "id number numberDisplay processedAt createdAt paidAt context{channelId storeId} statuses{status paymentStatus fulfillmentStatus} shipping{firstName lastName companyName email phone address{addressLine1 addressLine2 adminArea1 adminArea2 postalCode countryCode}} billing{firstName lastName companyName email phone address{addressLine1 addressLine2 adminArea1 adminArea2 postalCode countryCode}} shippingLines{name} lineItems{id name quantity type fulfillmentMode unitAmount{value} details{sku productAssetUrl selectedOptions{attribute values name value}}} totals{total{value}}";
+const ASKS: &str = "id number numberDisplay processedAt createdAt paidAt context{channelId storeId} statuses{status paymentStatus fulfillmentStatus} shipping{firstName lastName companyName email phone address{addressLine1 addressLine2 adminArea1 adminArea2 postalCode countryCode}} billing{firstName lastName companyName email phone address{addressLine1 addressLine2 adminArea1 adminArea2 postalCode countryCode}} shippingLines{name} lineItems{id name quantity type fulfillmentMode unitAmount{value} details{sku productAssetUrl selectedOptions{attribute values name value}}} totals{total{value} shippingTotal{value}}";
 
 /// The fields of each kind of thing, and what kind each one is.
 type Kinds = HashMap<String, HashMap<String, String>>;
@@ -371,7 +373,7 @@ fn only(asks: &str, kinds: &Kinds, kind: &str) -> String {
         }
         at += asks[at..].starts_with(' ') as usize;
         let next = has.and_then(|h| h.get(field)).map(String::as_str);
-        if field.is_empty() || has.is_some() && next.is_none() || has.is_none() && field == "selectedOptions" {
+        if field.is_empty() || has.is_some() && next.is_none() || has.is_none() && ["selectedOptions", "shippingTotal"].contains(&field) {
             continue;
         }
         // Something that turned out to be a plain word has nothing inside.
@@ -440,6 +442,7 @@ fn from_godaddy(o: &Value) -> Option<FromStore> {
         to: Address { name: full_name(to), company: s(&to["companyName"]), street1: s(&a["addressLine1"]), street2: s(&a["addressLine2"]), city: s(&a["adminArea2"]), state: s(&a["adminArea1"]).rsplit('-').next().unwrap_or("").into(), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&to["phone"]) },
         // Money comes in cents.
         total: o["totals"]["total"]["value"].as_i64().unwrap_or(0),
+        ship_paid: o["totals"]["shippingTotal"]["value"].as_i64().unwrap_or(0),
         placed: time(&[&o["processedAt"], &o["createdAt"]]),
         service: s(&o["shippingLines"][0]["name"]),
         is,
@@ -591,6 +594,7 @@ fn from_woo(o: &Value, back: &Value) -> Option<FromStore> {
         mail: s(&b["email"]),
         to: Address { name: format!("{} {}", s(&to["first_name"]), s(&to["last_name"])).trim().into(), company: s(&to["company"]), street1: s(&to["address_1"]), street2: s(&to["address_2"]), city: s(&to["city"]), state: s(&to["state"]), zip: s(&to["postcode"]), country: s(&to["country"]), phone: [s(&to["phone"]), s(&b["phone"])].into_iter().find(|p| !p.is_empty()).unwrap_or_default() },
         total: cents(&o["total"]),
+        ship_paid: cents(&o["shipping_total"]),
         placed: time(&[&o["date_created_gmt"]]),
         service: s(&way["method_title"]),
         said: wrote([&o["customer_note"]]),
@@ -733,6 +737,7 @@ fn from_squarespace(o: &Value) -> Option<FromStore> {
         mail: s(&o["customerEmail"]),
         to: Address { name: full_name(a), company: String::new(), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["state"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&a["phone"]) },
         total: cents(&o["grandTotal"]["value"]),
+        ship_paid: cents(&o["shippingTotal"]["value"]),
         placed: time(&[&o["createdOn"]]),
         service: s(&o["shippingLines"][0]["method"]),
         // Whatever the shop asks at the checkout.
@@ -843,6 +848,7 @@ fn from_site(o: roxmltree::Node) -> Option<FromStore> {
         mail: bill.map(|b| at(b, "Email")).unwrap_or_default(),
         to: Address { name: get("Name"), company: get("Company"), street1: get("Address1"), street2: get("Address2"), city: get("City"), state: get("State"), zip: get("PostalCode"), country: get("Country"), phone: get("Phone") },
         total: cash(at(o, "OrderTotal")),
+        ship_paid: cash(at(o, "ShippingAmount")),
         placed: day(&at(o, "OrderDate")),
         service: at(o, "ShippingMethod"),
         said: at(o, "CustomerNotes"),
@@ -943,7 +949,7 @@ mod tests {
         assert_eq!(only("id number totals{total{value code}} odd{x} empty{y} gone{z}", &k, "Order"), "id totals{total{value}} odd");
         // Without a list of what is there, all of it is asked for, except what the guide leaves open.
         let all = only(ASKS, &Kinds::new(), "Order");
-        assert!(!all.contains("selectedOptions") && all.contains("details{sku productAssetUrl}") && all.matches('{').count() == all.matches('}').count(), "{all}");
+        assert!(!all.contains("selectedOptions") && !all.contains("shippingTotal") && all.contains("totals{total{value}}") && all.contains("details{sku productAssetUrl}") && all.matches('{').count() == all.matches('}').count(), "{all}");
     }
 
     #[test]
@@ -961,6 +967,24 @@ mod tests {
     fn knows_what_a_site_is_made_with() {
         for (page, want) in [("<script src=https://static.parastorage.com/a.js>", "wix"), ("<img src=//img1.wsimg.com/isteam/ip/1.jpg>", "godaddy"), ("<link href=/wp-content/themes/a.css>", "woo"), ("static1.squarespace.com", "squarespace"), ("cdn.shopify.com/s", "shopify"), ("<h1>Hi</h1>", "site")] {
             assert_eq!(made_with(page), want);
+        }
+    }
+
+    #[test]
+    fn what_was_paid_for_shipping() {
+        let thing = json!([{ "id": "1", "quantity": 1 }]);
+        let mut wix = json!({ "id": "a", "number": "1", "status": "APPROVED", "paymentStatus": "PAID", "lineItems": thing, "priceSummary": { "total": { "amount": "29.88" }, "shipping": { "amount": "9.88" } } });
+        assert_eq!(from_wix(&wix).unwrap().ship_paid, 988);
+        // A coupon took it off.
+        wix["shippingInfo"] = json!({ "cost": { "totalPriceBeforeTax": { "amount": "0" } } });
+        assert_eq!(from_wix(&wix).unwrap().ship_paid, 0);
+        let godaddy = json!({ "id": "a", "number": "1", "paidAt": "2026-12-29T10:00:00Z", "lineItems": thing, "totals": { "total": { "value": 2988 }, "shippingTotal": { "value": 988 } } });
+        let woo = json!({ "id": 7, "status": "processing", "total": "29.88", "shipping_total": "9.88", "line_items": [{ "id": 1, "quantity": 1 }] });
+        let square = json!({ "id": "a", "orderNumber": "1", "fulfillmentStatus": "PENDING", "shippingAddress": {}, "lineItems": thing, "grandTotal": { "value": "29.88" }, "shippingTotal": { "value": "9.88" } });
+        let site = roxmltree::Document::parse("<Order><OrderNumber>1</OrderNumber><OrderStatus>paid</OrderStatus><OrderTotal>29.88</OrderTotal><ShippingAmount>9.88</ShippingAmount><Items><Item><SKU>A</SKU><Quantity>1</Quantity></Item></Items></Order>").unwrap();
+        for (what, o) in [("godaddy", from_godaddy(&godaddy)), ("woo", from_woo(&woo, &Value::Null)), ("squarespace", from_squarespace(&square)), ("site", from_site(site.root_element()))] {
+            let o = o.expect(what);
+            assert_eq!((o.total, o.ship_paid), (2988, 988), "{what}");
         }
     }
 

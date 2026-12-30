@@ -515,6 +515,11 @@ fn arrange(mut all: Vec<Stop>, orders: &[Order], how: &str) -> Vec<Stop> {
         "big" => all.sort_by_key(|s| std::cmp::Reverse(s.boxes.len())),
         "due" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.due); (d.is_none(), d) }),
         "sku" => all.sort_by_cached_key(|s| s.things.iter().map(|t| if t.sku.is_empty() { t.name.to_lowercase() } else { t.sku.to_lowercase() }).min()),
+        // Whoever paid for shipping goes first, and otherwise it stays by shelf.
+        "paid" => {
+            let paid: HashSet<i64> = orders.iter().filter(|o| o.ship_paid > 0).map(|o| o.id).collect();
+            all.sort_by_key(|s| !s.boxes.iter().any(|b| paid.contains(&b.id)));
+        }
         "old" => all.sort_by_cached_key(|s| { let d = first(s, |o| &o.placed); (d.is_none(), d) }),
         _ => {}
     }
@@ -1222,6 +1227,10 @@ mod tests {
         assert_eq!(sizes(Run::sorted(&all, "due")), [1, 4, 2, 2]);
         assert_eq!(sizes(Run::sorted(&all, "big")), [4, 2, 2, 1]);
         assert_eq!(sizes(Run::sorted(&all, "something else")), [4, 2, 2, 1]);
+        assert_eq!(sizes(Run::sorted(&all, "paid")), [4, 2, 2, 1]);
+        // One that paid is enough for its group, and the rest stay by shelf.
+        all.iter_mut().find(|o| o.id == last).unwrap().ship_paid = 988;
+        assert_eq!(sizes(Run::sorted(&all, "paid")), [1, 4, 2, 2]);
     }
 
     #[test]

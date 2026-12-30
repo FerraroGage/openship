@@ -91,6 +91,7 @@ fn from_big(o: &Value, lines: &Value, to: &Value) -> Option<FromStore> {
         mail: first(&[&b["email"], &a["email"]]),
         to: Address { name: format!("{} {}", s(&a["first_name"]), s(&a["last_name"])).trim().into(), company: s(&a["company"]), street1: s(&a["street_1"]), street2: s(&a["street_2"]), city: s(&a["city"]), state: state(s(&a["state"])), zip: s(&a["zip"]), country: s(&a["country_iso2"]), phone: first(&[&a["phone"], &b["phone"]]) },
         total: cents(&o["total_inc_tax"]) - cents(&o["refunded_amount"]),
+        ship_paid: cents(&o["shipping_cost_inc_tax"]),
         placed: time(&[&o["date_created"]]),
         service: s(&a["shipping_method"]),
         said: wrote([&o["customer_message"]]),
@@ -282,6 +283,7 @@ fn from_mage(o: &Value) -> Option<FromStore> {
         mail: first(&[&o["customer_email"], &b["email"]]),
         to: Address { name: format!("{} {}", s(&a["firstname"]), s(&a["lastname"])).trim().into(), company: s(&a["company"]), street1, street2: street.filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", "), city: s(&a["city"]), state: { let r = s(&a["region_code"]); if r.is_empty() { state(s(&a["region"])) } else { r } }, zip: s(&a["postcode"]), country: s(&a["country_id"]), phone: first(&[&a["telephone"], &b["telephone"]]) },
         total: cents(&o["grand_total"]) - cents(&o["total_refunded"]),
+        ship_paid: cents(&o["shipping_amount"]) - cents(&o["shipping_discount_amount"]).abs(),
         placed: time(&[&s(&o["created_at"]).replace(' ', "T").into()]),
         service: s(&o["shipping_description"]),
         said: wrote([&o["customer_note"]]),
@@ -354,16 +356,18 @@ mod tests {
 
     #[test]
     fn orders_are_read() {
-        let o = json!({ "id": 118, "status_id": 11, "date_created": "Wed, 30 Dec 2026 10:15:00 +0000", "total_inc_tax": "49.9000", "refunded_amount": "10.0000", "billing_address": { "email": "bea@example.com" } });
+        let o = json!({ "id": 118, "status_id": 11, "date_created": "Wed, 30 Dec 2026 10:15:00 +0000", "total_inc_tax": "49.9000", "shipping_cost_inc_tax": "7.2500", "refunded_amount": "10.0000", "billing_address": { "email": "bea@example.com" } });
         let to = json!([{ "first_name": "Bea", "last_name": "Commerce", "street_1": "5 Cart Way", "street_2": "", "city": "Boise", "state": "Idaho", "zip": "83702", "country_iso2": "US", "shipping_method": "Ground" }]);
         let lines = json!([{ "id": 9, "sku": "WP1", "name": "Pump", "quantity": 3, "quantity_shipped": 1, "quantity_refunded": 0, "price_inc_tax": "24.9500", "type": "physical", "product_options": [{ "display_value": "White" }] }, { "id": 10, "name": "Manual", "quantity": 1, "type": "digital" }]);
         let f = from_big(&o, &lines, &to).unwrap();
+        assert_eq!(f.ship_paid, 725);
         assert_eq!((f.no.as_str(), f.total, f.placed.as_str(), f.to.state.as_str(), f.lines.len(), f.lines[0].count, f.lines[0].options.as_str()), ("#118", 3990, "2026-12-30T10:15:00Z", "ID", 1, 2, "White"));
         assert!(from_big(&json!({ "id": 1, "status_id": 0 }), &Value::Null, &Value::Null).is_none());
-        let m = json!({ "entity_id": 7, "increment_id": "000000007", "state": "processing", "created_at": "2026-12-30 09:00:00", "grand_total": 30.5, "customer_email": "mag@example.com", "shipping_description": "Flat Rate", "items": [
+        let m = json!({ "entity_id": 7, "increment_id": "000000007", "state": "processing", "created_at": "2026-12-30 09:00:00", "grand_total": 30.5, "shipping_amount": 6, "shipping_discount_amount": 1.5, "customer_email": "mag@example.com", "shipping_description": "Flat Rate", "items": [
             { "item_id": 1, "sku": "WP2-L", "name": "Hose", "qty_ordered": 2, "qty_refunded": 1, "price": 12.25, "is_virtual": 0 }, { "item_id": 2, "parent_item_id": 1, "sku": "WP2-L", "name": "Hose L", "qty_ordered": 2, "is_virtual": 0 }],
             "extension_attributes": { "shipping_assignments": [{ "shipping": { "method": "flatrate_flatrate", "address": { "firstname": "Mag", "lastname": "Ento", "street": ["6 Store St", "Apt 3"], "city": "Reno", "region_code": "NV", "postcode": "89501", "country_id": "US", "telephone": "5550106" } } }] } });
         let f = from_mage(&m).unwrap();
+        assert_eq!(f.ship_paid, 450);
         assert_eq!((f.no.as_str(), f.total, f.to.street2.as_str(), f.to.state.as_str(), f.lines.len(), f.lines[0].count, f.placed.as_str()), ("#000000007", 3050, "Apt 3", "NV", 1, 1, "2026-12-30T09:00:00Z"));
         assert_eq!(mage_says(&json!({ "message": "No %1 with %fieldName", "parameters": { "1": "order", "fieldName": "id" } })), "No order with id");
         assert!(mage_find(&[("a", "eq", "b")], "x", 5, 2).starts_with("searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bfield%5D=a&"));

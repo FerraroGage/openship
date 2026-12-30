@@ -221,6 +221,8 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
         bail!("I can't find a column with the names of the things that sold.");
     }
     // TikTok explains its columns in the row under them, and puts every order in the file, also the ones that are gone.
+    // Amazon says for each line what was paid for shipping and what was taken off, and Shopify once, in the first line of an order.
+    let shipping = (col(&["shipping price"]), col(&["ship promotion discount"]), heads.iter().any(|h| h == "lineitem name").then(|| col(&["shipping"])).flatten());
     let tiktok = col(&["order substatus"]);
     let mut out: Vec<FromStore> = vec![];
     for r in all {
@@ -238,7 +240,10 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
         let count = self::count(&cell(11)).unwrap_or(1).max(1);
         let price = crate::web::cents(&serde_json::Value::String(cell(12).trim_end_matches(|c: char| c.is_alphabetic() || c == ' ').into())) / if heads.iter().any(|h| h == "quantity to ship" || h == "quantity purchased") { count } else { 1 };
         let line = Line { ext: cell(15), sku: cell(9), name: title, options: cell(14), count, price, ..Default::default() };
+        let cash = |k: Option<usize>| k.and_then(|k| r.get(k)).map_or(0, |t| crate::web::cents(&serde_json::Value::String(t.clone())));
+        let ship_paid = (cash(shipping.0) - cash(shipping.1).abs()).max(0) + cash(shipping.2);
         if let Some(o) = out.iter_mut().find(|o| o.no == no) {
+            o.ship_paid += ship_paid;
             o.total += line.price * line.count;
             o.lines.push(line);
             continue;
@@ -256,6 +261,7 @@ pub fn orders(path: &Path) -> Result<Vec<FromStore>> {
             gift: cell(18),
             to: Address { name: cell(1), street1: cell(2), street2: cell(3), city: cell(4), state, zip: cell(6), country, phone: cell(8), ..Default::default() },
             total: line.price * line.count,
+            ship_paid,
             placed: day(&cell(13)),
             lines: vec![line],
             ..Default::default()
@@ -471,6 +477,13 @@ mod tests {
         let amazon = "order-id\torder-item-id\tpurchase-date\tbuyer-name\tsku\tproduct-name\tquantity-purchased\titem-price\trecipient-name\tship-address-1\tship-city\tship-state\tship-postal-code\tship-country\n112-1\t9\t2026-12-27T10:00:00-08:00\tX\tMUG\tEnamel Mug\t2\t28.00\tDana W\t1 Example St\tBoise\tID\t83702\tUS\n112-1\t10\t2026-12-27T10:00:00-08:00\tX\tCORK\tCoaster\t1\t9.50\tDana W\t1 Example St\tBoise\tID\t83702\tUS\n";
         let o = orders(file(amazon.as_bytes()).path()).unwrap();
         assert_eq!((o.len(), o[0].lines.len(), o[0].lines[0].price, o[0].total, o[0].placed.as_str(), o[0].to.zip.as_str()), (1, 2, 1400, 3750, "2026-12-27T18:00:00Z", "83702"));
+        assert_eq!(o[0].ship_paid, 0);
+        let amazon = "order-id\torder-item-id\tsku\tproduct-name\tquantity-purchased\titem-price\tshipping-price\tship-promotion-discount\n112-1\t9\tMUG\tEnamel Mug\t2\t28.00\t9.88\t\n112-1\t10\tCORK\tCoaster\t1\t9.50\t4.00\t-4.00\n112-2\t11\tCORK\tCoaster\t1\t9.50\t4.00\t4.00\n";
+        let o = orders(file(amazon.as_bytes()).path()).unwrap();
+        assert_eq!((o[0].total, o[0].ship_paid, o[1].ship_paid), (3750, 988, 0));
+        let shopify = "Name,Order ID,Shipping,Shipping Method,Lineitem quantity,Lineitem name,Lineitem price,Lineitem sku\n#1,1,9.88,Standard,1,Mug,14.00,MUG\n#1,1,,,1,Coaster,9.50,CORK\n";
+        let o = orders(file(shopify.as_bytes()).path()).unwrap();
+        assert_eq!((o.len(), o[0].total, o[0].ship_paid), (1, 2350, 988));
         let ebay = ",,,\nSales Record Number,Order Number,Buyer Name,Ship To Name,Ship To Address 1,Ship To City,Ship To State,Ship To Zip,Item Title,Custom Label,Quantity,Sold For,Sale Date\n5,03-1,Q,Theo L,2 Example St,Asheville,NC,28801,Mug,WH-1001,1,$14.00,Dec-27-26\n";
         let o = orders(file(ebay.as_bytes()).path()).unwrap();
         assert_eq!((o[0].no.as_str(), o[0].to.name.as_str(), o[0].lines[0].sku.as_str(), o[0].total, o[0].placed.as_str()), ("03-1", "Theo L", "WH-1001", 1400, "2026-12-27T12:00:00Z"));

@@ -167,7 +167,7 @@ impl Passes {
     }
 
     fn shopify(&self, k: &Value, since: &str, one: bool) -> Result<Vec<FromStore>> {
-        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL note shippingLine{title} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
+        const Q: &str = "query($n:Int!,$after:String,$q:String!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount}} EMAIL note shippingLine{title discountedPriceSet{shopMoney{amount}}} shippingAddress{name company address1 address2 city provinceCode zip countryCodeV2 phone} lineItems(first:20){nodes{id title variantTitle sku PICTURE currentQuantity requiresShipping originalUnitPriceSet{shopMoney{amount}}}}}}}";
         let (mut out, mut after) = (vec![], Value::Null);
         // A shop that keeps its pictures or its buyers' emails from the app still gives its orders.
         let asks = [("image{url} ", "email "), ("image{url} ", ""), ("", "")].map(|(p, e)| Q.replace("PICTURE ", p).replace("EMAIL ", e));
@@ -547,6 +547,7 @@ fn from_shopify(o: &Value) -> Option<FromStore> {
         mail: s(&o["email"]),
         to: Address { name: s(&a["name"]), company: s(&a["company"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["provinceCode"]), zip: s(&a["zip"]), country: s(&a["countryCodeV2"]), phone: s(&a["phone"]) },
         total: cents(&o["totalPriceSet"]["shopMoney"]["amount"]),
+        ship_paid: cents(&o["shippingLine"]["discountedPriceSet"]["shopMoney"]["amount"]),
         placed: s(&o["createdAt"]),
         due: String::new(),
         service: s(&o["shippingLine"]["title"]),
@@ -590,6 +591,7 @@ fn from_walmart(o: &Value) -> Option<FromStore> {
         mail: String::new(),
         to: Address { name: s(&a["name"]), street1: s(&a["address1"]), street2: s(&a["address2"]), city: s(&a["city"]), state: s(&a["state"]), zip: s(&a["postalCode"]), country: match s(&a["country"]).as_str() { "USA" | "" => "US".into(), c => c.into() }, phone: s(&o["shippingInfo"]["phone"]), ..Default::default() },
         total: all.iter().map(|l| price(l, "PRODUCT") + price(l, "SHIPPING")).sum(),
+        ship_paid: all.iter().map(|l| price(l, "SHIPPING")).sum(),
         placed: from_ms(&o["orderDate"]),
         due: from_ms(&o["shippingInfo"]["estimatedShipDate"]),
         service: s(&o["shippingInfo"]["methodCode"]),
@@ -635,6 +637,14 @@ fn known_as(store: &str, id: &Value) -> String {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) { String::new() } else { format!("{store}:{id}") }
 }
 
+/// What was paid for sending one line. Amazon writes free shipping as a price and a discount that takes it off again.
+fn shipping_amazon(l: &Value) -> i64 {
+    let of = |kind: &'static str| list(&l["proceeds"]["breakdowns"]).filter(move |b| b["type"] == kind);
+    let price: i64 = of("SHIPPING").map(|b| cents(&b["subtotal"]["amount"])).sum();
+    let off: i64 = of("DISCOUNT").flat_map(|b| list(&b["detailedBreakdowns"])).filter(|d| d["subtype"] == "SHIPPING").map(|d| cents(&d["value"]["amount"]).abs()).sum();
+    (price - off).max(0)
+}
+
 fn from_amazon(o: &Value) -> Option<FromStore> {
     let a = &o["recipient"]["deliveryAddress"];
     let two = [s(&a["addressLine2"]), s(&a["addressLine3"])].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
@@ -645,6 +655,7 @@ fn from_amazon(o: &Value) -> Option<FromStore> {
         mail: String::new(),
         to: Address { name: s(&a["name"]), company: s(&a["companyName"]), street1: s(&a["addressLine1"]), street2: two, city: s(&a["city"]), state: s(&a["stateOrRegion"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&a["phone"]) },
         total: cents(&o["proceeds"]["grandTotal"]["amount"]),
+        ship_paid: list(&o["orderItems"]).map(shipping_amazon).sum(),
         placed: s(&o["createdTime"]),
         due: s(&o["fulfillment"]["shipByWindow"]["latestDateTime"]),
         service: s(&o["fulfillment"]["fulfillmentServiceLevel"]),
@@ -677,6 +688,8 @@ pub fn from_ebay(o: &Value) -> Option<FromStore> {
         mail: String::new(),
         to: Address { name: s(&to["shipTo"]["fullName"]), company: s(&to["shipTo"]["companyName"]), street1: s(&a["addressLine1"]), street2: s(&a["addressLine2"]), city: s(&a["city"]), state: s(&a["stateOrProvince"]), zip: s(&a["postalCode"]), country: s(&a["countryCode"]), phone: s(&to["shipTo"]["primaryPhone"]["phoneNumber"]) },
         total: cents(&o["pricingSummary"]["total"]["value"]),
+        // The discount comes as a number below zero.
+        ship_paid: cents(&o["pricingSummary"]["deliveryCost"]["value"]) - cents(&o["pricingSummary"]["deliveryDiscount"]["value"]).abs(),
         placed: s(&o["creationDate"]),
         due: s(&o["lineItems"][0]["lineItemFulfillmentInstructions"]["shipByDate"]),
         service: s(&to["shippingServiceCode"]),
@@ -733,10 +746,11 @@ mod tests {
 
     #[test]
     fn reads_shopify() {
-        let v = json!({"id":"gid://shopify/Order/1","name":"#1001","createdAt":"2026-12-28T10:00:00Z","cancelledAt":null,"displayFinancialStatus":"PAID","displayFulfillmentStatus":"UNFULFILLED","totalPriceSet":{"shopMoney":{"amount":"33.50"}},
+        let v = json!({"id":"gid://shopify/Order/1","name":"#1001","createdAt":"2026-12-28T10:00:00Z","cancelledAt":null,"displayFinancialStatus":"PAID","displayFulfillmentStatus":"UNFULFILLED","totalPriceSet":{"shopMoney":{"amount":"33.50"}},"shippingLine":{"title":"Standard","discountedPriceSet":{"shopMoney":{"amount":"5.50"}}},
             "shippingAddress":{"name":"Dana Whitlock","address1":"1 Example St","city":"Boise","provinceCode":"ID","zip":"83702","countryCodeV2":"US"},
             "lineItems":{"nodes":[{"id":"l1","title":"Mug","variantTitle":"Blue","sku":"MUG","image":{"url":"https://cdn.shopify.com/a.jpg"},"currentQuantity":2,"requiresShipping":true,"originalUnitPriceSet":{"shopMoney":{"amount":"14.00"}}},{"id":"l2","title":"Gift card","variantTitle":null,"sku":null,"currentQuantity":1,"requiresShipping":false}]}});
         let o = from_shopify(&v).unwrap();
+        assert_eq!((o.service.as_str(), o.ship_paid), ("Standard", 550));
         assert_eq!((o.is, o.total, o.lines.len(), o.lines[0].price, o.to.state.as_str()), (Is::Ready, 3350, 1, 1400, "ID"));
         assert_eq!(o.lines[0].image, "https://cdn.shopify.com/a.jpg");
     }
@@ -746,6 +760,7 @@ mod tests {
         let line = |n: &str, st: &str| json!({"lineNumber":n,"item":{"productName":"Mug","sku":"MUG"},"charges":{"charge":[{"chargeType":"PRODUCT","chargeAmount":{"amount":14}},{"chargeType":"SHIPPING","chargeAmount":{"amount":5}}]},"orderLineQuantity":{"amount":"1"},"orderLineStatuses":{"orderLineStatus":[{"status":st}]}});
         let v = json!({"purchaseOrderId":"99","customerOrderId":"200","orderDate":1571903550000i64,"shippingInfo":{"phone":"555","estimatedShipDate":1572069600000i64,"methodCode":"Standard","postalAddress":{"name":"A B","address1":"1 Example St","city":"Boise","state":"ID","postalCode":"83702","country":"USA"}},"orderLines":{"orderLine":[line("1","Created"),line("2","Acknowledged"),line("3","Cancelled")]}});
         let o = from_walmart(&v).unwrap();
+        assert_eq!((o.total, o.ship_paid), (5700, 1500));
         assert_eq!((o.is, o.lines.len(), o.lines[0].count, o.lines[0].ext.as_str(), o.to.country.as_str(), o.placed.as_str()), (Is::Ready, 1, 2, "1,2", "US", "2019-10-24T07:52:30Z"));
         let sent = walmart_shipped(&Order { lines: o.lines, label: Label { carrier: "USPS".into(), tracking: "9400".into(), ..Default::default() }, ..Default::default() });
         let l = &sent["orderShipment"]["orderLines"]["orderLine"];
@@ -754,16 +769,22 @@ mod tests {
 
     #[test]
     fn reads_amazon_and_ebay() {
-        let v = json!({"orderId":"112-1","createdTime":"2026-12-28T10:00:00Z","recipient":{"deliveryAddress":{"name":"A","addressLine1":"1 Example St","addressLine3":"Dock 2","city":"Boise","stateOrRegion":"ID","postalCode":"83702","countryCode":"US"}},"proceeds":{"grandTotal":{"amount":"28.00"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED"},"orderItems":[{"orderItemId":"7","quantityOrdered":2,"product":{"asin":"B0MUG","title":"Mug","sellerSku":"MUG"},"proceeds":{"proceedsTotal":{"amount":"28.00"}}}]});
+        let v = json!({"orderId":"112-1","createdTime":"2026-12-28T10:00:00Z","recipient":{"deliveryAddress":{"name":"A","addressLine1":"1 Example St","addressLine3":"Dock 2","city":"Boise","stateOrRegion":"ID","postalCode":"83702","countryCode":"US"}},"proceeds":{"grandTotal":{"amount":"28.00"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED"},"orderItems":[{"orderItemId":"7","quantityOrdered":2,"product":{"asin":"B0MUG","title":"Mug","sellerSku":"MUG"},"proceeds":{"proceedsTotal":{"amount":"28.00"},"breakdowns":[{"type":"SHIPPING","subtotal":{"amount":"9.88"}},{"type":"TAX","subtotal":{"amount":"1.00"},"detailedBreakdowns":[{"subtype":"SHIPPING","value":{"amount":"1.00"}}]}]}}]});
         let o = from_amazon(&v).unwrap();
         assert_eq!((o.is, o.lines[0].price, o.to.street2.as_str(), o.total), (Is::Ready, 1400, "Dock 2", 2800));
-        assert_eq!(o.lines[0].image, "amazon:B0MUG");
-        let v = json!({"orderId":"03-1","creationDate":"2026-12-28T10:00:00.000Z","orderPaymentStatus":"PAID","orderFulfillmentStatus":"NOT_STARTED","cancelStatus":{"cancelState":"NONE_REQUESTED"},"pricingSummary":{"total":{"value":"14.0"}},
+        assert_eq!((o.lines[0].image.as_str(), o.ship_paid), ("amazon:B0MUG", 988));
+        // Free shipping, whichever sign the discount has.
+        for off in ["9.88", "-9.88"] {
+            let mut v = v.clone();
+            v["orderItems"][0]["proceeds"]["breakdowns"].as_array_mut().unwrap().push(json!({"type":"DISCOUNT","subtotal":{"amount":off},"detailedBreakdowns":[{"subtype":"SHIPPING","value":{"amount":off}}]}));
+            assert_eq!(from_amazon(&v).unwrap().ship_paid, 0);
+        }
+        let v = json!({"orderId":"03-1","creationDate":"2026-12-28T10:00:00.000Z","orderPaymentStatus":"PAID","orderFulfillmentStatus":"NOT_STARTED","cancelStatus":{"cancelState":"NONE_REQUESTED"},"pricingSummary":{"total":{"value":"17.0"},"deliveryCost":{"value":"5.0"},"deliveryDiscount":{"value":"-2.0"}},
             "fulfillmentStartInstructions":[{"shippingStep":{"shippingServiceCode":"USPSParcel","shipTo":{"fullName":"A B","contactAddress":{"addressLine1":"1 Example St","city":"Boise","stateOrProvince":"ID","postalCode":"83702","countryCode":"US"}}}}],
             "lineItems":[{"lineItemId":"5","legacyItemId":"11022","title":"Mug","sku":"WH-1001","quantity":1,"lineItemCost":{"value":"14.0"},"variationAspects":[{"name":"Color","value":"Blue"}]}]});
         let o = from_ebay(&v).unwrap();
         assert_eq!((o.is, o.lines[0].options.as_str(), o.to.zip.as_str()), (Is::Ready, "Blue", "83702"));
-        assert_eq!(o.lines[0].image, "ebay:11022");
+        assert_eq!((o.lines[0].image.as_str(), o.ship_paid), ("ebay:11022", 300));
         assert_eq!(known_as("ebay", &json!("1/../2")), "");
     }
 }

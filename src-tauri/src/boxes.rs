@@ -123,7 +123,7 @@ impl Db {
         self.conn.execute_batch("SAVEPOINT split")?;
         let done = (|| -> Result<i64> {
             self.conn.execute(
-                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,? FROM orders WHERE id=?",
+                "INSERT INTO orders(store,ext,no,addr,mail,total,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,ship_paid,piece_of) SELECT store,?,?,addr,mail,?,placed,due,service,status,note,via,tags,ship_from,said,gift,whose,ship_paid,? FROM orders WHERE id=?",
                 params![format!("{}{BOX}{n}", first.ext), format!("{}-{n}", first.no), paid, whole, id],
             )?;
             let new = self.conn.last_insert_rowid();
@@ -219,8 +219,15 @@ impl Db {
         let mut there: HashMap<i64, Order> = if wanted.is_empty() { HashMap::new() } else { rows(&wanted)?.into_iter().map(|o| (o.id, o)).collect() };
         let mut out = vec![];
         for mut o in all {
+            // Every box of a split order has what was paid for shipping, and here it counts once.
+            let whole = |o: &Order| if o.piece_of != 0 { o.piece_of } else { o.id };
+            let mut paid = vec![whole(&o)];
             for m in mates.get(&o.id).into_iter().flatten().filter_map(|id| there.remove(id)) {
                 o.total += m.total;
+                if !paid.contains(&whole(&m)) {
+                    paid.push(whole(&m));
+                    o.ship_paid += m.ship_paid;
+                }
                 for (all, more) in [(&mut o.said, m.said), (&mut o.gift, m.gift)] {
                     if !more.is_empty() && !all.contains(&more) {
                         *all = [std::mem::take(all), more].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n");
@@ -355,6 +362,33 @@ mod tests {
 
     fn bought() -> Label {
         Label { state: "bought".into(), carrier: "USPS".into(), tracking: "9400".into(), cost: 512, ..Default::default() }
+    }
+
+    #[test]
+    fn what_was_paid_for_shipping_goes_along() {
+        let t = tempfile::tempdir().unwrap();
+        let mut d = Db::open(t.path()).unwrap();
+        let line = |sku: &str, count| Line { ext: sku.into(), sku: sku.into(), name: sku.into(), count, price: 1000, ..Default::default() };
+        let mut a = FromStore { ship_paid: 988, ..order("1", "Ann Doe", "", &[line("A", 2)]) };
+        let b = FromStore { ship_paid: 500, ..order("2", "Ann Doe", "", &[line("B", 1)]) };
+        d.take_orders("ebay", &[a.clone(), b, order("3", "Bob Roe", "", &[line("C", 1)])]).unwrap();
+        let paid = |d: &Db, id| d.order(id).unwrap().ship_paid;
+        assert_eq!([paid(&d, 1), paid(&d, 2), paid(&d, 3)], [988, 500, 0]);
+        // Nothing is said of it where nothing was paid.
+        let json = |id| serde_json::to_value(d.order(id).unwrap()).unwrap().get("shipPaid").cloned();
+        assert_eq!((json(1), json(3)), (Some(988.into()), None));
+        // Both boxes of an order go first, and together they paid once.
+        let two = d.split(1, &[1]).unwrap();
+        assert_eq!([paid(&d, 1), paid(&d, two)], [988, 988]);
+        d.conn.execute("UPDATE orders SET joined=1 WHERE id IN (2,?)", [two]).unwrap();
+        assert_eq!(paid(&d, 1), 1488);
+        d.conn.execute("UPDATE orders SET joined=0", []).unwrap();
+        d.unsplit(1).unwrap();
+        assert_eq!(paid(&d, 1), 988);
+        // The store knows it better.
+        a.ship_paid = 0;
+        d.take_orders("ebay", &[a]).unwrap();
+        assert_eq!(paid(&d, 1), 0);
     }
 
     #[test]

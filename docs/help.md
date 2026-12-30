@@ -21,7 +21,7 @@ You can run both for a few days. Each store gets linked here as well, and an ord
 
 Labels are bought through your own Shippo account, so look at a few prices next to the ones you pay now. **Postage**, further down, says how.
 
-If you go by SKU, pick **By SKU** under **Settings, Orders and packing, Pack in this order**. For a screen on the wall, see **Now and just packed** under **Monitors and phone**.
+If you go by SKU, pick **By SKU** under **Settings, Orders and packing, Pack in this order**. To send out first what buyers paid shipping for, pick **Paid shipping first** there, and on the Orders page sort by **Shipping paid**. The amount stands beside an open order, for every store that says it. For a screen on the wall, see **Now and just packed** under **Monitors and phone**.
 
 ## Shopify
 

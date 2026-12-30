@@ -97,7 +97,7 @@ impl Db {
         let no = match t.no.trim() { "" => format!("H{ext}"), n => n.chars().take(40).collect() };
         let total = lines.iter().map(|l| l.price * l.count).sum::<i64>() + t.shipping;
         self.take_orders(STORE, &[FromStore {
-            ext: ext.clone(), no: no.clone(), to: to.clone(), mail: mail.clone(), total, placed: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            ext: ext.clone(), no: no.clone(), to: to.clone(), mail: mail.clone(), total, ship_paid: t.shipping, placed: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
             due: t.due.trim().into(), service: t.service.trim().chars().take(80).collect(), is: Is::Ready, lines: lines.clone(), ..Default::default()
         }])?;
         let id: i64 = self.conn.query_row("SELECT id FROM orders WHERE store=? AND ext=?", [STORE, &ext], |r| r.get(0))?;
@@ -193,6 +193,7 @@ mod tests {
         let mut t = Typed { to: at("1 Main St"), mail: "jo@example.com".into(), shipping: 500, lines: vec![part.clone()], keep: true, note: "Called twice".into(), ..Default::default() };
         let id = d.by_hand(&t).unwrap();
         let o = d.order(id).unwrap();
+        assert_eq!(o.ship_paid, o.total - o.lines.iter().map(|l| l.price * l.count).sum::<i64>());
         assert_eq!((o.no.as_str(), o.status.as_str(), o.total, o.to.country.as_str(), o.note.as_str(), o.lines[0].count), ("H1001", "ready", 3000, "US", "Called twice", 2));
         // Changed, it stays the same order.
         t.id = id;

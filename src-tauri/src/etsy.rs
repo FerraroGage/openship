@@ -174,6 +174,7 @@ fn order(r: &Value) -> Option<FromStore> {
         to: Address { name: plain(&s(&r["name"])), street1: s(&r["first_line"]), street2: s(&r["second_line"]), city: s(&r["city"]), state: s(&r["state"]), zip: s(&r["zip"]), country: s(&r["country_iso"]), ..Default::default() },
         mail: s(&r["buyer_email"]),
         total: cents(&r["grandtotal"]),
+        ship_paid: cents(&r["total_shipping_cost"]),
         placed: time(if r["created_timestamp"].is_null() { &r["create_timestamp"] } else { &r["created_timestamp"] }),
         due: things.iter().map(|t| time(&t["expected_ship_date"])).filter(|t| !t.is_empty()).min().unwrap_or_default(),
         service: things.iter().map(|t| s(&t["shipping_upgrade"])).find(|t| !t.is_empty()).unwrap_or_default(),
@@ -398,10 +399,11 @@ mod tests {
     #[test]
     fn a_receipt_is_an_order() {
         let mut r = json!({ "receipt_id": 3000000001i64, "status": "Paid", "is_paid": true, "is_shipped": false, "name": "Ann O&#39;Doe", "first_line": "1 Example St", "second_line": null, "city": "Boise", "state": "ID", "zip": "83702", "country_iso": "US",
-            "buyer_email": null, "grandtotal": { "amount": 2550, "divisor": 100, "currency_code": "USD" }, "created_timestamp": 1798500000,
+            "buyer_email": null, "grandtotal": { "amount": 2550, "divisor": 100, "currency_code": "USD" }, "total_shipping_cost": { "amount": 550, "divisor": 100, "currency_code": "USD" }, "created_timestamp": 1798500000,
             "transactions": [{ "transaction_id": 9, "title": "Oven &quot;Knob&quot;", "sku": "K-1", "quantity": 2, "price": { "amount": 1000, "divisor": 100 }, "expected_ship_date": 1798700000, "variations": [{ "formatted_name": "Color", "formatted_value": "Black" }] },
                 { "transaction_id": 10, "title": "A file", "is_digital": true, "quantity": 1 }] });
         let o = order(&r).unwrap();
+        assert_eq!(o.ship_paid, 550);
         assert_eq!((o.ext.as_str(), o.to.name.as_str(), o.total, o.is, o.lines.len(), o.placed.as_str()), ("3000000001", "Ann O'Doe", 2550, Is::Ready, 1, "2026-12-28T23:20:00Z"));
         assert_eq!((o.lines[0].name.as_str(), o.lines[0].options.as_str(), o.lines[0].count, o.lines[0].price, o.due.is_empty()), ("Oven \"Knob\"", "Color: Black", 2, 1000, false));
         for (k, v, is) in [("is_shipped", json!(true), Is::Shipped), ("status", json!("Canceled"), Is::Cancelled), ("status", json!("Fully Refunded"), Is::Refunded)] {
