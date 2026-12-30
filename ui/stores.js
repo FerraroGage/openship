@@ -43,7 +43,7 @@ D.helper = d => `<h2>Set up a helper</h2><p class="dim" style="margin-top:4px">I
 async function entered(v) {
   if (v === 'set') { S.checked = ''; [S.printers, S.voices, S.helper] = await Promise.all([invoke('printers'), invoke('voices'), invoke('helper_now')]); }
   else if (v === 'pack') { [S.voices, S.pack] = await Promise.all([invoke('voices'), invoke('pack_view')]); }
-  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); if (!S.far) await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
+  else if (v === 'stores') { S.flow = await call('practice_now'); S.stores = await call('stores_now'); await seeStock(); S.carriers = await call('carriers_now'); S.postage = (await call('postage')).kind; }
   else if (v === 'orders' || v === 'home' || v === 'reports') await getOrders();
   else return;
   if (S.view === v && !S.dialog) draw();

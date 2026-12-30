@@ -1,7 +1,8 @@
 'use strict';
 // Stock counts: what each store shows as left, next to what is on the shelf. stock.rs does the work.
 S.stock = null;
-const seeStock = async () => { S.stock = await invoke('stock_now'); };
+// Phones don't get it: the counts are changed on the PC.
+const seeStock = async () => { if (!S.far) S.stock = await invoke('stock_now'); };
 const countsOf = store => S.stock?.find(c => c.store === store);
 const offs = c => c.list.filter(l => l.item && l.there !== null && l.there !== l.want), strays = c => c.list.filter(l => !l.item), uncounted = c => c.list.filter(l => l.item && l.there === null);
 const promisedOf = id => sum(S.orders.filter(o => o.store !== 'sample' && !['shipped', 'cancelled'].includes(o.status)).flatMap(o => o.lines).filter(l => l.item === id).map(l => l.count));
