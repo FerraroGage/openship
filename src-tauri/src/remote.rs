@@ -63,7 +63,7 @@ pub const LEFT: &[&str] = &[
 
 /// Settings that are about how things look, or that a screen needs to show things right. Nothing else goes out.
 const LOOKS: &[&str] = &[
-    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
+    "mockup", "colors", "clock", "scanBeep", "weightUnit", "sizeUnit", "showImages", "startPage", "groupOrders", "orderSort", "orderView", "packShows", "packLook", "packSort", "sizes", "motion", "packSize", "packList", "packFar", "packPics", "packWho", "packSay", "packWords", "packVoice", "packButtons", "autoVoice", "tags", "views", "fromTitle", "wordsOff", "itemSort", "lowAt", "keepDays", "boxLong", "boxWide", "boxHigh", "boxes",
     // For the reports
     "coverDays", "fee_shopify", "fee_ebay", "fee_walmart", "fee_amazon", "fee_etsy", "fee_file", "fee_wix", "fee_godaddy", "fee_woo", "fee_squarespace", "fee_bigcommerce", "fee_magento", "fee_site",
 ];

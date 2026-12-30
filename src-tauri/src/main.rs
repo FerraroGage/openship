@@ -10,6 +10,7 @@ mod blocked;
 mod carriers;
 mod cartons;
 mod carts;
+mod change;
 mod crew;
 mod customs;
 mod aloud;
@@ -231,11 +232,15 @@ fn set(app: AppHandle, s: St, key: String, value: String) -> Out<()> {
             }
         }
         "boxes" | "boxLong" | "boxWide" | "boxHigh" => {
+            station::learn(&s);
             station::arrived(&app);
             station::show(&app);
             _ = app.emit("orders", ());
         }
-        "wordsOff" => station::learn(&s),
+        "wordsOff" => {
+            station::learn(&s);
+            _ = app.emit("units", serde_json::json!({ "wordsOff": value }));
+        }
         "from" | "froms" | "email" => origins::forget_prices(&app, &s, None),
         "screens" => screens::changed(&app),
         "weightUnit" => _ = app.emit("units", serde_json::json!({ "weightUnit": value })),

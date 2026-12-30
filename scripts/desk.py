@@ -1,5 +1,5 @@
 """The packing table in the real app, against the pretend stores: a USB scale (its bytes come from a file), a rule that
-picks the shipping, USPS coming for the boxes, and another box that costs less to send. Starts like real.py, on ports of its own."""
+picks the shipping, USPS coming for the boxes, another box that costs less to send, and changing and asking things by voice. Starts like real.py, on ports of its own."""
 import os, pathlib, sys, tempfile
 
 scale = pathlib.Path(tempfile.mkdtemp()) / "scale"
@@ -126,6 +126,29 @@ try:
     wait("the label", lambda: a.js("return getOrders().then(()=>S.orders.find(o=>o.id===arguments[0]).label.state)", last[0]) == "bought", 20)
     eq("the label is for that box, once", [x[3]["rate"].split("-", 2)[2] for x in said() if x[0] == "POST" and x[1] == "/shippo/transactions/"][before:], ["3x14x20-a"])
     eq("and the order says which box it is", a.js("return (o=>[o.carton.name,o.carton.why,o.label.cost])(S.orders.find(o=>o.id===arguments[0]))", last[0]), ["Flat box", "cheap", 350])
+
+    # The same by voice (what is typed goes the same way). Settings would buy anything here without asking, and a look-up still doesn't.
+    a.js("return Promise.all([setting('limitEach','5000'),setting('limitDay','500000')]).then(()=>invoke('pack_start',{ids:null})).then(()=>1)")
+    a.click("nav [data-view=pack]")
+    here = lambda: a.js("const r=S.pack.run,s=r.stops[r.at];return [s.parcel&&s.parcel.ounces,s.carton.name,s.labels,!!r.quote]")
+    tell = lambda t: a.js("return invoke('pack_type',{text:arguments[0]}).then(()=>1)", t)
+    paid = lambda: len([x for x in said() if x[0] == "POST" and x[1] == "/shippo/transactions/"])
+    wait("packing", lambda: a.js("return S.pack.run&&S.pack.run.mode") == "going")
+    before = paid()
+    tell("That's wrong, change weight to 22 lbs"); eq("another weight", wait("22 pounds", lambda: here()[0] == 352), True)
+    eq("it says so in two words", a.js("return S.pack.saying"), "22 pounds.")
+    tell("Use the medium box, my dog weighs 20 pounds"); tell("change the weight to 300 pounds"); time.sleep(.5)
+    eq("what makes no sense changes nothing", here()[0], 352)
+    was = here()[1]
+    tell("What's the rate for this?"); eq("the price is read out", wait("a price", lambda: here()[2] == "asking", 20), True)
+    time.sleep(1)
+    eq("and nothing is bought", paid(), before)
+    a.shot("desk-say")
+    eq("the strip has the words for now", a.text(".sayones"), lambda t: "Pay for the label" in t and "Cancel" in t)
+    tell("Use the flat box"); eq("another box, and the price is gone", wait("the box", lambda: here()[1] == "Flat box") and here()[2:], ["no", False])
+    tell("Pay for the labels"); time.sleep(.6)
+    eq("so there is nothing to pay for", paid(), before)
+    tell("Undo that"); eq("back to the box from before", wait("the old one", lambda: here()[1] == was), True)
     a.close()
 finally:
     for p in reversed(procs):

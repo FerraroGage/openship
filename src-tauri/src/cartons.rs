@@ -2,7 +2,7 @@
 //! things before, or the smallest saved box that they fit in, or the usual one. `others` has the boxes that may turn
 //! out to be cheaper to send, for station.rs to ask about.
 use crate::{db::Db, orders::{Order, Parcel}};
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -38,6 +38,24 @@ pub struct Saved {
 }
 
 type Size = [f64; 3];
+
+/// Which other box somebody asked for in words.
+#[derive(Clone, Debug, PartialEq)]
+pub enum How {
+    Size(Size),
+    Named(String),
+    Bigger,
+    Smaller,
+    /// The one that the app picks by itself.
+    Usual,
+}
+
+/// What was written down about a group before somebody changed it, so that it can be put back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kept {
+    parcel: Option<Parcel>,
+    carton: Option<Size>,
+}
 
 /// Longest side first. Nothing unless there are three sides.
 pub fn size(t: &str) -> Option<Size> {
@@ -157,6 +175,29 @@ impl Boxes {
         can.into_iter().map(|s| { let c = self.named(s[0], s[1], s[2], "cheap"); let w = empty(s).map_or(p.ounces, |w| bare + w); let p = c.weighing((w * 100.0).round() / 100.0); (c, p) }).collect()
     }
 
+    /// The next box up or down from this one. Without the size of every part, up is a box that is at least as big every way,
+    /// and for down somebody has to say which one.
+    fn step(&self, o: &Order, from: Size, bigger: bool) -> Result<Size> {
+        let (room, parts) = (|s: Size| s.iter().product::<f64>(), self.sizes(o));
+        let old = sorted(from);
+        let mut can: Vec<(Size, &str)> = self.saved.iter().map(|b| ([b.long, b.wide, b.high], b.name.trim())).chain([(self.usual, "")]).filter(|(s, _)| sorted(*s)[2] > 0.0 && may_go(*s) && !alike(*s, from) && if bigger { room(*s) > room(from) } else { room(*s) < room(from) }).collect();
+        // The closest one first.
+        can.sort_by(|a, b| (room(a.0) - room(from)).abs().total_cmp(&(room(b.0) - room(from)).abs()));
+        let fit = |s: Size| match &parts {
+            Some(all) => fits(all, sorted(s)),
+            None => bigger && (0..3).all(|i| sorted(s)[i] >= old[i] - 0.01),
+        };
+        if let Some(c) = can.iter().find(|c| fit(c.0)) {
+            return Ok(c.0);
+        }
+        match can.first() {
+            _ if bigger => bail!("You have no bigger box. You can add one under Your boxes."),
+            None => bail!("You have no smaller box."),
+            Some(_) if parts.is_some() => bail!("It doesn't fit in a smaller box."),
+            Some(_) => bail!("I don't know how big the parts are. {}", can.iter().find(|c| !c.1.is_empty()).map_or("Say the size of the box.".into(), |c| format!("If it fits, say use the {}.", self.named(c.0[0], c.0[1], c.0[2], "").called()))),
+        }
+    }
+
     /// The size of every single part in the box. Nothing when one of them isn't known, or when there are too many.
     fn sizes(&self, o: &Order) -> Option<Vec<Size>> {
         let mut all = vec![];
@@ -223,6 +264,39 @@ impl Db {
         Ok(())
     }
 
+    /// Another box for everything with the same things as in this order, as somebody said it. Also says whether the parts
+    /// are known to be too big for it.
+    pub fn rebox(&self, id: i64, how: &How, from: Size) -> Result<(Carton, bool)> {
+        let (o, b) = (self.order(id)?, self.boxes()?);
+        let [long, wide, high] = match how {
+            How::Usual => return Ok((self.carton_free(&o.key)?, false)),
+            How::Size(s) => *s,
+            How::Named(n) => b.saved.iter().find(|b| b.name == *n).map(|b| [b.long, b.wide, b.high]).with_context(|| format!("You have no box called {n}."))?,
+            How::Bigger | How::Smaller => b.step(&o, from, *how == How::Bigger)?,
+        };
+        let small = b.sizes(&o).is_some_and(|all| !fits(&all, sorted([long, wide, high])));
+        Ok((self.carton(&o.key, long, wide, high)?, small))
+    }
+
+    pub fn box_kept(&self, key: &str) -> Result<Kept> {
+        let parcel = self.conn.query_row("SELECT ounces,long,wide,high FROM parcels WHERE key=?", [key], |r| Ok(Parcel { ounces: r.get(0)?, long: r.get(1)?, wide: r.get(2)?, high: r.get(3)? })).optional()?;
+        let carton = self.conn.query_row("SELECT long,wide,high FROM cartons WHERE key=?", [key], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?])).optional()?;
+        Ok(Kept { parcel, carton })
+    }
+
+    /// Puts it back exactly as it was written down before.
+    pub fn box_back(&self, key: &str, k: &Kept) -> Result<()> {
+        self.conn.execute("DELETE FROM parcels WHERE key=?", [key])?;
+        self.conn.execute("DELETE FROM cartons WHERE key=?", [key])?;
+        if let Some(p) = &k.parcel {
+            self.conn.execute("INSERT INTO parcels(key,ounces,long,wide,high) VALUES(?,?,?,?,?)", params![key, p.ounces, p.long, p.wide, p.high])?;
+        }
+        if let Some([l, w, h]) = k.carton {
+            self.conn.execute("INSERT INTO cartons(key,long,wide,high) VALUES(?,?,?,?)", params![key, l, w, h])?;
+        }
+        Ok(())
+    }
+
     /// Nobody says any more which box these go in, so the app picks it again.
     pub fn carton_free(&self, key: &str) -> Result<Carton> {
         self.conn.execute("DELETE FROM cartons WHERE key=?", [key])?;
@@ -261,7 +335,7 @@ impl Carton {
     pub fn weighing(&self, ounces: f64) -> Parcel {
         Parcel { ounces, long: self.long, wide: self.wide, high: self.high }
     }
-    fn sides(&self, cm: bool) -> String {
+    pub fn sides(&self, cm: bool) -> String {
         let one = |n: f64| { let n = if cm { n * 2.54 } else { n }; ((n * 10.0).round() / 10.0).to_string() };
         format!("{} by {} by {}", one(self.long), one(self.wide), one(self.high))
     }
@@ -368,6 +442,50 @@ mod tests {
         assert!(db.boxes().unwrap().fixed(&one));
         // Nothing to go by.
         assert_eq!(tried(&db, &Order { parcel: None, ..one }), []);
+    }
+
+    #[test]
+    fn takes_the_next_box() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Db::open(dir.path()).unwrap();
+        db.add(Item { name: "Enamel Mug".into(), sku: "MUG-BLUE".into(), count: 9, ..Default::default() }, "").unwrap();
+        db.take_orders("etsy", &crate::orders::sample()).unwrap();
+        db.set("boxes", r#"[{"name":"Small","long":7,"wide":5,"high":2},{"name":"Medium box","long":14,"wide":10,"high":6},{"name":"Flat","long":20,"wide":16,"high":3},{"name":"Big","long":20,"wide":14,"high":12}]"#).unwrap();
+        let from = |db: &Db| { let c = db.order(1).unwrap().carton; [c.long, c.wide, c.high] };
+        let go = |db: &Db, how: How| db.rebox(1, &how, from(db)).map(|(c, small)| (c.name, small)).map_err(|e| e.to_string());
+        let ok = |n: &str| Ok((n.to_string(), false));
+        let key = db.order(1).unwrap().key;
+        let before = db.box_kept(&key).unwrap();
+        // With no size for the parts, up is only what is at least as big every way, and down has to be named.
+        assert_eq!(from(&db), [9.0, 6.0, 4.0]);
+        assert_eq!(go(&db, How::Bigger), ok("Medium box"));
+        assert_eq!(go(&db, How::Bigger), ok("Big"));
+        assert_eq!(go(&db, How::Bigger), Err("You have no bigger box. You can add one under Your boxes.".into()));
+        assert_eq!(go(&db, How::Smaller), Err("I don't know how big the parts are. If it fits, say use the flat box.".into()));
+        assert_eq!(go(&db, How::Named("Small".into())), ok("Small"));
+        assert_eq!(go(&db, How::Named("Huge".into())), Err("You have no box called Huge.".into()));
+        assert_eq!(go(&db, How::Usual), ok(""));
+        assert_eq!(from(&db), [9.0, 6.0, 4.0]);
+        // Known sizes: the next one down that they still fit in, and a word when they don't.
+        let item = db.order(1).unwrap().lines[0].item;
+        let i = db.get(item).unwrap().unwrap();
+        db.save(crate::db::Item { size: "8 x 5 x 2".into(), ..i }).unwrap();
+        db.rebox(1, &How::Named("Big".into()), from(&db)).unwrap();
+        assert_eq!(go(&db, How::Smaller), ok("Flat"));
+        assert_eq!(go(&db, How::Smaller), ok("Medium box"));
+        assert_eq!(go(&db, How::Smaller), ok(""));
+        assert_eq!(go(&db, How::Smaller), Err("It doesn't fit in a smaller box.".into()));
+        assert_eq!(go(&db, How::Size([7.0, 5.0, 2.0])), Ok(("Small".into(), true)));
+        assert_eq!(go(&db, How::Smaller), Err("You have no smaller box.".into()));
+        // Back to nothing at all, and to a weight with its box.
+        db.box_back(&key, &before).unwrap();
+        assert_eq!(db.box_kept(&key).unwrap(), before);
+        db.parcel(&key, &Parcel { ounces: 9.0, long: 14.0, wide: 10.0, high: 6.0 }).unwrap();
+        let was = db.box_kept(&key).unwrap();
+        db.rebox(1, &How::Size([10.0; 3]), from(&db)).unwrap();
+        db.parcel(&key, &Parcel { ounces: 90.0, ..Default::default() }).unwrap();
+        db.box_back(&key, &was).unwrap();
+        assert_eq!((db.box_kept(&key).unwrap(), db.order(1).unwrap().parcel.unwrap().ounces, from(&db)), (was, 9.0, [14.0, 10.0, 6.0]));
     }
 
     #[test]

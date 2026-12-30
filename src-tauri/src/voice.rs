@@ -692,6 +692,49 @@ mod tests {
         hears(&[&std::env::var("VOICE").unwrap_or("supertonic:3".into())], &some);
     }
 
+    /// Other weights and boxes, and questions, the way they are really written down. Prints the ones that went wrong. What
+    /// must never happen: another number than the one that was said.
+    #[test]
+    #[ignore]
+    fn hears_changes() {
+        use crate::words::{understand, Ask, Heard};
+        crate::words::know_boxes(vec!["Medium box".into(), "Small box".into()]);
+        let lines: Vec<(&str, Ask)> = vec![
+            ("That's wrong, change weight to 22 pounds.", Ask::Ounces(352.0)), ("Change the weight to 2 pounds.", Ask::Ounces(32.0)), ("Make it 4 pounds.", Ask::Ounces(64.0)), ("No, it's 1 pound 4 ounces.", Ask::Ounces(20.0)),
+            ("Set weight 12 ounces.", Ask::Ounces(12.0)), ("I mean 3 pounds.", Ask::Ounces(48.0)), ("It weighs 2 pounds and 8 ounces.", Ask::Ounces(40.0)), ("Change the weight to 2 kilograms.", Ask::Grams(2000.0)), ("Change the weight to 8 ounces.", Ask::Ounces(8.0)),
+            ("Change the box to 14 by 10 by 6.", Ask::Size([14.0, 10.0, 6.0], None)), ("Make the box 12 by 9 by 4 inches.", Ask::Size([12.0, 9.0, 4.0], Some(false))), ("Make it 8 by 8 by 2.", Ask::Size([8.0, 8.0, 2.0], None)),
+            ("Use the medium box.", Ask::Carton("Medium box".into())), ("Use a bigger box.", Ask::Bigger), ("Use a smaller box.", Ask::Smaller), ("Back to the usual box.", Ask::Usual), ("No, put it back.", Ask::PutBack),
+            ("What's the rate for this?", Ask::Price), ("How much is shipping?", Ask::Price), ("What's the cheapest?", Ask::Least), ("What's the fastest?", Ask::Soonest), ("What does it weigh?", Ask::Weight), ("What box is it?", Ask::Box), ("Where does it go?", Ask::Who),
+            ("When is it due?", Ask::Due), ("What did they pay for shipping?", Ask::Paid), ("How many do we have?", Ask::Stock), ("What's the SKU?", Ask::Sku), ("What's the part number?", Ask::PartNo), ("Is there a note?", Ask::Note), ("Print it again.", Ask::Again),
+        ];
+        let not = ["My dog weighs 20 pounds.", "The room is 14 by 10 by 8 feet.", "Did you use a bigger box for that?", "I lost 22 pounds last year."];
+        let home = home(Path::new("/nowhere"));
+        let (scribe, mut ears) = (Scribe::new(&home).unwrap(), Ears::new(&home).unwrap());
+        let (mut n, mut bad, mut worse) = (0, vec![], vec![]);
+        for voice in std::env::var("VOICE").unwrap_or("supertonic:3,supertonic:0,supertonic:6".into()).split(',') {
+            let reader = crate::voices::reader(&home, voice);
+            for (say, want) in lines.iter().map(|(s, a)| (*s, Some(a))).chain(not.iter().map(|s| (*s, None))) {
+                let (a, r) = reader(say);
+                let mut s = vec![0.0; 6000];
+                s.extend(resample(&a, r, 16000));
+                s.extend([0.0; 12000]);
+                let got: Vec<Said> = s.chunks(1600).flat_map(|c| ears.hear(c, |_| {})).collect();
+                let text: Vec<String> = got.iter().map(|g| scribe.write(&g.0, "")).collect();
+                let means: Vec<Ask> = text.iter().filter_map(|t| if let Heard::Ask(a) = understand(t, &[]) { Some(a) } else { None }).collect();
+                n += 1;
+                if means.first() != want {
+                    bad.push(format!("{voice} {say} -> {text:?} {means:?}"));
+                    if means.iter().any(|a| matches!(a, Ask::Ounces(_) | Ask::Grams(_) | Ask::Size(..) | Ask::Carton(_))) {
+                        worse.push(format!("{say} -> {text:?}"));
+                    }
+                }
+            }
+        }
+        println!("{} of {n} right\n{}", n - bad.len(), bad.join("\n"));
+        assert!(worse.is_empty(), "{worse:?}");
+        assert!(bad.len() * 10 <= n);
+    }
+
     /// The same with the extra voices. They have to be there: gets_more_voices puts them into OPENSHIP_VOICE.
     #[test]
     #[ignore]

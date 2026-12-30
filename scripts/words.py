@@ -57,6 +57,13 @@ try:
     tell("go"); wait("going", lambda: mode() == "going")
     was = at(); tell("skip it")
     eq("and on again it works", wait("a skip", lambda: at() != was), True)
+    # One with a number in it counts for every number
+    ounces = lambda: a.js("const r=S.pack.run,p=r.stops[r.at].parcel;return p&&p.ounces")
+    tell("change the weight to 3 pounds"); eq("another weight", wait("3 pounds", lambda: ounces() == 48), True)
+    a.js("const l=JSON.parse(S.settings.wordsOff||'[]');return setting('wordsOff',JSON.stringify([...l,'change the weight to 2 pounds'])).then(()=>1)")
+    tell("no, change the weight to 9 pounds"); time.sleep(.6)
+    eq("switched off, no number works", ounces(), 48)
+    tell("make it 9 pounds"); eq("and the others do", wait("9 pounds", lambda: ounces() == 144), True)
     a.close()
     a = App()
     wait("the first screen", lambda: a.text(".hero"))

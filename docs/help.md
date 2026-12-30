@@ -359,10 +359,19 @@ Press **Download** on the Pack page once. It gets about 260 MB, and after that e
 | Go back | Opens the group before |
 | Pause, keep going | Stops and starts again. While paused, only words like "keep going", "unpause", "I'm back" or "go" work |
 | Say that again | Reads it out once more |
-| It weighs twelve ounces | Sets the weight |
+| Change the weight to 2 pounds | Sets the weight. "That's wrong, change weight to 22 lbs", "make it 12 ounces", "it's 1 pound 4 ounces, not 2 pounds" and kilograms work too |
+| Change the box to 14 by 10 by 6 | Sets the size of the box |
+| Use the medium box | Takes one of your saved boxes, by its name |
+| Use a bigger box, use a smaller box | Takes the next one. A smaller one only when it still fits |
+| Back to the usual box | The app picks the box again |
+| Undo that | Takes back the last weight or box that you said |
 | Where are the mugs? | Finds a product or an order |
 | How many are left? | Counts what is still to pack |
+| What's the rate? | Looks up the price and reads it out. It buys nothing |
 | What does UPS cost? | Says what that carrier asks, and buys nothing |
+| What's the cheapest? What's the fastest? | Says it, and changes nothing |
+| What does it weigh? What box is it? When is it due? | Answers. So do "who is it for?", "what did they pay for shipping?", "how many do we have?", "what's the SKU?" and "what's the part number?" |
+| Print it again | Prints another copy of the same label |
 | Add them | Puts new orders that came in on the list |
 | Not now | Leaves them for another time |
 | Use USPS | Changes this group to that carrier and reads out the new price |
@@ -373,11 +382,15 @@ The voice and the microphone turn on when you start packing. **Settings, Voice**
 
 A headset works best. With speakers, the app leaves its own voice out of what it hears.
 
-**What you can say** on the Pack page lists every command and question, with a search. It is also under **Settings, Listening**, and on a phone under **More**.
+**Changing something.** OpenShip answers with what it did, like "22 pounds." or "The 14 by 10 by 6 box." It counts for everything with the same things in it, as when you type it. A price that was read out before is dropped, so nothing is ever bought for the old weight: ask for the rate again, or say "print labels". A box can weigh 70 pounds at most. When OpenShip doesn't know how big the parts are, it can't tell whether a smaller box fits, and asks you to name one.
+
+**You can say**, the line at the top of the Pack page, shows what makes sense at this moment. Press one to do it. The weight in it is only an example, so that one takes you to the box to type it in. On a phone the line moves sideways. **All of them** opens the whole list. **Change this page** hides the line, and the other monitors show the same words under **What to say**.
+
+**All of them** on the Pack page lists every command and question, with a search. It is also under **Settings, Listening**, and on a phone under **More**.
 
 ### Turning words off
 
-**Settings, Listening, Advanced, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. You can turn it on again at any time.
+**Settings, Listening, Advanced, Words it listens for** lists every phrase it acts on. Press one to turn it off, or turn off a whole command. It then does nothing when you say it, and the buttons on the page still work. One with a number in it, like "change the weight to 2 pounds", counts for every number. You can turn it on again at any time.
 
 ### Microphone and speakers
 

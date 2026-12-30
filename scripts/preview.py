@@ -27,7 +27,7 @@ for old, new in [
     ('<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">', f'<link rel="icon" href="{data("icons/192.png", "image/png")}"><link rel="apple-touch-icon" href="{data("icons/180.png", "image/png")}">'),
     ("<title>OpenShip</title>", "<title>OpenShip</title>" if phone else "<title>OpenShip preview</title>"),
     ("<body>", f'<body>\n<div id="strip">{strip}</div>'),
-    ('<script src="remote.js"></script>', f'<script>window.PREVIEW_VERSION="{version}";window.SAMPLE={sample}</script>\n<script>{read(own / "voice.js")}{read(own / "slip.js")}</script>\n<script>{read(own / "backend.js")}</script>'),
+    ('<script src="remote.js"></script>', f'<script>window.PREVIEW_VERSION="{version}";window.SAMPLE={sample}</script>\n<script>{read(own / "voice.js")}{read(own / "change.js")}{read(own / "slip.js")}</script>\n<script>{read(own / "backend.js")}</script>'),
 ]:
     assert old in page, old
     page = page.replace(old, new, 1)

@@ -31,7 +31,12 @@ await p.waitForTimeout(900); await p.screenshot({ path: `${out}/phone-printing.p
 await p.evaluate(`hear('Next one please')`);
 await until(p, '“next one please”', `S.pack.run.at===1 && S.pack.run.stops[0].done`);
 await p.evaluate(`hear('how many are left')`); await until(p, 'how many are left', `/orders? left, in/.test(said.at(-1))`);
-await p.evaluate(`hear('it weighs 2 pounds and 4 ounces')`); await until(p, 'the weight', `S.pack.run.stops[1].parcel.ounces===36 && /36 ounces/.test(said.at(-1))`);
+await p.evaluate(`hear('it weighs 2 pounds and 4 ounces')`); await until(p, 'the weight', `S.pack.run.stops[1].parcel.ounces===36 && /2 pounds and 4 ounces/.test(said.at(-1))`);
+await p.evaluate(`hear('that is strong', 'thats wrong change weight to 22 lbs')`); await until(p, 'another weight, as the second guess', `S.pack.run.stops[1].parcel.ounces===352 && said.at(-1)==='22 pounds.'`);
+await p.evaluate(`hear('change the box to 20 by 12 by 8')`); await until(p, 'another box', `S.pack.run.stops[1].carton.long===20 && /20 by 12 by 8/.test(said.at(-1))`);
+await p.evaluate(`hear('undo that')`); await until(p, 'and back', `S.pack.run.at===1 && S.pack.run.stops[1].carton.long!==20 && S.pack.run.stops[1].parcel.ounces===352 && /^Back to/.test(said.at(-1))`);
+await p.evaluate(`hear("what's the rate for this")`); await until(p, 'the rate, without a label', `/^\\$/.test(said.at(-1)) && S.pack.run.stops[1].labels==='no'`);
+await p.evaluate(`hear('my dog weighs 20 pounds')`); await until(p, 'a dog is no box', `S.pack.run.stops[1].parcel.ounces===352 && S.pack.heard[0].did==='nothing'`);
 await p.evaluate(`hear('where is it')`); await until(p, 'where it is', `/Aisle|:|don’t know/.test(said.at(-1))`);
 await p.evaluate(`hear('go back')`); await until(p, 'go back', `S.pack.run.at===0`);
 await p.evaluate(`hear('skip this one')`); await until(p, 'skip', `S.pack.run.at===1 && S.pack.run.stops[0].skipped`);
