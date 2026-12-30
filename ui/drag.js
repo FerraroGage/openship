@@ -60,18 +60,59 @@ const sortFrom = (e, list, key) => {
     off() { landLine(); lift(false); },
   });
 };
+// Things of any size that lie beside and below each other, like the widgets on Home. The one that is dragged follows the
+// mouse, and the others make room. Where it would land is worked out for every place in the row before it starts, so that
+// it only depends on where it is held, and nothing jumps back and forth.
+const boxRects = list => new Map(sortItems(list).map(c => [c.dataset.sortkey, c.getBoundingClientRect()]));
+const slideFrom = (list, had, but) => {
+  for (const c of sortItems(list)) {
+    if (c.dataset.sortkey === but) continue;
+    for (const a of c.getAnimations()) a.cancel();
+    const a = had.get(c.dataset.sortkey), b = c.getBoundingClientRect();
+    if (!a) glide(c, { opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }, 220);
+    else if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) > 1) glide(c, { transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }, 220);
+  }
+};
+// Draws the page after a change, and everything goes softly from where it was.
+let slid = null;
+const drawSlid = list => { const had = slid || boxRects(list); slid = null; draw(); slideFrom(list, had); };
+const slotsOf = (list, key) => {
+  const all = sortItems(list), el = all.find(c => c.dataset.sortkey === key), keys = all.map(c => c.dataset.sortkey), rest = keys.filter(k => k !== key), at = n => [...rest.slice(0, n), key, ...rest.slice(n)];
+  const lay = l => { for (const c of all) c.style.order = l.indexOf(c.dataset.sortkey); }, slots = keys.map((_, n) => { lay(at(n)); return { x: el.offsetLeft, y: el.offsetTop }; });
+  for (const c of all) c.style.order = '';
+  return { el, all, at, lay, slots, now: keys.indexOf(key) };
+};
+const boxFrom = (e, list, key) => {
+  let s, to, y0 = 0, last = null, going = 0; const page = sortBox(list).closest('.page');
+  const put = () => { const dx = last.clientX - e.clientX, dy = last.clientY - e.clientY + (page?.scrollTop || 0) - y0, x = s.slots[s.now].x + dx, y = s.slots[s.now].y + dy;
+    let best = to; const far = n => Math.hypot(s.slots[n].x - x, s.slots[n].y - y);
+    for (let n = 0; n < s.slots.length; n++) if (far(n) < far(best) - 1) best = n;
+    if (best !== to) { const had = boxRects(list); to = best; s.lay(s.at(to)); slideFrom(list, had, key); }
+    s.el.style.transform = `translate(${x - s.el.offsetLeft}px,${y - s.el.offsetTop}px)`; };
+  // Near the edge the page goes along.
+  const roll = () => { if (!s) return; const r = page?.getBoundingClientRect(), up = r && last.clientY < r.top + 40, down = r && last.clientY > Math.min(r.bottom, innerHeight) - 40; if (up || down) { page.scrollTop += up ? -9 : 9; put(); } going = requestAnimationFrame(roll); };
+  const done = back => { cancelAnimationFrame(going); if (!s) return; const had = boxRects(list), l = s.at(to); s.el.classList.remove('lifting'); s.el.style.transform = ''; for (const c of s.all) c.style.order = ''; const moved = to !== s.now; s = null; if (back || !moved) return slideFrom(list, had); slid = had; return sortKeep(list, l); };
+  pull(e, {
+    look: 'pullall',
+    begin() { s = slotsOf(list, key); to = s.now; y0 = page?.scrollTop || 0; s.lay(s.at(to)); s.el.classList.add('lifting'); last = e; roll(); },
+    move(dx, dy, now) { last = now; put(); }, drop: () => done(false), off: () => done(true),
+  });
+};
 document.addEventListener('pointerdown', e => {
   if (e.button || !e.target.closest) return;
   const h = e.target.closest('.hold'), box = e.target.closest('[data-sorts]'), item = e.target.closest('[data-sortkey]');
-  if (h) { const [list, key] = h.dataset.holdof.split(' '); e.preventDefault(); h.focus(); return sortFrom(e, list, key); }
+  if (h) { const [list, key] = h.dataset.holdof.split(' '); e.preventDefault(); h.focus(); return (SORTED[list].from || sortFrom)(e, list, key); }
   // A heading of the table can be held anywhere, with the mouse. A finger scrolls there.
-  if (box && item && SORTED[box.dataset.sorts]?.whole && e.pointerType === 'mouse' && !e.target.closest('.wgrip')) sortFrom(e, box.dataset.sorts, item.dataset.sortkey);
+  if (box && item && SORTED[box.dataset.sorts]?.whole && e.pointerType === 'mouse' && !e.target.closest('.wgrip,.wtools,.wsize')) (SORTED[box.dataset.sorts].from || sortFrom)(e, box.dataset.sorts, item.dataset.sortkey);
 });
 document.addEventListener('dblclick', e => { const h = e.target.closest?.('.hold'); if (!h) return; const [list, key] = h.dataset.holdof.split(' '); sortKeep(list, putBack(keysIn(list), SORTED[list].usual(), key)); });
 document.addEventListener('keydown', e => {
   const h = e.target.closest?.('.hold'), by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!h || !by) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  const [list, key] = h.dataset.holdof.split(' '), keys = keysIn(list), at = keys.indexOf(key), to = at + by;
+  const [list, key] = h.dataset.holdof.split(' '), keys = keysIn(list), at = keys.indexOf(key); let to = at + by;
+  if (e.shiftKey && SORTED[list].size) return SORTED[list].size(key, e.key);
+  // Up and down go to the row above or below, where things lie beside each other.
+  if (SORTED[list].from && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { const { slots } = slotsOf(list, key), me = slots[at], far = s => Math.hypot(s.x - me.x, s.y - me.y); to = slots.reduce((b, s, n) => (by < 0 ? s.y < me.y - 1 : s.y > me.y + 1) && (b < 0 || far(s) < far(slots[b])) ? n : b, -1); }
   if (to < 0 || to >= keys.length) return;
   keys.splice(at, 1); keys.splice(to, 0, key); sortKeep(list, keys);
 }, true);

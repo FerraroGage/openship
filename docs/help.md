@@ -84,6 +84,31 @@ Beside the list stand **To ship**, **On hold**, **Shipped** and **Cancelled** wi
 
 The picked order has the same sections in the same order every time: Items, Notes, Tags, Buyer, Shipping, Money, More. Press a heading to fold one, and it stays that way.
 
+## Home
+
+Home is made of widgets. **Change this page** opens a panel, and while it is open everything can be moved. **Done** closes it, and after that nothing moves by accident.
+
+- **Ready-made** has four pages to start from: Usual, Packing bench, Owner, and Just the numbers.
+- Drag a widget to put it somewhere else, and the others make room. Drag its corner to make it Small, Flat, Medium, Wide or Tall. Esc calls a drag off, and two presses put it back.
+- With the keyboard, go to the dots of a widget: the arrow keys move it, and Shift with the arrow keys changes its size.
+- The sign beside the dots opens the widget's own choices, like how many orders it shows or which store. The × takes it away, and **Undo** brings it back.
+- **Add a widget** lists the others: orders left, what is due, each store's orders, on hold, messages, notes, parcels with a problem, returns, sales, labels, packed today, the part that is needed most, a clock, quick buttons, and notes of your own.
+- **Put it back to normal** brings back the usual page.
+
+**New orders** shows the latest ones with a big photo and the part number: as big cards, as a list, or one at a time. A press opens the order.
+
+On a phone the widgets stand below each other, and two arrows move them up and down.
+
+## Part numbers your way
+
+If you look for a part by the end or the start of its number, pick **Last 4**, **Last 3**, **First 3**, **First 4** or your **Own** under **Settings, Products**, or in the panel of **Change this page**. The short part then stands big, and the whole number small beside it. That works on Home, in the list of orders, on a picked order, while packing, and on other monitors.
+
+Only letters and digits count, not dashes. A word like WP- in front of the number, or 2PK, is left out of the short part. When two different parts on one screen would look the same, both show more of their number.
+
+## Moving other parts of the app
+
+The same sign stands beside a picked order, on **Reports**, and on the page of a part. It opens a list of what is there. Drag the rows into your order, and untick what you don't need. Nothing is lost: tick it again and it is back. What you need for shipping always stays.
+
 ## The side bar
 
 Every kind of thing has a page of its own. **Change this side bar**, at the bottom of it or under **Settings, Look**, puts the pages in your own order and hides the ones that you never use. On a phone the bar has Home, Orders, Pack and Products, and **More** has the rest.

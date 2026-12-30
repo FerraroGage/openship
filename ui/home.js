@@ -1,7 +1,12 @@
 'use strict';
-// Home: everything at a glance, worked out from the orders on this computer. Reports are in reports.js.
+// What Home needs of the orders on this computer, and the page before there are any. The widgets are in widgets.js, and reports in reports.js.
 const sold = n => { const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - n + 1); return FACTS().all.filter(f => f.sold && f.t >= from).map(f => f.o); };
-const perDay = n => { const v = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - n + 1 + i); return { d, k: day(d), t: 0, by: {} }; }); const at = new Map(v.map(x => [x.k, x])); for (const o of sold(n)) { const x = at.get(day(new Date(o.placed))); if (x) { x.t += o.total; x.by[shopOf(o)] = (x.by[shopOf(o)] || 0) + o.total; } } return v; };
+const perDay = n => {
+  const v = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n + 1 + i); return { d, t: 0, by: {} }; }), from = v.map(x => +x.d);
+  // A day may have 23 or 25 hours, so the first guess can be one off.
+  for (const f of FACTS().all) if (f.sold && f.t >= from[0]) { let i = Math.min(n - 1, Math.floor((f.t - from[0]) / 864e5)); if (f.t < from[i]) i--; else if (f.t >= from[i + 1]) i++; const x = v[i]; x.t += f.o.total; x.by[f.shop] = (x.by[f.shop] || 0) + f.o.total; }
+  return v;
+};
 // Bars over time, each made up of its stores, in the colors that they have everywhere. With one store the best one
 // stands out instead.
 const storesIn = v => Object.keys(STORE).filter(s => v.some(x => x.by[s]));
@@ -36,10 +41,6 @@ const today = () => {
   for (let k = 7; k <= 56 && addDays(from, -k) >= F.first; k += 7) was.push(sums(in_(addDays(from, -k), addDays(now, -k))));
   return { ...sums(in_(from, now)), packed: F.all.filter(f => f.o.packedAt?.startsWith(day(now))).length, usual: was.length < 2 ? null : { n: sum(was.map(x => x.n)) / was.length, t: sum(was.map(x => x.t)) / was.length }, name: now.toLocaleDateString(undefined, { weekday: 'long' }) };
 };
-const todayPanel = () => {
-  const t = today(), than = (a, b, show) => !t.usual ? '' : `<small>${show(b)} is usual</small>`;
-  return `<div class="top"><h2>Today</h2></div><div class="tiles two3"><div><strong>${t.n.toLocaleString()}</strong><span>${t.n === 1 ? 'new order' : 'new orders'}</span>${than(t.n, t.usual?.n, n => round(n).toLocaleString())}</div><div><strong>${money(t.t)}</strong><span>in sales</span>${than(t.t, t.usual?.t, money)}</div><div><strong>${t.packed.toLocaleString()}</strong><span>packed</span></div></div><p class="dim sm" style="margin-top:12px">${t.usual ? `Usual is what a ${t.name} brings by this time of day.` : `After two ${t.name}s this also shows what is usual by now.`}</p>`;
-};
 // What needs doing now, the most pressing first. Each one leads to its list.
 const doNow = () => {
   const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), n = f => wait.filter(f).length, road = S.orders.filter(onRoad), r = S.orders.length ? reorder() : { rows: [] }, low = r.few ? S.items.filter(i => i.count <= +pref('lowAt')).length : r.rows.length;
@@ -48,17 +49,12 @@ const doNow = () => {
     [road.filter(PARCELS.find(p => p[0] === 'problem')[2]).length, k => `${k === 1 ? 'parcel has' : 'parcels have'} a problem`, 'data-parcels="problem"', 1], [road.filter(stuck).length, k => `${k === 1 ? 'parcel hasn’t' : 'parcels haven’t'} moved for ${STILL} days`, 'data-parcels="still"'],
     [low, k => r.few ? `${k === 1 ? 'part is' : 'parts are'} running low` : `${k === 1 ? 'part' : 'parts'} to order`, r.few ? 'data-lowparts' : 'data-toreorder']].filter(x => x[0]);
 };
+// The page before the first order comes in. widgets.js has the one after that.
 V.home = () => {
-  const wait = S.orders.filter(o => o.status === 'ready' && !o.packed), groups = new Set(wait.map(o => o.key)).size;
-  const list = sold(30), v = perDay(30), low = S.items.filter(i => i.count <= +pref('lowAt')).sort((a, b) => a.count - b.count).slice(0, 5), todo = setUp().filter(x => !x[0]), now = S.orders.length ? doNow() : [], next = icon('box').replace(DRAW.box, '<path d="M9 5l7 7-7 7"/>');
-  const hero = S.orders.length ? `<div><strong>${wait.length}</strong><p>${wait.length === 1 ? 'order' : 'orders'} to pack${groups && groups < wait.length ? `, in ${groups} groups` : ''}</p></div>${wait.length ? `<ul>${together(wait).slice(0, 4).map(g => `<li><b>${g.length}</b><span>${g[0].lines.map(l => esc(thing(l))).join(', ')}</span><span class="dim">${esc(partOf(g[0].lines[0] || {}))}</span></li>`).join('')}</ul>` : ''}<div class="acts" style="margin:0"><button class="btn go" data-packthese="all"${wait.length ? '' : ' disabled'}>Start packing</button><button class="btn q" data-view="orders">See orders</button></div>`
-    : `<div><h2 style="font-size:27px;letter-spacing:-.02em">Welcome to OpenShip</h2><p style="margin-top:6px;max-width:440px">Connect your store, and its orders come in by themselves, sorted and ready to pack.</p></div><div class="acts" style="margin:0"><button class="btn go" data-view="stores">Connect a store</button></div>`;
+  const low = S.items.filter(i => i.count <= +pref('lowAt')).sort((a, b) => a.count - b.count).slice(0, 5), todo = setUp().filter(x => !x[0]), next = icon('right');
   const lowList = low.length ? `<div class="rows" style="margin:0">${low.map(i => `<button data-i="${i.id}">${partCell(i)}<b class="${i.count ? '' : 'back'}">${i.count || '<span class="say">None left</span>'}</b></button>`).join('')}</div>` : '<p class="dim">Nothing is running low.</p>';
   const setup = `<section class="panel span5"><div class="top" style="margin:0"><h2>To finish setting up</h2></div><div class="rows" style="margin-top:6px">${todo.map(([, t, w, go]) => `<button data-view="${go}"><span><b>${t}</b><br><span class="dim sm">${w}</span></span>${next}</button>`).join('')}</div></section>`, lows = `<section class="panel span5"><div class="top"><h2>Running low</h2></div>${lowList}</section>`;
-  if (!S.orders.length) return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><section class="panel hero">${hero}</section>${todo.length ? setup : lows}</div></div>`;
-  return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><div class="stack fill span7"><section class="panel hero">${hero}</section><section class="panel o-today">${todayPanel()}</section></div>
-    <div class="stack fill span5"><section class="panel o-now"><div class="top" style="margin:0"><h2>To do now</h2></div>${now.length ? `<div class="rows donow">${now.map(([n, t, go, bad]) => `<button ${go}><span><b${bad ? ' class="back"' : ''}>${bad ? `<span class="say">${n.toLocaleString()}</span>` : n.toLocaleString()}</b> ${t(n)}</span>${next}</button>`).join('')}</div>` : `<p class="dim" style="margin-top:8px">${wait.length ? 'Nothing is late, short or in trouble.' : 'Nothing is waiting for you.'}</p>`}</section>${todo.length ? setup : lows}</div>
-    <section class="panel span7"><div class="top"><h2>Sales, last 30 days</h2><b>${whole(sum(v.map(x => x.t)))}</b></div>${chart(v)}</section><section class="panel span5"><div class="top"><h2>By store</h2><button class="link" data-view="reports">Reports</button></div>${ring(list)}</section></div></div>`;
+  return `<div class="page"><div class="head"><h1>Home</h1></div><div class="home"><section class="panel hero"><div><h2 style="font-size:27px;letter-spacing:-.02em">Welcome to OpenShip</h2><p style="margin-top:6px;max-width:440px">Connect your store, and its orders come in by themselves, sorted and ready to pack.</p></div><div class="acts" style="margin:0"><button class="btn go" data-view="stores">Connect a store</button></div></section>${todo.length ? setup : lows}</div></div>`;
 };
 Object.assign(A, {
   go(t) { Object.assign(S, NOSIFT, { view: 'orders' }); A.tab(t); },

@@ -36,7 +36,6 @@ const gripsIn = () => {
   put_($('#main .setp'), 'tree');
   const m = $('#main .mgrid'); if (m?.children.length > 1) { put_(m, 'tree'); if (m.children.length > 3) m.insertAdjacentHTML('beforeend', grip('side')); }
   put_($('#main .pv>*'), 'split');
-  if (S.view === 'home') document.querySelectorAll('.home>.span7').forEach(e => put_(e, 'split'));
 };
 {
   document.addEventListener('pointerdown', e => {

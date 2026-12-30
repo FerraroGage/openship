@@ -4,7 +4,7 @@ One home for each thing. "Was" is where it stood until 0.23, "is" where it stand
 
 | Home | What is there | Was |
 |---|---|---|
-| **Home** (`home.js`) | Orders to pack, what to do now, today, running low or what is left to set up, sales and stores of the last 30 days | The same. The four counts of orders are in the left column of Orders, the counts of parcels in Shipments, the best parts in Reports, the newest orders in Orders |
+| **Home** (`widgets.js`, `home.js`) | Widgets in an order and size of one's own: new orders with a big photo, to pack, orders left, due, stores, on hold, messages, notes, parcels with a problem, returns, running low or what is left to set up, to do now, today, sales, labels, packed, frequently sold, needed most, own notes, clock, quick buttons | A fixed page. The counts of orders also stand in the left column of Orders, those of parcels in Shipments, the best parts in Reports |
 | **Orders** (`orders.js`, `columns.js`) | Left column: To ship, On hold, Shipped, Cancelled, ready-made and own views, stores. Above the list: filters, sorting, columns, and what is done with picked orders. Views Simple, Medium, Most. New order, a file from a store, pick list, one box for several orders, scanning a slip | Tabs, a row of saved filters, and the buttons in the panel on the right |
 | The picked order | Items, Notes, Tags, Buyer, Shipping, Returns and replacements, Money, More, then the price and the button that stays in sight. Splitting, holding, customs, cover, signature, one-tap choices, serial numbers, address in doubt, tracking, emails to the buyer | The same things in another order |
 | **Pack** (`pack.js`, `board.js`, `looks.js`) | Packing by voice or by hand, the board, layouts of the page, the monitors, what you can say | |
@@ -40,3 +40,11 @@ On phones the bar at the bottom has Home, Orders, Pack, Products and More. More 
 ## What can be dragged
 
 Rows of the side bar (**Change this side bar**), columns and their widths, and the gaps between panels. A drag starts after 5 pixels, a line shows where it lands, Esc calls it off, two presses put it back, and the arrow keys do the same on a grip that has the focus.
+
+Only after **Change this page** (`areas.js`): the widgets on Home and their size, the sections of a picked order, the panels of Reports, and the sections on the page of a part. The last two and the picked order can hide parts as well.
+
+Not on the lists of Orders, Shipments, Returns, Buyers and the Inbox, because the list has to be where the eye looks for it, and columns can be moved there already. Not on Stores, Devices and Settings, because the help says where things stand there. The Pack page has layouts of its own.
+
+## Part numbers
+
+One setting, `partShow`, for every place where a part number stands big: Home, the list of orders, the picked order, the Pack page and the other monitors. It is picked under Settings, Products, and in the panels of Home, Pack and the picked order.
